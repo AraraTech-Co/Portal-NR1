@@ -3,6 +3,7 @@ import type { Express } from "express";
 import request from "supertest";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import matriz from "../../config/module-access.json";
 
 /**
  * Checklist de desligamento no Início (fase 1B, fatia 2): os cartões da mesa
@@ -89,6 +90,7 @@ beforeAll(async () => {
   for (const [papel, login] of Object.entries({
     rh: "teste.rh",
     owner: "teste.owner",
+    sst: "teste.sst",
     gerente_geral: "teste.gerentegeral",
     colaborador: "teste.colaborador",
   })) {
@@ -187,6 +189,27 @@ describe("cartões do checklist de desligamento na mesa [F1B]", () => {
     const semContrato = await mesa("rh");
     expect(nossos(semContrato)).toEqual([]);
     expect(outros(semContrato)).toEqual(outros(comContrato));
+  });
+
+  it("o cartão segue a linha do checklist de desligamento na matriz, não a da calculadora", async () => {
+    const p = await ficha(ORG_ID, new Date("2026-11-30T00:00:00Z"));
+    await checklist(ORG_ID, p, "2000-01-01");
+    // Hoje as duas linhas são iguais em todo papel. Enquanto o teste roda, o SST lê só uma delas.
+    const linha = (matriz as Record<string, Record<string, string>>).sst;
+    expect([linha.ferramenta_custo, linha.ferramenta_desligamento]).toEqual(["none", "none"]);
+    try {
+      linha.ferramenta_desligamento = "read";
+      expect(nossos(await mesa("sst")).map((c) => c.id), "lê só o desligamento").toEqual([VENCIDOS, ABERTOS]);
+      linha.ferramenta_desligamento = "none";
+      linha.ferramenta_custo = "read";
+      expect(nossos(await mesa("sst")), "lê só a calculadora").toEqual([]);
+    } finally {
+      linha.ferramenta_custo = "none";
+      linha.ferramenta_desligamento = "none";
+    }
+    // A matriz voltou: o SST não vê os cartões, e o RH continua vendo.
+    expect(nossos(await mesa("sst"))).toEqual([]);
+    expect(nossos(await mesa("rh"))).toHaveLength(2);
   });
 
   it("sem checklist aberto, nenhum cartão", async () => {
