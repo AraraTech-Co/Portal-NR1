@@ -58,6 +58,9 @@ import { PublicEthicsPage } from "@/pages/PublicEthicsPage";
 import { CustoFuncionarioPage } from "@/pages/CustoFuncionarioPage";
 import { DesligamentoPage } from "@/pages/DesligamentoPage";
 import { ChecklistDeDesligamentoPage } from "@/pages/ChecklistDeDesligamentoPage";
+import { EscalasPage } from "@/pages/EscalasPage";
+import { EscalaPage } from "@/pages/EscalaPage";
+import { EscalasConfiguracaoPage } from "@/pages/EscalasConfiguracaoPage";
 import { TrainingsPage } from "@/pages/TrainingsPage";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
@@ -173,6 +176,9 @@ function AppRoutes() {
               <Route path="custo-funcionario" element={<CustoFuncionarioPage />} />
               <Route path="desligamento" element={<DesligamentoPage />} />
               <Route path="desligamento/:id" element={<ChecklistDeDesligamentoPage />} />
+              <Route path="escalas" element={<EscalasPage />} />
+              <Route path="escalas/configuracao" element={<EscalasConfiguracaoPage />} />
+              <Route path="escalas/:id" element={<EscalaPage />} />
             </Route>
           </Route>
         </Route>

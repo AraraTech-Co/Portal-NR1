@@ -19,7 +19,7 @@ const ORG_ID = "aaaaaaaa-0001-4000-8000-000000000001";
 const SENHA = "teste1234";
 const MODULO = "ferramenta_custo";
 /** Os módulos de plano que o router das ferramentas usa: o inventário contrata e descontrata todos. [F1B] */
-const MODULOS = [MODULO, "ferramenta_desligamento"];
+const MODULOS = [MODULO, "ferramenta_desligamento", "ferramenta_escala"];
 const URL = "/api/ferramentas/custo/tabelas";
 const as = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -86,6 +86,9 @@ async function limpar() {
   const modelos = (await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID }, select: { id: true } })).map((m) => m.id);
   await prisma.auditEvent.deleteMany({ where: { entityType: "ChecklistTemplate", entityId: { in: modelos } } });
   await prisma.checklistTemplate.deleteMany({ where: { id: { in: modelos } } });
+  const padroes = (await prisma.shiftPattern.findMany({ where: { organizationId: ORG_ID }, select: { id: true } })).map((p) => p.id);
+  await prisma.auditEvent.deleteMany({ where: { entityType: "ShiftPattern", entityId: { in: padroes } } });
+  await prisma.shiftPattern.deleteMany({ where: { id: { in: padroes } } });
 }
 
 beforeAll(async () => {
@@ -125,9 +128,10 @@ function rotas() {
 }
 
 describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]", () => {
-  it("o router tem as rotas das tabelas, das regras de rescisão e do checklist de desligamento", () => {
+  it("o router tem as rotas das tabelas, das regras de rescisão, do checklist de desligamento e das escalas", () => {
     const REGRAS = "/api/ferramentas/custo/regras-de-rescisao";
     const D = "/api/ferramentas/desligamento";
+    const E = "/api/ferramentas/escala";
     const X = "00000000-0000-4000-8000-000000000000";
     expect(rotas().map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
       `get ${URL}`,
@@ -150,6 +154,19 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `patch ${D}/checklists/${X}/itens/${X}`,
       `post ${D}/checklists/${X}/concluir`,
       `post ${D}/checklists/${X}/cancelar`,
+      `get ${E}/padroes`,
+      `post ${E}/padroes`,
+      `post ${E}/padroes/iniciais`,
+      `patch ${E}/padroes/${X}`,
+      `get ${E}/regras`,
+      `put ${E}/regras`,
+      `get ${E}/pessoas`,
+      `get ${E}/escalas`,
+      `post ${E}/escalas`,
+      `get ${E}/escalas/${X}`,
+      `post ${E}/escalas/${X}/gerar-de-novo`,
+      `patch ${E}/escalas/${X}/celulas`,
+      `delete ${E}/escalas/${X}`,
     ]);
   });
 
@@ -178,18 +195,22 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     expect(erradas).toEqual([]);
     expect(await tabelasDaOrg()).toEqual([]);
     expect(await prisma.terminationRuleSet.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
-    // O único POST que grava sem corpo é o do modelo inicial: um por papel que abre.
+    // Os únicos POSTs que gravam sem corpo são o do modelo inicial e o dos padrões iniciais: um por papel que abre.
     const modelos = await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID }, select: { name: true } });
     expect(modelos.map((m) => m.name)).toEqual(ABREM.map(() => "Modelo inicial — A VALIDAR JURIDICAMENTE"));
     expect(await prisma.checklistRun.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+    expect(await prisma.shiftPattern.count({ where: { organizationId: ORG_ID } })).toBe(ABREM.length * 4);
+    expect(await prisma.scheduleRuleSet.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+    expect(await prisma.schedule.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
   });
 
   it("o nível de cada rota: com um papel que só lê, as de leitura abrem e as que gravam dão 403", async () => {
     // Nenhum papel só lê as ferramentas hoje. Enquanto o teste roda, o SST ganha leitura na matriz que a guarda consulta.
     const linha = (matriz as Record<string, Record<string, string>>).sst;
-    expect([linha.ferramenta_custo, linha.ferramenta_desligamento]).toEqual(["none", "none"]);
+    expect([linha.ferramenta_custo, linha.ferramenta_desligamento, linha.ferramenta_escala]).toEqual(["none", "none", "none"]);
     linha.ferramenta_custo = "read";
     linha.ferramenta_desligamento = "read";
+    linha.ferramenta_escala = "read";
     try {
       const erradas: string[] = [];
       for (const r of rotas()) {
@@ -201,8 +222,10 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     } finally {
       linha.ferramenta_custo = "none";
       linha.ferramenta_desligamento = "none";
+      linha.ferramenta_escala = "none";
     }
     expect(await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+    expect(await prisma.shiftPattern.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
   });
 });
 

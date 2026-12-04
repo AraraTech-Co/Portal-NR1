@@ -2,6 +2,7 @@ import { Router } from "express";
 import custo from "../../controller/FerramentaCustoController";
 import rescisao from "../../controller/FerramentaRescisaoController";
 import desligamento from "../../controller/FerramentaDesligamentoController";
+import escala from "../../controller/FerramentaEscalaController";
 import { verifyModule } from "../../model/lib/Auth";
 
 /**
@@ -14,6 +15,8 @@ const custoLer = verifyModule("ferramenta_custo", "read");
 const custoGravar = verifyModule("ferramenta_custo", "write");
 const deslLer = verifyModule("ferramenta_desligamento", "read");
 const deslGravar = verifyModule("ferramenta_desligamento", "write");
+const escLer = verifyModule("ferramenta_escala", "read");
+const escGravar = verifyModule("ferramenta_escala", "write");
 
 const router = Router();
 
@@ -42,5 +45,21 @@ router.get(`${D}/checklists/:id`, deslLer, (req, res) => desligamento.ver(req, r
 router.patch(`${D}/checklists/:id/itens/:itemId`, deslGravar, (req, res) => desligamento.marcarItem(req, res));
 router.post(`${D}/checklists/:id/concluir`, deslGravar, (req, res) => desligamento.concluir(req, res));
 router.post(`${D}/checklists/:id/cancelar`, deslGravar, (req, res) => desligamento.cancelar(req, res));
+
+/* Gerador de escalas. "iniciais" antes de ":id". [F2] */
+const E = "/api/ferramentas/escala";
+router.get(`${E}/padroes`, escLer, (req, res) => escala.listarPadroes(req, res));
+router.post(`${E}/padroes`, escGravar, (req, res) => escala.criarPadrao(req, res));
+router.post(`${E}/padroes/iniciais`, escGravar, (req, res) => escala.criarPadroesIniciais(req, res));
+router.patch(`${E}/padroes/:id`, escGravar, (req, res) => escala.atualizarPadrao(req, res));
+router.get(`${E}/regras`, escLer, (req, res) => escala.lerRegras(req, res));
+router.put(`${E}/regras`, escGravar, (req, res) => escala.gravarRegras(req, res));
+router.get(`${E}/pessoas`, escLer, (req, res) => escala.pessoas(req, res));
+router.get(`${E}/escalas`, escLer, (req, res) => escala.listarEscalas(req, res));
+router.post(`${E}/escalas`, escGravar, (req, res) => escala.criarEscala(req, res));
+router.get(`${E}/escalas/:id`, escLer, (req, res) => escala.verEscala(req, res));
+router.post(`${E}/escalas/:id/gerar-de-novo`, escGravar, (req, res) => escala.gerarDeNovo(req, res));
+router.patch(`${E}/escalas/:id/celulas`, escGravar, (req, res) => escala.editarCelulas(req, res));
+router.delete(`${E}/escalas/:id`, escGravar, (req, res) => escala.excluirEscala(req, res));
 
 export default router;

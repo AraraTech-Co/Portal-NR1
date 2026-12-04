@@ -1,0 +1,212 @@
+/* Gerador de escalas (ferramentas de RH, fase 2): grade do mês por pessoa. [F2] */
+.escala-aviso {
+  border-left: 3px solid var(--sem-warning-fg);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-ok {
+  color: var(--sem-success-fg);
+}
+.escala-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.escala-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.escala-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 0.75rem;
+}
+.escala-campo-curto {
+  max-width: 12rem;
+}
+.escala-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.escala-dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-pessoas {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-pessoas ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.35rem 1rem;
+}
+.escala-pessoas li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.escala-defasagem {
+  width: 4rem;
+}
+.escala-editor {
+  border-top: 1px solid var(--border);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+.escala-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  align-items: center;
+  margin: 0.75rem 0;
+  font-size: 0.85rem;
+}
+.escala-legenda .escala-celula {
+  width: auto;
+  padding: 0.1rem 0.4rem;
+  gap: 0.35rem;
+}
+
+.escala-grade-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.escala-grade {
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.escala-grade th,
+.escala-grade td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.2rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.escala-grade thead th {
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.escala-grade thead th > span {
+  display: block;
+}
+.escala-inicial {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.escala-grade .escala-nome {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+  text-align: left;
+  padding: 0.3rem 0.6rem;
+  min-width: 12rem;
+  border-right: 1px solid var(--border);
+  font-weight: 500;
+}
+.escala-grade .escala-nome .chip {
+  margin-left: 0.35rem;
+}
+.escala-domingo {
+  background: var(--muted);
+}
+.escala-feriado {
+  color: var(--sem-danger-fg);
+}
+.escala-abaixo {
+  background: var(--sem-danger);
+  color: var(--sem-danger-fg);
+  font-weight: 600;
+}
+
+.escala-celula {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 1.9rem;
+  height: 1.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  cursor: default;
+}
+button.escala-celula {
+  cursor: pointer;
+}
+button.escala-celula:hover,
+button.escala-celula:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.escala-selecionada {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.escala-WORK {
+  background: var(--sem-info);
+  color: var(--sem-info-fg);
+  border-color: var(--sem-info-bd);
+}
+.escala-OFF {
+  background: var(--sem-neutral);
+  color: var(--sem-neutral-fg);
+  border-color: var(--sem-neutral-bd);
+}
+.escala-HOLIDAY {
+  background: var(--sem-success);
+  color: var(--sem-success-fg);
+  border-color: var(--sem-success-bd);
+}
+.escala-HOLIDAY_WORKED {
+  background: var(--sem-warning);
+  color: var(--sem-warning-fg);
+  border-color: var(--sem-warning-bd);
+}
+.escala-COMP_OFF {
+  background: var(--sem-success);
+  color: var(--sem-success-fg);
+  border-color: var(--sem-success-bd);
+  border-style: dashed;
+}
+.escala-LEAVE {
+  background: var(--sem-danger);
+  color: var(--sem-danger-fg);
+  border-color: var(--sem-danger-bd);
+}
+.escala-fora {
+  color: var(--muted-foreground);
+}
+.escala-manual {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.1rem;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+.escala-alertas {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.25rem;
+}
