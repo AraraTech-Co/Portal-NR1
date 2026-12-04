@@ -191,6 +191,55 @@ describe("validação: recusa sem cortar e sem gravar [F1A]", () => {
     expect(res.body.message).toMatch(/8 KB/);
   });
 
+  it("fronteiras: 100% e fração 1 passam; 100,01% e 1,0001 são recusados sem gravar", async () => {
+    const com = (campo: string, v: number) => {
+      const t = structuredClone(COMPLETA) as Record<string, unknown> & { provisoes: Record<string, unknown> };
+      if (campo === "encargo") t.encargos = [{ nome: "Patronal", percentual: v }];
+      else if (campo in t.provisoes) t.provisoes[campo] = v;
+      else t[campo] = v;
+      return t;
+    };
+    const CAMPOS: [string, number, number][] = [
+      ["encargo", 100, 100.01],
+      ["fgtsPercentual", 100, 100.01],
+      ["valeTransporteDescontoPercentual", 100, 100.01],
+      ["decimoTerceiroFracao", 1, 1.0001],
+      ["feriasFracao", 1, 1.0001],
+      ["tercoFeriasFracao", 1, 1.0001],
+    ];
+    let dia = 1;
+    for (const [campo, limite, acima] of CAMPOS) {
+      const vale = `2026-01-${String(dia++).padStart(2, "0")}`;
+      const antes = await tabelasDaOrg();
+      const recusa = await criar({ nome: `${campo} acima`, regime: "SIMPLES", vale_desde: vale, aliquotas: com(campo, acima) });
+      expect(recusa.status, `${campo} = ${acima}`).toBe(400);
+      expect(await tabelasDaOrg(), `${campo} = ${acima} não grava`).toEqual(antes);
+
+      const aceita = await criar({ nome: `${campo} no limite`, regime: "SIMPLES", vale_desde: vale, aliquotas: com(campo, limite) });
+      expect(aceita.status, `${campo} = ${limite}`).toBe(201);
+      const id = aceita.body.tabela.id;
+
+      const gravada = (await prisma.costRateTable.findUniqueOrThrow({ where: { id } })).rates;
+      const edita = await request(app).patch(`${URL}/${id}`).set(as(token.master)).send({ aliquotas: com(campo, acima) });
+      expect(edita.status, `PATCH ${campo} = ${acima}`).toBe(400);
+      expect((await prisma.costRateTable.findUniqueOrThrow({ where: { id } })).rates, `PATCH ${campo} não grava`).toEqual(gravada);
+    }
+  });
+
+  it("nome da tabela com caractere de controle dá 400 e nada é gravado, no POST e no PATCH", async () => {
+    for (const nome of ["Tabela\u0000", "Tab\u0007ela", "Tabela\u009f"]) {
+      const res = await criar({ nome, regime: "SIMPLES", vale_desde: "2026-01-01" });
+      expect(res.status, JSON.stringify(nome)).toBe(400);
+    }
+    expect(await tabelasDaOrg()).toEqual([]);
+    const { body } = await criar({ nome: "Limpa", regime: "SIMPLES", vale_desde: "2026-01-01" });
+    for (const nome of ["Suja\u0000", "Su\u001bja"]) {
+      const res = await request(app).patch(`${URL}/${body.tabela.id}`).set(as(token.master)).send({ nome });
+      expect(res.status, JSON.stringify(nome)).toBe(400);
+    }
+    expect((await tabelasDaOrg()).map((t) => t.name)).toEqual(["Limpa"]);
+  });
+
   it("o campo que falta é nomeado na mensagem", async () => {
     const res = await criar({ nome: "Falta", regime: "SIMPLES", vale_desde: "2026-01-01", aliquotas: { ...COMPLETA, fgtsPercentual: undefined } });
     expect(res.status).toBe(400);

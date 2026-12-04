@@ -3,7 +3,7 @@ import { Request, Response } from "express";
 import prisma from "../model/prisma";
 import { writeAudit } from "../helper/audit";
 import { zonedDate } from "../helper/business-days";
-import { TABELA_VAZIA, validarAliquotas } from "../helper/tabela-de-aliquotas";
+import { TABELA_VAZIA, temCaractereDeControle, validarAliquotas } from "../helper/tabela-de-aliquotas";
 import type { AuthRequest } from "../types/auth";
 
 /**
@@ -29,7 +29,7 @@ function dia(raw: unknown): Date | null {
 function nomeDaTabela(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const nome = raw.trim();
-  return nome.length >= 1 && nome.length <= 120 ? nome : null;
+  return nome.length >= 1 && nome.length <= 120 && !temCaractereDeControle(nome) ? nome : null;
 }
 
 type Linha = { id: string; name: string; regime: TaxRegime; validFrom: Date; rates: Prisma.JsonValue; updatedAt: Date };
@@ -86,7 +86,7 @@ class FerramentaCustoController {
       const actor = (req as AuthRequest).actor!;
       const body = (req.body ?? {}) as Record<string, unknown>;
       const nome = nomeDaTabela(body.nome);
-      if (!nome) return void res.status(400).json({ message: "Informe o nome da tabela (até 120 caracteres)." });
+      if (!nome) return void res.status(400).json({ message: "Informe o nome da tabela (até 120 caracteres, sem caractere de controle)." });
       if (typeof body.regime !== "string" || !REGIMES.includes(body.regime)) {
         return void res.status(400).json({ message: "Regime inválido: use SIMPLES, PRESUMIDO ou REAL." });
       }
@@ -130,7 +130,7 @@ class FerramentaCustoController {
       const data: Prisma.CostRateTableUpdateInput = { updatedById: actor.userId };
       if (body.nome !== undefined) {
         const nome = nomeDaTabela(body.nome);
-        if (!nome) return void res.status(400).json({ message: "Informe o nome da tabela (até 120 caracteres)." });
+        if (!nome) return void res.status(400).json({ message: "Informe o nome da tabela (até 120 caracteres, sem caractere de controle)." });
         data.name = nome;
       }
       if (body.vale_desde !== undefined) {

@@ -40,6 +40,12 @@ export const TABELA_VAZIA: Aliquotas = {
   valeTransporteDescontoPercentual: null,
 };
 
+/** Caractere de controle (inclusive o NUL, que o Postgres recusa em texto). */
+export function temCaractereDeControle(texto: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return /[\u0000-\u001f\u007f-\u009f]/.test(texto);
+}
+
 class Recusa extends Error {}
 
 const objeto = (v: unknown): v is Record<string, unknown> =>
@@ -66,8 +72,7 @@ function nomeDoEncargo(v: unknown): string {
   if (nome.length < 1 || nome.length > MAX_NOME) {
     throw new Recusa(`O nome de cada encargo tem de 1 a ${MAX_NOME} caracteres.`);
   }
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(nome)) {
+  if (temCaractereDeControle(nome)) {
     throw new Recusa("O nome do encargo não pode ter caractere de controle.");
   }
   return nome;
