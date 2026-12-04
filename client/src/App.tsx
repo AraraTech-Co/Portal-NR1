@@ -61,6 +61,10 @@ import { ChecklistDeDesligamentoPage } from "@/pages/ChecklistDeDesligamentoPage
 import { EscalasPage } from "@/pages/EscalasPage";
 import { EscalaPage } from "@/pages/EscalaPage";
 import { EscalaImpressaoPage } from "@/pages/EscalaImpressaoPage";
+import { ContratosPage } from "@/pages/ContratosPage";
+import { ContratoModeloPage } from "@/pages/ContratoModeloPage";
+import { ContratoGerarPage } from "@/pages/ContratoGerarPage";
+import { ContratoImpressaoPage } from "@/pages/ContratoImpressaoPage";
 import { EscalasConfiguracaoPage } from "@/pages/EscalasConfiguracaoPage";
 import { TrainingsPage } from "@/pages/TrainingsPage";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -181,6 +185,10 @@ function AppRoutes() {
               <Route path="escalas/configuracao" element={<EscalasConfiguracaoPage />} />
               <Route path="escalas/:id" element={<EscalaPage />} />
               <Route path="escalas/:id/imprimir" element={<EscalaImpressaoPage />} />
+              <Route path="contratos" element={<ContratosPage />} />
+              <Route path="contratos/modelos/:id" element={<ContratoModeloPage />} />
+              <Route path="contratos/modelos/:id/gerar" element={<ContratoGerarPage />} />
+              <Route path="contratos/documentos/:id/imprimir" element={<ContratoImpressaoPage />} />
             </Route>
           </Route>
         </Route>

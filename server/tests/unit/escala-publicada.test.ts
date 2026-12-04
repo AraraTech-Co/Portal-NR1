@@ -119,7 +119,7 @@ describe("corpo do aviso [F2-2] [E3]", () => {
   });
 
   it("o nome não vira formatação, link nem HTML", () => {
-    expect(escaparMarkdown("A*n_a [x](y) <b> `c` #1 \\")).toBe("A\\*n\\_a \\[x\\](y) \\<b\\> \\`c\\` \\#1 \\\\");
+    expect(escaparMarkdown("A*n_a [x](y) <b> `c` #1 \\")).toBe("A\\*n\\_a \\[x\\]\\(y\\) \\<b\\> \\`c\\` \\#1 \\\\");
     const corpo = corpoDoAviso({
       ...base,
       filial: "Loja <script>",
@@ -128,7 +128,7 @@ describe("corpo do aviso [F2-2] [E3]", () => {
       celulas: [],
     });
     expect(corpo).toContain("- **\\*\\*Chefe\\*\\* \\_x\\_**: trabalho todos os dias do mês.");
-    expect(corpo).toContain("— Loja \\<script\\>, setor \\[Setor\\](http://x).");
+    expect(corpo).toContain("— Loja \\<script\\>, setor \\[Setor\\]\\(http\\:\\/\\/x\\).");
   });
 
   it("[P3] nome, filial e setor numa linha só: uma linha de item por pessoa, nenhuma linha começando com #", () => {
@@ -146,7 +146,7 @@ describe("corpo do aviso [F2-2] [E3]", () => {
     }
     // Cabeçalho e linha vazia, os 3 itens, e o rodapé de 4 linhas.
     expect(corpo.split("\n")).toHaveLength(2 + 3 + 4);
-    expect(corpo.split("\n")[0]).toBe("**Escala de março de 2027** — Filial \\# Um, setor Setor - dois. Padrão 6x1.");
+    expect(corpo.split("\n")[0]).toBe("**Escala de março de 2027** — Filial \\# Um, setor Setor \\- dois. Padrão 6x1.");
     const titulo = tituloDoAviso("2027-03", "Filial\n# Um", "Setor\r\n- dois");
     expect(titulo).toBe("Escala de março de 2027 — Filial # Um, Setor - dois");
     expect(titulo).not.toMatch(/[\r\n\u2028\u2029]/);
