@@ -3,6 +3,7 @@ import { Chip } from "@/components/Chip";
 import { PageHeader } from "@/components/PageHeader";
 import { PERMISSION_LABEL } from "@/lib/labels";
 import { OrganizationForm } from "./OrganizationForm";
+import { ModulosContratados } from "./ModulosContratados";
 import "@/components/data-table.css";
 import "./organization.css";
 
@@ -17,6 +18,7 @@ export function SettingsPage() {
       />
 
       <OrganizationForm />
+      {user?.is_master && <ModulosContratados />}
       {user && (
         <section className="form-section">
           <h2>Contexto</h2>

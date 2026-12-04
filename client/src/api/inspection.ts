@@ -184,6 +184,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   ACCOUNT_INVITE_LINK_DEACTIVATED: "Link de convite desativado",
   ACCOUNT_JOIN_APPROVED: "Pedido de entrada aprovado",
   ACCOUNT_JOIN_REJECTED: "Pedido de entrada recusado",
+  PLAN_MODULE_ENABLED: "Módulo contratado ligado",
+  PLAN_MODULE_DISABLED: "Módulo contratado desligado",
   "aep.hazard.create": "Perigo levado da avaliação ergonômica ao inventário",
   "ergonomic_complaint.create": "Queixa ergonômica registrada",
   "ergonomic_complaint.evaluate": "Queixa ergonômica virou avaliação",
