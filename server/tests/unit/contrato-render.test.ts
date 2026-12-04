@@ -110,6 +110,13 @@ describe("salário na impressão [N2]", () => {
     });
   }
 
+  for (const s of ["   ", "\t\n ", "\u2028"]) {
+    it(`salário só com espaço ${JSON.stringify(s)}: o marcador continua no papel`, () => {
+      const saida = html(DocumentoMarkdown, cliente.trocarSalario(conteudo, s));
+      expect(saida).toBe(`<div class="markdown-body"><p>Salário de ${MARCADOR_DO_SALARIO}.</p>\n<p>${MARCADOR_DO_SALARIO}</p>\n<p>Fim.</p></div>`);
+    });
+  }
+
   it("sem salário, o marcador aparece como texto e nunca vira link", () => {
     const saida = html(DocumentoMarkdown, cliente.trocarSalario(`${MARCADOR_DO_SALARIO}(https://e.x)`, ""));
     expect(saida).toBe(`<div class="markdown-body"><p>${MARCADOR_DO_SALARIO}(https://e.x)</p></div>`);

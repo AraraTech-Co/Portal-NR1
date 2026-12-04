@@ -224,12 +224,15 @@ describe("modelos [A1] [A6] [B2]", () => {
     expect((await api.post("/modelos", { nome: "N", tipo: "INTERNAL_RULES", corpo: "x" })).status).toBe(400);
     expect(await prisma.docTemplate.count({ where: { organizationId: ORG_ID } })).toBe(0);
 
+    /* Com uma mudança válida junto, o 400 só pode vir do corpo estrito, não de "Nada para mudar". [A6] */
     const m = await modelo();
-    for (const extra of [{ legalReviewStatus: "APPROVED" }, { reviewedById: uid.master }, { reviewedAt: "2026-12-04" }]) {
-      expect((await api.patch(`/modelos/${m.id}`, { versao: 1, ...extra })).status).toBe(400);
+    for (const extra of [{ legalReviewStatus: "APPROVED" }, { reviewedById: uid.master }, { reviewedAt: "2026-12-04" }, { x: 1 }]) {
+      const res = await api.patch(`/modelos/${m.id}`, { versao: 1, nome: "Nome trocado", corpo: "{{cpf}}", ...extra });
+      expect(res.status, JSON.stringify(extra)).toBe(400);
+      expect(res.body.message, JSON.stringify(extra)).toMatch(/^Campo desconhecido: /);
     }
     const linha = await prisma.docTemplate.findUniqueOrThrow({ where: { id: m.id } });
-    expect([linha.legalReviewStatus, linha.reviewedById, linha.reviewedAt, linha.version]).toEqual(["PENDING", null, null, 1]);
+    expect([linha.legalReviewStatus, linha.reviewedById, linha.reviewedAt, linha.version, linha.name, linha.body]).toEqual(["PENDING", null, null, 1, "Contrato de teste", m.corpo]);
   });
 
   it("sintaxe malformada e salário por outro nome recusam dizendo a linha", async () => {
