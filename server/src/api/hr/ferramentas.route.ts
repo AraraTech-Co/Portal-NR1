@@ -3,6 +3,7 @@ import custo from "../../controller/FerramentaCustoController";
 import rescisao from "../../controller/FerramentaRescisaoController";
 import desligamento from "../../controller/FerramentaDesligamentoController";
 import escala from "../../controller/FerramentaEscalaController";
+import contrato from "../../controller/FerramentaContratoController";
 import { verifyModule } from "../../model/lib/Auth";
 
 /**
@@ -17,6 +18,8 @@ const deslLer = verifyModule("ferramenta_desligamento", "read");
 const deslGravar = verifyModule("ferramenta_desligamento", "write");
 const escLer = verifyModule("ferramenta_escala", "read");
 const escGravar = verifyModule("ferramenta_escala", "write");
+const ctrLer = verifyModule("ferramenta_contrato", "read");
+const ctrGravar = verifyModule("ferramenta_contrato", "write");
 
 const router = Router();
 
@@ -65,5 +68,19 @@ router.delete(`${E}/escalas/:id`, escGravar, (req, res) => escala.excluirEscala(
 router.post(`${E}/escalas/:id/publicar`, escGravar, (req, res) => escala.publicar(req, res));
 router.post(`${E}/escalas/:id/rascunho`, escGravar, (req, res) => escala.voltarParaRascunho(req, res));
 router.post(`${E}/escalas/:id/duplicar`, escGravar, (req, res) => escala.duplicar(req, res));
+
+/* Contrato e regimento. "modelos-base" antes de ":id". [F3] */
+const C = "/api/ferramentas/contrato";
+router.get(`${C}/modelos-base`, ctrLer, (req, res) => contrato.listarModelosBase(req, res));
+router.get(`${C}/modelos`, ctrLer, (req, res) => contrato.listarModelos(req, res));
+router.post(`${C}/modelos`, ctrGravar, (req, res) => contrato.criarModelo(req, res));
+router.get(`${C}/modelos/:id`, ctrLer, (req, res) => contrato.verModelo(req, res));
+router.patch(`${C}/modelos/:id`, ctrGravar, (req, res) => contrato.atualizarModelo(req, res));
+router.post(`${C}/modelos/:id/arquivar`, ctrGravar, (req, res) => contrato.arquivarModelo(req, res));
+router.post(`${C}/modelos/:id/previa`, ctrGravar, (req, res) => contrato.previa(req, res));
+router.get(`${C}/pessoas`, ctrLer, (req, res) => contrato.pessoas(req, res));
+router.get(`${C}/documentos`, ctrLer, (req, res) => contrato.listarDocumentos(req, res));
+router.post(`${C}/documentos`, ctrGravar, (req, res) => contrato.gerar(req, res));
+router.get(`${C}/documentos/:id`, ctrLer, (req, res) => contrato.verDocumento(req, res));
 
 export default router;

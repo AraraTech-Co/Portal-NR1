@@ -19,7 +19,7 @@ const ORG_ID = "aaaaaaaa-0001-4000-8000-000000000001";
 const SENHA = "teste1234";
 const MODULO = "ferramenta_custo";
 /** Os módulos de plano que o router das ferramentas usa: o inventário contrata e descontrata todos. [F1B] */
-const MODULOS = [MODULO, "ferramenta_desligamento", "ferramenta_escala"];
+const MODULOS = [MODULO, "ferramenta_desligamento", "ferramenta_escala", "ferramenta_contrato"];
 const URL = "/api/ferramentas/custo/tabelas";
 const as = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -128,10 +128,11 @@ function rotas() {
 }
 
 describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]", () => {
-  it("o router tem as rotas das tabelas, das regras de rescisão, do checklist de desligamento e das escalas", () => {
+  it("o router tem as rotas das tabelas, das regras de rescisão, do checklist de desligamento, das escalas e do contrato", () => {
     const REGRAS = "/api/ferramentas/custo/regras-de-rescisao";
     const D = "/api/ferramentas/desligamento";
     const E = "/api/ferramentas/escala";
+    const C = "/api/ferramentas/contrato";
     const X = "00000000-0000-4000-8000-000000000000";
     expect(rotas().map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
       `get ${URL}`,
@@ -170,6 +171,17 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `post ${E}/escalas/${X}/publicar`,
       `post ${E}/escalas/${X}/rascunho`,
       `post ${E}/escalas/${X}/duplicar`,
+      `get ${C}/modelos-base`,
+      `get ${C}/modelos`,
+      `post ${C}/modelos`,
+      `get ${C}/modelos/${X}`,
+      `patch ${C}/modelos/${X}`,
+      `post ${C}/modelos/${X}/arquivar`,
+      `post ${C}/modelos/${X}/previa`,
+      `get ${C}/pessoas`,
+      `get ${C}/documentos`,
+      `post ${C}/documentos`,
+      `get ${C}/documentos/${X}`,
     ]);
   });
 
@@ -205,27 +217,36 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     expect(await prisma.shiftPattern.count({ where: { organizationId: ORG_ID } })).toBe(ABREM.length * 4);
     expect(await prisma.scheduleRuleSet.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
     expect(await prisma.schedule.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+    expect(await prisma.docTemplate.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+    expect(await prisma.generatedDocument.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
   });
 
   it("o nível de cada rota: com um papel que só lê, as de leitura abrem e as que gravam dão 403", async () => {
     // Nenhum papel só lê as ferramentas hoje. Enquanto o teste roda, o SST ganha leitura na matriz que a guarda consulta.
     const linha = (matriz as Record<string, Record<string, string>>).sst;
-    expect([linha.ferramenta_custo, linha.ferramenta_desligamento, linha.ferramenta_escala]).toEqual(["none", "none", "none"]);
+    expect([linha.ferramenta_custo, linha.ferramenta_desligamento, linha.ferramenta_escala, linha.ferramenta_contrato]).toEqual(["none", "none", "none", "none"]);
     linha.ferramenta_custo = "read";
     linha.ferramenta_desligamento = "read";
     linha.ferramenta_escala = "read";
+    linha.ferramenta_contrato = "read";
+    /* As leituras de documento gerado também exigem ler a folha, que o SST não lê: 403 mesmo com a matriz aberta. [B3] */
+    const LEEM_A_FOLHA = /^\/api\/ferramentas\/contrato\/documentos/;
     try {
       const erradas: string[] = [];
       for (const r of rotas()) {
         const res = await request(app)[r.metodo](r.caminho).set(as(token.sst)).send({});
         const abriu = res.status !== 403 && res.status !== 401;
-        if (abriu !== (r.metodo === "get")) erradas.push(`${r.metodo} ${r.caminho}: ${res.status}`);
+        if (abriu !== (r.metodo === "get" && !LEEM_A_FOLHA.test(r.caminho))) erradas.push(`${r.metodo} ${r.caminho}: ${res.status}`);
+        if (r.metodo === "get" && LEEM_A_FOLHA.test(r.caminho)) {
+          expect(res.body.message, r.caminho).toBe("Só quem lê os dados da folha gera e lê contratos.");
+        }
       }
       expect(erradas).toEqual([]);
     } finally {
       linha.ferramenta_custo = "none";
       linha.ferramenta_desligamento = "none";
       linha.ferramenta_escala = "none";
+      linha.ferramenta_contrato = "none";
     }
     expect(await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
     expect(await prisma.shiftPattern.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);

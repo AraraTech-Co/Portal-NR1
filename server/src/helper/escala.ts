@@ -1,5 +1,6 @@
 import { isHoliday, type HolidayCalendar } from "./business-days";
 import { Recusa, temControleEmTextoLongo } from "./checklist-de-desligamento";
+import { escaparMarkdown, linhaUnica } from "./markdown";
 
 /**
  * Gerador de escalas (ferramentas de RH, fase 2). Funções puras: não leem
@@ -587,22 +588,8 @@ export function mesPorExtenso(mes: string): string {
   return `${MESES[m.mes - 1]} de ${m.ano}`;
 }
 
-/**
- * Texto numa linha só: quebra, tabulação e qualquer caractere de controle
- * viram espaço, e espaços repetidos viram um. Sem isso, um nome com quebra
- * abriria um cabeçalho ou um item a mais no aviso. [P3]
- */
-export function linhaUnica(t: string): string {
-  return t
-    .replace(/[\p{Cc}\u2028\u2029]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/** Escapa o que o Markdown do mural leria como formatação, link ou HTML. [P3] */
-export function escaparMarkdown(t: string): string {
-  return linhaUnica(t).replace(/[\\`*_[\]<>#]/g, (c) => `\\${c}`);
-}
+/* O escape mora em helper/markdown.ts, que o contrato também usa. [B1] */
+export { escaparMarkdown, linhaUnica };
 
 export const tituloDoAviso = (mes: string, filial: string, setor: string | null) =>
   linhaUnica(`Escala de ${mesPorExtenso(mes)} — ${filial}${setor ? `, ${setor}` : ""}`);
