@@ -55,6 +55,7 @@ import { TrainingPage } from "@/pages/TrainingPage";
 import { CertificatePage } from "@/pages/CertificatePage";
 import { PublicEthicsHomePage } from "@/pages/PublicEthicsHomePage";
 import { PublicEthicsPage } from "@/pages/PublicEthicsPage";
+import { CustoFuncionarioPage } from "@/pages/CustoFuncionarioPage";
 import { TrainingsPage } from "@/pages/TrainingsPage";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
@@ -167,6 +168,7 @@ function AppRoutes() {
               <Route path="ativacao" element={<ActivationPanelPage />} />
               <Route path="historico-sem-unidade" element={<HistoricoSemUnidadePage />} />
               <Route path="configuracoes" element={<SettingsPage />} />
+              <Route path="custo-funcionario" element={<CustoFuncionarioPage />} />
             </Route>
           </Route>
         </Route>

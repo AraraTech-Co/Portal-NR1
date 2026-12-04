@@ -1,0 +1,32 @@
+/* Calculadora de custo (ferramentas de RH). Na impressão, só o resultado. [F1A] */
+.custo-aviso {
+  border-left: 3px solid var(--warning, #b7791f);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.custo-total td,
+.custo-total th {
+  font-weight: 700;
+}
+.custo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+}
+@media print {
+  body:has(.custo-pagina) .sidebar,
+  body:has(.custo-pagina) .app-topbar,
+  .custo-pagina .custo-nao-imprime {
+    display: none !important;
+  }
+  .custo-pagina .custo-so-imprime {
+    display: block !important;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+}
+.custo-so-imprime {
+  display: none;
+}

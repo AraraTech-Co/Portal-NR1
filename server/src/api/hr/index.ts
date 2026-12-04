@@ -15,6 +15,7 @@ import timeEntries from "./time-entries.route";
 import gamification from "./gamification.route";
 import referrals from "./referrals.route";
 import onboarding from "./onboarding.route";
+import ferramentas from "./ferramentas.route";
 
 /** RH e engajamento (ADR-14) — separado do GRO. */
 const router = Router();
@@ -34,5 +35,6 @@ router.use(timeEntries);
 router.use(gamification);
 router.use(referrals);
 router.use(onboarding);
+router.use(ferramentas);
 
 export default router;
