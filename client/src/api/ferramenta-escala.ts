@@ -35,10 +35,12 @@ export type RegrasDaEscala = {
 
 export type PessoaCandidata = { id: string; nome: string; funcao: string | null };
 
+export type SituacaoDaEscala = "DRAFT" | "PUBLISHED";
+
 export type EscalaNaLista = {
   id: string;
   mes: string;
-  situacao: string;
+  situacao: SituacaoDaEscala;
   filial: { id: string; name: string };
   setor: { id: string; name: string } | null;
   padrao: string;
@@ -60,15 +62,25 @@ export type CelulaDaEscala = {
 
 export type AlertaDaEscala = { tipo: string; pessoa: string | null; dia: string | null; mensagem: string };
 
+/** O aviso da publicação no mural: "lido" é a leitura do mural, como lá. [F2-2] */
+export type AvisoDaEscala = { id: string; retirado: boolean; corrigido: boolean; lidos: number; pessoas: number };
+
 export type Escala = {
   id: string;
   mes: string;
-  situacao: string;
+  situacao: SituacaoDaEscala;
   filial: { id: string; name: string };
   setor: { id: string; name: string } | null;
   padrao: { nome: string; tipo: "WEEKLY" | "CYCLE"; diasDaSemana: number[]; ciclo: string | null; minutosPorDia: number | null };
   trabalha_feriado: boolean;
   cobertura_minima: number | null;
+  criada_em: string;
+  atualizada_em: string;
+  copiada_de: string | null;
+  /** Só na publicada. */
+  publicada_em?: string;
+  publicada_por?: string | null;
+  aviso?: AvisoDaEscala | null;
   dias: { dia: string; dia_da_semana: number; feriado: boolean }[];
   pessoas: { id: string; nome: string; funcao: string | null; defasagem: number; desligado_em: string | null }[];
   celulas: CelulaDaEscala[];
@@ -81,6 +93,9 @@ export type Escala = {
   };
   alertas: AlertaDaEscala[];
 };
+
+/** A versão de impressão: só da publicada, sem observação, sem tipo de afastamento, sem resumo nem alertas. [P2] */
+export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas">;
 
 export type CelulaEditada = { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; observacao: string | null };
 
@@ -114,4 +129,14 @@ export const gerarEscalaDeNovo = (escala: string) =>
   request<{ manuais_mantidas: number; apagadas_fora_da_escala: number }>(`${E}/escalas/${id(escala)}/gerar-de-novo`, json("POST", {}));
 export const editarCelulas = (escala: string, celulas: CelulaEditada[]) =>
   request<{ celulas: number }>(`${E}/escalas/${id(escala)}/celulas`, json("PATCH", { celulas }));
+export const fetchEscalaParaImprimir = (escala: string) =>
+  request<{ escala: EscalaParaImprimir }>(`${E}/escalas/${id(escala)}?para=impressao`);
+export const publicarEscala = (escala: string, mural: boolean) =>
+  request<{ situacao: "PUBLISHED"; aviso: string | null; avisados: number }>(`${E}/escalas/${id(escala)}/publicar`, json("POST", { mural }));
+export const voltarParaRascunho = (escala: string) =>
+  request<{ situacao: "DRAFT"; aviso_retirado: boolean }>(`${E}/escalas/${id(escala)}/rascunho`, json("POST", {}));
+export const duplicarEscala = (
+  escala: string,
+  corpo: { mes: string; pessoas: { id: string; defasagem: number | null }[]; cobertura_minima?: number | null },
+) => request<{ escala: { id: string } }>(`${E}/escalas/${id(escala)}/duplicar`, json("POST", corpo));
 export const excluirEscala = (escala: string) => request<{ ok: true }>(`${E}/escalas/${id(escala)}`, { method: "DELETE" });

@@ -167,6 +167,9 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `post ${E}/escalas/${X}/gerar-de-novo`,
       `patch ${E}/escalas/${X}/celulas`,
       `delete ${E}/escalas/${X}`,
+      `post ${E}/escalas/${X}/publicar`,
+      `post ${E}/escalas/${X}/rascunho`,
+      `post ${E}/escalas/${X}/duplicar`,
     ]);
   });
 

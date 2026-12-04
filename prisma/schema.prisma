@@ -1891,6 +1891,8 @@ model Announcement {
   establishments AnnouncementEstablishment[]
   /// O texto de cada versão anterior. [S3-I]
   revisions      AnnouncementRevision[]
+  /// Escala publicada com este aviso (só relação do Prisma, sem coluna aqui). [F2-2]
+  escalas        Schedule[]
 
   @@index([organizationId, createdAt])
 }
@@ -3167,6 +3169,7 @@ enum ScheduleDayType {
 
 enum ScheduleStatus {
   DRAFT
+  PUBLISHED
 }
 
 model ShiftPattern {
@@ -3225,12 +3228,20 @@ model Schedule {
   updatedById     String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+  /// Publicada: só leitura. [F2-2]
+  publishedAt     DateTime?
+  publishedById   String?
+  /// O aviso ativo desta publicação no mural; nulo depois de voltar a rascunho.
+  announcementId  String?
 
   organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   establishment Establishment    @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
   sector        Sector?          @relation(fields: [sectorId], references: [id], onDelete: Cascade)
   pattern       ShiftPattern?    @relation(fields: [patternId], references: [id], onDelete: SetNull)
   members       ScheduleMember[]
+  announcement  Announcement?    @relation(fields: [announcementId], references: [id], onDelete: SetNull)
+  copiedFrom    Schedule?        @relation("ScheduleCopy", fields: [copiedFromId], references: [id], onDelete: SetNull)
+  copies        Schedule[]       @relation("ScheduleCopy")
 
   @@index([organizationId, month])
 }

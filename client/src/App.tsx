@@ -60,6 +60,7 @@ import { DesligamentoPage } from "@/pages/DesligamentoPage";
 import { ChecklistDeDesligamentoPage } from "@/pages/ChecklistDeDesligamentoPage";
 import { EscalasPage } from "@/pages/EscalasPage";
 import { EscalaPage } from "@/pages/EscalaPage";
+import { EscalaImpressaoPage } from "@/pages/EscalaImpressaoPage";
 import { EscalasConfiguracaoPage } from "@/pages/EscalasConfiguracaoPage";
 import { TrainingsPage } from "@/pages/TrainingsPage";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -179,6 +180,7 @@ function AppRoutes() {
               <Route path="escalas" element={<EscalasPage />} />
               <Route path="escalas/configuracao" element={<EscalasConfiguracaoPage />} />
               <Route path="escalas/:id" element={<EscalaPage />} />
+              <Route path="escalas/:id/imprimir" element={<EscalaImpressaoPage />} />
             </Route>
           </Route>
         </Route>

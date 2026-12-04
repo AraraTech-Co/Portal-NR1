@@ -11,6 +11,7 @@ import {
 } from "@/api/ferramenta-escala";
 import { fetchEstablishments, fetchSectors, type Establishment, type Sector } from "@/api/operation";
 import { Button } from "@/components/Button";
+import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
@@ -75,6 +76,7 @@ export function EscalasPage() {
                   <th>Mês</th>
                   <th>Padrão</th>
                   <th>Pessoas</th>
+                  <th>Situação</th>
                   <th />
                 </tr>
               </thead>
@@ -86,6 +88,7 @@ export function EscalasPage() {
                     <td>{mesPorExtenso(e.mes)}</td>
                     <td>{e.padrao}</td>
                     <td>{e.pessoas}</td>
+                    <td>{e.situacao === "PUBLISHED" ? <Chip tone="success">Publicada</Chip> : <Chip tone="info">Rascunho</Chip>}</td>
                     <td>
                       <Link to={`/escalas/${encodeURIComponent(e.id)}`}>Abrir</Link>
                     </td>
