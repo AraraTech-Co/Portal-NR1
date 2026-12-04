@@ -17,6 +17,7 @@ import {
   calcularRescisao,
   faltaNaTabelaParaRescisao,
   faltaNasRegras,
+  ultimoPeriodoCompletoEm,
   type RegrasDeRescisao,
   type ResultadoRescisao,
   type TipoDeDesligamento,
@@ -83,6 +84,7 @@ export function Rescisao({
     }
   }
   const tipoEscolhido = tipos.find((t) => t.chave === tipo) ?? null;
+  const periodoCompleto = admissao && desligamento ? ultimoPeriodoCompletoEm(admissao, desligamento) : null;
 
   return (
     <>
@@ -142,13 +144,22 @@ export function Rescisao({
           </label>
           <label className="form-field">
             Férias vencidas não gozadas (períodos)
-            <select value={periodos} onChange={(e) => setPeriodos(Number(e.target.value))}>
+            <select
+              value={periodos}
+              onChange={(e) => setPeriodos(Number(e.target.value))}
+              aria-describedby={periodoCompleto ? "rescisao-periodo-completo" : undefined}
+            >
               {Array.from({ length: MAX_PERIODOS_VENCIDOS + 1 }, (_, i) => (
                 <option key={i} value={i}>
                   {i}
                 </option>
               ))}
             </select>
+            {periodoCompleto && (
+              <span id="rescisao-periodo-completo" className="form-hint is-warning" role="note">
+                Período aquisitivo completo em {dataBr(periodoCompleto)}: se não foi gozado, informe-o em férias vencidas.
+              </span>
+            )}
           </label>
           <label className="form-field">
             Saldo do FGTS para fins rescisórios

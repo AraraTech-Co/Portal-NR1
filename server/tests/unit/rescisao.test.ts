@@ -8,6 +8,7 @@ import {
   lerData,
   somarDias,
   somarMeses,
+  ultimoPeriodoCompletoEm,
   type EntradasRescisao,
   type RegrasDeRescisao,
   type TipoDeDesligamento,
@@ -340,5 +341,98 @@ describe("rescisão: terço, tabela e FGTS [F1A-2]", () => {
     expect(() => calcularRescisao({ ...BASE, periodosVencidos: 6 }, REGRAS, ALIQ)).toThrow(/Períodos/);
     expect(() => calcularRescisao({ ...BASE, desligamento: "2026-02-30" }, REGRAS, ALIQ)).toThrow(/desligamento inválida/);
     expect(() => calcularRescisao({ ...BASE, tipo: "nao_existe" }, REGRAS, ALIQ)).toThrow(/o tipo de desligamento/);
+  });
+});
+
+describe("rescisão: férias quando a projeção do aviso passa do aniversário [F1A-2]", () => {
+  const ferias = (r: ReturnType<typeof calcularRescisao>) => r.linhas.filter((l) => l.nome.includes("férias proporcionais") || l.nome.startsWith("Férias proporcionais"));
+  // Admissão 10/03/2025; desligamento 20/02/2026, antes do primeiro aniversário; aviso de 30 dias.
+  const e = { ...BASE, admissao: "2025-03-10", desligamento: "2026-02-20", periodosVencidos: 0 };
+
+  it("aviso trabalhado: 11/12, porque 10/02–20/02 tem 11 dias", () => {
+    const r = calcularRescisao({ ...e, avisoIndenizado: false }, REGRAS, ALIQ);
+    expect(r.dataFinal).toBe("2026-02-20");
+    expect(ferias(r)).toEqual([
+      { nome: "Férias proporcionais (11/12)", centavos: 275000 },
+      { nome: "1/3 das férias proporcionais", centavos: 91667 },
+    ]);
+  });
+
+  it("aviso indenizado até 22/03: o período que a projeção completa entra com 12/12, não some", () => {
+    const r = calcularRescisao(e, REGRAS, ALIQ);
+    expect(r.diasDeAviso).toBe(30);
+    expect(r.dataFinal).toBe("2026-03-22");
+    // 10/02–09/03 fecha o 12º avo; 10/03–22/03 (13 dias) não conta no período novo.
+    expect(ferias(r)).toEqual([
+      { nome: "Férias proporcionais (12/12)", centavos: 300000 },
+      { nome: "1/3 das férias proporcionais", centavos: 100000 },
+    ]);
+  });
+
+  it("aviso de 90 dias até 21/05: 12/12 do período fechado mais 2/12 do novo", () => {
+    const r = calcularRescisao(e, comRegras({ avisoPrevio: { diasBase: 90, diasPorAnoCompleto: 3, diasMaximo: 90 } }), ALIQ);
+    expect(r.dataFinal).toBe("2026-05-21");
+    // 10/03–09/04 e 10/04–09/05 contam; 10/05–21/05 (12 dias) não.
+    expect(ferias(r)).toEqual([
+      { nome: "Férias proporcionais (12/12 + 2/12)", centavos: 350000 },
+      { nome: "1/3 das férias proporcionais", centavos: 116667 },
+    ]);
+  });
+
+  it("o indenizado com projeção nunca paga menos férias que o trabalhado: grade de 2 anos", () => {
+    const regras = comRegras({ avisoPrevio: { diasBase: 30, diasPorAnoCompleto: 3, diasMaximo: 90 } });
+    let casos = 0;
+    let maiores = 0;
+    for (let i = 0; i < 730; i += 9) {
+      const admissao = somarDias("2024-01-01", i);
+      for (let j = 0; j <= 730; j += 7) {
+        const desligamento = somarDias(admissao, j);
+        const base = { ...BASE, admissao, desligamento, periodosVencidos: 0 };
+        const valor = (r: ReturnType<typeof calcularRescisao>) => ferias(r).reduce((t, l) => t + l.centavos, 0);
+        const trabalhado = valor(calcularRescisao({ ...base, avisoIndenizado: false }, regras, ALIQ));
+        const indenizado = valor(calcularRescisao(base, regras, ALIQ));
+        if (indenizado < trabalhado) throw new Error(`${admissao} → ${desligamento}: ${indenizado} < ${trabalhado}`);
+        if (indenizado > trabalhado) maiores++;
+        casos++;
+      }
+    }
+    expect(casos).toBe(82 * 105);
+    expect(maiores).toBeGreaterThan(0);
+  });
+});
+
+describe("rescisão: desligamento no aniversário da admissão [F1A-2]", () => {
+  it("devolve o último dia do último período completo até a véspera do desligamento", () => {
+    expect(ultimoPeriodoCompletoEm("2025-03-10", "2026-03-09")).toBeNull();
+    expect(ultimoPeriodoCompletoEm("2025-03-10", "2026-03-10")).toBe("2026-03-09");
+    expect(ultimoPeriodoCompletoEm("2023-03-10", "2026-06-20")).toBe("2026-03-09");
+    expect(ultimoPeriodoCompletoEm("2024-02-29", "2025-02-27")).toBeNull();
+    expect(ultimoPeriodoCompletoEm("2024-02-29", "2025-02-28")).toBe("2025-02-27");
+    expect(ultimoPeriodoCompletoEm("2026-03-10", "2026-03-10")).toBeNull();
+    expect(ultimoPeriodoCompletoEm("2026-03-11", "2026-03-10")).toBeNull();
+    expect(ultimoPeriodoCompletoEm("0026-03-10", "2026-03-10")).toBeNull();
+    expect(ultimoPeriodoCompletoEm("2025-03-10", "2026-02-30")).toBeNull();
+    expect(ultimoPeriodoCompletoEm("2025-03-10", "")).toBeNull();
+  });
+
+  it("na véspera o período ainda é proporcional; no aniversário ele sai das proporcionais", () => {
+    const e = { ...BASE, admissao: "2025-03-10", avisoIndenizado: false, periodosVencidos: 0 };
+    expect(linha(calcularRescisao({ ...e, desligamento: "2026-03-09" }, REGRAS, ALIQ), "Férias proporcionais")?.nome).toBe(
+      "Férias proporcionais (12/12)",
+    );
+    expect(linha(calcularRescisao({ ...e, desligamento: "2026-03-10" }, REGRAS, ALIQ), "Férias proporcionais")?.nome).toBe(
+      "Férias proporcionais (0/12)",
+    );
+  });
+});
+
+describe("rescisão: ano antes de 1900 [F1A-2]", () => {
+  it("lerData recusa, porque o Date.UTC leria 0026 como 1926", () => {
+    expect(lerData("0026-12-04")).toBeNull();
+    expect(lerData("0099-01-01")).toBeNull();
+    expect(lerData("1899-12-31")).toBeNull();
+    expect(lerData("1900-01-01")).toEqual({ a: 1900, m: 1, d: 1 });
+    expect(() => calcularRescisao({ ...BASE, admissao: "0026-01-01" }, REGRAS, ALIQ)).toThrow(/admissão inválida/);
+    expect(() => calcularRescisao({ ...BASE, desligamento: "0026-12-04" }, REGRAS, ALIQ)).toThrow(/desligamento inválida/);
   });
 });

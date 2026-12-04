@@ -78,11 +78,14 @@ const texto = (x: Dia) => `${String(x.a).padStart(4, "0")}-${String(x.m).padStar
 /** Dias de `ini` a `fim`, os dois inclusive. */
 const diasEntre = (ini: Dia, fim: Dia) => numero(fim) - numero(ini) + 1;
 
-/** "AAAA-MM-DD" válido → o dia; qualquer outra coisa → null. */
+/** Antes disso o `Date.UTC` lê o ano 0026 como 1926. */
+const ANO_MINIMO = 1900;
+
+/** "AAAA-MM-DD" válido, de 1900 em diante → o dia; qualquer outra coisa → null. */
 export function lerData(s: string): Dia | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
   const [a, m, d] = s.split("-").map(Number);
-  if (m < 1 || m > 12 || d < 1 || d > diasNoMes(a, m)) return null;
+  if (a < ANO_MINIMO || m < 1 || m > 12 || d < 1 || d > diasNoMes(a, m)) return null;
   return { a, m, d };
 }
 
@@ -131,18 +134,40 @@ function avosCivis(ini: Dia, fim: Dia, minimo: number): number {
   return avos;
 }
 
-/** Avos do período aquisitivo em curso, com os meses contados da admissão. */
-function avosDeFerias(adm: Dia, fim: Dia, minimo: number): number {
-  const n = anosCompletosDia(adm, fim);
-  let avos = 0;
-  for (let k = 0; k < 12; k++) {
+/**
+ * Avos de férias por período aquisitivo, com os meses contados da admissão.
+ * Começa no período em curso no desligamento e vai até `fim`, atravessando o
+ * aniversário: o período que a projeção do aviso completa entra inteiro e o
+ * seguinte soma os seus avos. Os períodos já completos no desligamento são as
+ * férias vencidas, digitadas.
+ */
+function avosDeFerias(adm: Dia, deslig: Dia, fim: Dia, minimo: number): number[] {
+  const n = anosCompletosDia(adm, deslig);
+  const periodos: number[] = [0];
+  for (let k = 0; ; k++) {
     const ini = somarMesesDia(adm, 12 * n + k);
     if (numero(ini) > numero(fim)) break;
+    const periodo = Math.floor(k / 12);
+    if (periodo === periodos.length) periodos.push(0);
     const vespera = numero(somarMesesDia(adm, 12 * n + k + 1)) - 1;
     const ate = deNumero(Math.min(numero(fim), vespera));
-    if (diasEntre(ini, ate) >= minimo) avos++;
+    if (diasEntre(ini, ate) >= minimo) periodos[periodo]++;
   }
-  return avos;
+  return periodos;
+}
+
+/**
+ * O último dia do último período aquisitivo completo até a véspera do
+ * desligamento, ou null quando não há nenhum. Esse período não entra nas
+ * proporcionais: se não foi gozado, é férias vencidas.
+ */
+export function ultimoPeriodoCompletoEm(admissao: string, desligamento: string): string | null {
+  const adm = lerData(admissao);
+  const deslig = lerData(desligamento);
+  if (!adm || !deslig) return null;
+  // Admissão depois do desligamento dá 0 anos completos, e cai no null abaixo.
+  const anos = anosCompletosDia(adm, deslig);
+  return anos === 0 ? null : texto(deNumero(numero(somarMesesDia(adm, 12 * anos)) - 1));
 }
 
 /** Meses inteiros de serviço, contados da admissão, mais a fração do mês incompleto. */
@@ -246,9 +271,11 @@ export function calcularRescisao(e: EntradasRescisao, r: RegrasDeRescisao, a: Al
 
   // 4 e 5. Férias proporcionais e o terço sobre o valor exato.
   if (tipo.feriasProporcionais) {
-    const avos = avosDeFerias(adm, fim, minimo);
+    const periodos = avosDeFerias(adm, deslig, fim, minimo);
+    const avos = periodos.reduce((t, x) => t + x, 0);
+    const rotulo = periodos.filter((x, i) => i === 0 || x > 0).map((x) => `${x}/12`).join(" + ");
     const ferias = salario * p.feriasFracao * avos;
-    add(`Férias proporcionais (${avos}/12)`, ferias);
+    add(`Férias proporcionais (${rotulo})`, ferias);
     add("1/3 das férias proporcionais", ferias * p.tercoFeriasFracao);
   }
 
