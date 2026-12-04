@@ -28,7 +28,11 @@
     "convocacoes": "write",
     "conta": "write",
     "ativacao": "write",
-    "configuracoes": "write"
+    "configuracoes": "write",
+    "ferramenta_custo": "write",
+    "ferramenta_desligamento": "write",
+    "ferramenta_escala": "write",
+    "ferramenta_contrato": "write"
   },
   "owner": {
     "operacao": "write",
@@ -59,7 +63,11 @@
     "convocacoes": "write",
     "conta": "write",
     "ativacao": "write",
-    "configuracoes": "write"
+    "configuracoes": "write",
+    "ferramenta_custo": "write",
+    "ferramenta_desligamento": "write",
+    "ferramenta_escala": "write",
+    "ferramenta_contrato": "write"
   },
   "sst": {
     "operacao": "write",
@@ -90,7 +98,11 @@
     "convocacoes": "read",
     "conta": "none",
     "ativacao": "none",
-    "configuracoes": "none"
+    "configuracoes": "none",
+    "ferramenta_custo": "none",
+    "ferramenta_desligamento": "none",
+    "ferramenta_escala": "none",
+    "ferramenta_contrato": "none"
   },
   "rh": {
     "operacao": "read",
@@ -121,7 +133,11 @@
     "convocacoes": "write",
     "conta": "write",
     "ativacao": "write",
-    "configuracoes": "read"
+    "configuracoes": "read",
+    "ferramenta_custo": "write",
+    "ferramenta_desligamento": "write",
+    "ferramenta_escala": "write",
+    "ferramenta_contrato": "write"
   },
   "supervisor": {
     "operacao": "write",
@@ -152,7 +168,11 @@
     "convocacoes": "write",
     "conta": "none",
     "ativacao": "none",
-    "configuracoes": "none"
+    "configuracoes": "none",
+    "ferramenta_custo": "none",
+    "ferramenta_desligamento": "none",
+    "ferramenta_escala": "none",
+    "ferramenta_contrato": "none"
   },
   "gerente": {
     "operacao": "write",
@@ -183,7 +203,11 @@
     "convocacoes": "write",
     "conta": "none",
     "ativacao": "read",
-    "configuracoes": "none"
+    "configuracoes": "none",
+    "ferramenta_custo": "none",
+    "ferramenta_desligamento": "none",
+    "ferramenta_escala": "none",
+    "ferramenta_contrato": "none"
   },
   "gerente_geral": {
     "operacao": "write",
@@ -214,7 +238,11 @@
     "convocacoes": "write",
     "conta": "write",
     "ativacao": "write",
-    "configuracoes": "none"
+    "configuracoes": "none",
+    "ferramenta_custo": "none",
+    "ferramenta_desligamento": "none",
+    "ferramenta_escala": "none",
+    "ferramenta_contrato": "none"
   },
   "adm_loja": {
     "operacao": "write",
@@ -245,7 +273,11 @@
     "convocacoes": "write",
     "conta": "none",
     "ativacao": "none",
-    "configuracoes": "none"
+    "configuracoes": "none",
+    "ferramenta_custo": "none",
+    "ferramenta_desligamento": "none",
+    "ferramenta_escala": "none",
+    "ferramenta_contrato": "none"
   },
   "colaborador": {
     "operacao": "read",
@@ -276,7 +308,11 @@
     "convocacoes": "read",
     "conta": "none",
     "ativacao": "none",
-    "configuracoes": "none"
+    "configuracoes": "none",
+    "ferramenta_custo": "none",
+    "ferramenta_desligamento": "none",
+    "ferramenta_escala": "none",
+    "ferramenta_contrato": "none"
   },
   "fiscal": {
     "operacao": "read",
@@ -307,6 +343,10 @@
     "convocacoes": "read",
     "conta": "none",
     "ativacao": "none",
-    "configuracoes": "none"
+    "configuracoes": "none",
+    "ferramenta_custo": "none",
+    "ferramenta_desligamento": "none",
+    "ferramenta_escala": "none",
+    "ferramenta_contrato": "none"
   }
 }

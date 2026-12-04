@@ -208,6 +208,8 @@ model Organization {
   surveys         PreliminarySurvey[]
   occurrences     Occurrence[]
   emergencyPlans  EmergencyProcedure[]
+  /// Módulos de plano contratados (ferramentas de RH). [F0]
+  modulosContratados OrganizationModule[]
   contractors     Contractor[]
   ethicsCommittee EthicsCommitteeMember[]
   ethicsReports   EthicsReport[]
@@ -2968,4 +2970,19 @@ model JobRoleAlias {
 
   @@unique([establishmentId, chave])
   @@index([jobRoleId])
+}
+
+/// Módulo de plano contratado pela empresa (ferramentas de RH, vendidas à
+/// parte). Só os módulos da lista MODULOS_DE_PLANO consultam esta tabela;
+/// desligar apaga a linha. Quem liga é o Master. [F0]
+model OrganizationModule {
+  id             String   @id @default(uuid())
+  organizationId String
+  moduleId       String
+  enabledAt      DateTime @default(now())
+  enabledById    String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, moduleId])
 }

@@ -16,6 +16,7 @@ import {
 import { writeAudit } from "../../helper/audit";
 import { hasActiveProfile } from "../../helper/active-profile";
 import type { AuthRequest, Actor } from "../../types/auth";
+import { CONTRATO_INDISPONIVEL, MODULOS_DE_PLANO, NAO_CONTRATADO, moduloContratado } from "../../helper/modulo-de-plano";
 
 const TOKEN_DURATION_SEC = 60 * 60 * 8; // 8h
 
@@ -207,6 +208,24 @@ async function authenticate(
         message: "Você não tem permissão para este módulo.",
       });
       return false;
+    }
+    /*
+      Módulo de plano (ferramentas de RH): além do papel, a empresa precisa
+      tê-lo contratado. A empresa vem do banco (access), nunca do token. Se a
+      leitura falhar, 503 sem passar — sem o 401 que deslogaria. [F0]
+    */
+    if (MODULOS_DE_PLANO.has(gate.moduleId)) {
+      let contratado: boolean;
+      try {
+        contratado = await moduloContratado(access.organizationId, gate.moduleId);
+      } catch {
+        res.status(503).json({ message: CONTRATO_INDISPONIVEL });
+        return false;
+      }
+      if (!contratado) {
+        res.status(403).json({ message: NAO_CONTRATADO, code: "MODULE_NOT_CONTRACTED" });
+        return false;
+      }
     }
   }
 

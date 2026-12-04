@@ -14,7 +14,8 @@ import {
   resolveAccountAccess,
 } from "../helper/account-access";
 import { effectivePermission } from "../helper/auth";
-import { modulesForRole, ownConsultationOnly, ownSendModules } from "../helper/module-access";
+import { ownConsultationOnly, ownSendModules } from "../helper/module-access";
+import { modulosDaSessao } from "../helper/modulo-de-plano";
 import { hasActiveProfile } from "../helper/active-profile";
 import { unitScopeOf } from "../helper/unit-scope";
 import type { AuthRequest } from "../types/auth";
@@ -100,7 +101,7 @@ async function publicUser(actor: NonNullable<AuthRequest["actor"]>) {
     role: actor.role,
     permission: actor.permission,
     must_change_password: actor.mustChangePassword,
-    modules: modulesForRole(actor.permission),
+    modules: await modulosDaSessao(actor.permission, actor.organizationId),
     ...(await consultaPropria(actor.permission, actor.organizationId, actor.userId)),
     ...(await recorteDaSessao(actor.permission, actor.organizationId, actor.userId)),
     ...(await avisoDoLogin(actor.permission)),
@@ -128,7 +129,7 @@ async function sessionUserFromAccess(
     role: access.orgRole,
     permission,
     must_change_password: access.user.mustChangePassword,
-    modules: modulesForRole(permission),
+    modules: await modulosDaSessao(permission, access.organizationId),
     ...(await consultaPropria(permission, access.organizationId, access.user.id)),
     ...(await recorteDaSessao(permission, access.organizationId, access.user.id)),
     ...(await avisoDoLogin(permission)),
