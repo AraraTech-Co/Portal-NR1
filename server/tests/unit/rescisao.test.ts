@@ -305,6 +305,18 @@ describe("rescisão: terço, tabela e FGTS [F1A-2]", () => {
     expect(Math.floor(1007 * 0.34 + 0.5)).toBe(342);
   });
 
+  it("o terço das férias vencidas lê a fração da tabela: 6.000,02 × 0,34 dá 2.040,01, não o 1/3 de 2.000,01", () => {
+    const aliq = { ...ALIQ, provisoes: { ...ALIQ.provisoes, tercoFeriasFracao: 0.34 } };
+    const r = calcularRescisao(
+      { ...BASE, salario: 300001, tipo: "pedido", avisoIndenizado: false, periodosVencidos: 2 },
+      REGRAS,
+      aliq,
+    );
+    expect(linha(r, "Férias vencidas")).toEqual({ nome: "Férias vencidas (2 períodos)", centavos: 600002 });
+    // 600002 × 0,34 = 204000,68 → 204001; 600002 ÷ 3 = 200000,67 → 200001.
+    expect(linha(r, "1/3 das férias vencidas")).toEqual({ nome: "1/3 das férias vencidas", centavos: 204001 });
+  });
+
   it("tabela de alíquotas sem as frações não calcula; o FGTS só é exigido na estimativa [R6]", () => {
     const semFracoes = { ...ALIQ, provisoes: { ...ALIQ.provisoes, decimoTerceiroFracao: null, tercoFeriasFracao: null } };
     expect(faltaNaTabelaParaRescisao(semFracoes, false)).toEqual(["fração do 13º", "fração do terço de férias"]);
