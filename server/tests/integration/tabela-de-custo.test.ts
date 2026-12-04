@@ -117,12 +117,17 @@ function rotas() {
 }
 
 describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]", () => {
-  it("o router tem as quatro rotas das tabelas", () => {
+  it("o router tem as quatro rotas das tabelas e as quatro das regras de rescisão", () => {
+    const REGRAS = "/api/ferramentas/custo/regras-de-rescisao";
     expect(rotas().map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
       `get ${URL}`,
       `post ${URL}`,
       `patch ${URL}/00000000-0000-4000-8000-000000000000`,
       `delete ${URL}/00000000-0000-4000-8000-000000000000`,
+      `get ${REGRAS}`,
+      `post ${REGRAS}`,
+      `patch ${REGRAS}/00000000-0000-4000-8000-000000000000`,
+      `delete ${REGRAS}/00000000-0000-4000-8000-000000000000`,
     ]);
   });
 
@@ -150,6 +155,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     }
     expect(erradas).toEqual([]);
     expect(await tabelasDaOrg()).toEqual([]);
+    expect(await prisma.terminationRuleSet.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
   });
 });
 

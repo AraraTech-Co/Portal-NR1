@@ -1,5 +1,6 @@
 import { Router } from "express";
 import custo from "../../controller/FerramentaCustoController";
+import rescisao from "../../controller/FerramentaRescisaoController";
 import { verifyModule } from "../../model/lib/Auth";
 
 /**
@@ -17,5 +18,11 @@ router.get("/api/ferramentas/custo/tabelas", custoLer, (req, res) => custo.lista
 router.post("/api/ferramentas/custo/tabelas", custoGravar, (req, res) => custo.criar(req, res));
 router.patch("/api/ferramentas/custo/tabelas/:id", custoGravar, (req, res) => custo.atualizar(req, res));
 router.delete("/api/ferramentas/custo/tabelas/:id", custoGravar, (req, res) => custo.apagar(req, res));
+
+/* Simulação de rescisão: no mesmo módulo da calculadora (spec, fase 1A). [F1A-2] */
+router.get("/api/ferramentas/custo/regras-de-rescisao", custoLer, (req, res) => rescisao.listar(req, res));
+router.post("/api/ferramentas/custo/regras-de-rescisao", custoGravar, (req, res) => rescisao.criar(req, res));
+router.patch("/api/ferramentas/custo/regras-de-rescisao/:id", custoGravar, (req, res) => rescisao.atualizar(req, res));
+router.delete("/api/ferramentas/custo/regras-de-rescisao/:id", custoGravar, (req, res) => rescisao.apagar(req, res));
 
 export default router;

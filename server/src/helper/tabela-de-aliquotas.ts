@@ -46,12 +46,13 @@ export function temCaractereDeControle(texto: string): boolean {
   return /[\u0000-\u001f\u007f-\u009f]/.test(texto);
 }
 
-class Recusa extends Error {}
+/** Recusa do validador: vira o 400, sem gravar nada. */
+export class Recusa extends Error {}
 
-const objeto = (v: unknown): v is Record<string, unknown> =>
+export const objeto = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-function soEstasChaves(o: Record<string, unknown>, chaves: string[], onde: string) {
+export function soEstasChaves(o: Record<string, unknown>, chaves: string[], onde: string) {
   const estranha = Object.keys(o).find((k) => !chaves.includes(k));
   if (estranha !== undefined) throw new Recusa(`Campo desconhecido em ${onde}: ${estranha}.`);
   const falta = chaves.find((k) => !(k in o));

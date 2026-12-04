@@ -2,8 +2,8 @@ import { Prisma, TaxRegime } from "@prisma/client";
 import { Request, Response } from "express";
 import prisma from "../model/prisma";
 import { writeAudit } from "../helper/audit";
-import { zonedDate } from "../helper/business-days";
-import { TABELA_VAZIA, temCaractereDeControle, validarAliquotas } from "../helper/tabela-de-aliquotas";
+import { TABELA_VAZIA, validarAliquotas } from "../helper/tabela-de-aliquotas";
+import { dia, hojeEmSaoPaulo, nomeDaTabela } from "../helper/vigencia-de-tabela";
 import type { AuthRequest } from "../types/auth";
 
 /**
@@ -12,25 +12,6 @@ import type { AuthRequest } from "../types/auth";
  * sempre a do ator. [F1A]
  */
 const REGIMES = Object.values(TaxRegime) as string[];
-
-/** Hoje em São Paulo, à meia-noite UTC — como as datas sem hora. */
-function hojeEmSaoPaulo(agora: Date): Date {
-  const { year, month, day } = zonedDate(agora);
-  return new Date(Date.UTC(year, month - 1, day));
-}
-
-function dia(raw: unknown): Date | null {
-  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-  const [y, m, d] = raw.split("-").map(Number);
-  const data = new Date(Date.UTC(y, m - 1, d));
-  return data.getUTCFullYear() === y && data.getUTCMonth() === m - 1 && data.getUTCDate() === d ? data : null;
-}
-
-function nomeDaTabela(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const nome = raw.trim();
-  return nome.length >= 1 && nome.length <= 120 && !temCaractereDeControle(nome) ? nome : null;
-}
 
 type Linha = { id: string; name: string; regime: TaxRegime; validFrom: Date; rates: Prisma.JsonValue; updatedAt: Date };
 
