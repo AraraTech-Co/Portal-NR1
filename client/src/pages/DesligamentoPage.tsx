@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   abrirChecklist,
   apagarModeloDeChecklist,
@@ -148,6 +148,9 @@ function AbrirChecklist({ modelos }: { modelos: ModeloDeChecklist[] | null }) {
   const { canWrite } = useModuleAccess("ferramenta_desligamento");
   const navigate = useNavigate();
   const [pessoas, setPessoas] = useState<EmployeeRow[]>([]);
+  /* Vindo da ficha (?pessoa=), a pessoa já vem escolhida, se estiver na lista de desligados. [F1B] */
+  const [busca] = useSearchParams();
+  const daFicha = busca.get("pessoa") ?? "";
   const [pessoa, setPessoa] = useState("");
   const [modelo, setModelo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -156,9 +159,13 @@ function AbrirChecklist({ modelos }: { modelos: ModeloDeChecklist[] | null }) {
 
   useEffect(() => {
     fetchEmployees(true)
-      .then((lista) => setPessoas(lista.filter((p) => p.dismissedAt)))
+      .then((lista) => {
+        const desligadas = lista.filter((p) => p.dismissedAt);
+        setPessoas(desligadas);
+        if (daFicha && desligadas.some((p) => p.id === daFicha)) setPessoa(daFicha);
+      })
       .catch(() => setPessoas([]));
-  }, []);
+  }, [daFicha]);
   useEffect(() => {
     if (!ativos.some((m) => m.id === modelo)) setModelo(ativos[0]?.id ?? "");
   }, [ativos, modelo]);
