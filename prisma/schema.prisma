@@ -214,6 +214,8 @@ model Organization {
   tabelasDeCusto  CostRateTable[]
   /// Regras da simulação de rescisão. [F1A-2]
   regrasDeRescisao TerminationRuleSet[]
+  modelosDeChecklist ChecklistTemplate[]
+  checklists       ChecklistRun[]
   contractors     Contractor[]
   ethicsCommittee EthicsCommitteeMember[]
   ethicsReports   EthicsReport[]
@@ -1759,6 +1761,7 @@ model EmployeeProfile {
   contractor   Contractor?  @relation(fields: [contractorId], references: [id])
   /// Os dados da planilha da folha que o portal não tinha. [PF-2]
   payrollData  EmployeePayrollData?
+  checklists   ChecklistRun[]
 
   /// Um CPF por empresa (só dígitos). NR-7 7.5.19.1 b.
   @@unique([organizationId, taxId])
@@ -3041,4 +3044,96 @@ model TerminationRuleSet {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, validFrom])
+}
+
+// ============================================================
+// CHECKLIST DE DESLIGAMENTO (ferramentas de RH, fase 1B) [F1B]
+// ============================================================
+
+enum ChecklistType {
+  DISMISSAL
+}
+
+/// Modelo de checklist da empresa, editável pelo RH. A VALIDAR JURIDICAMENTE.
+model ChecklistTemplate {
+  id             String        @id @default(uuid())
+  organizationId String
+  type           ChecklistType
+  name           String
+  active         Boolean       @default(true)
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        ChecklistTemplateItem[]
+  runs         ChecklistRun[]
+
+  @@index([organizationId, type])
+}
+
+model ChecklistTemplateItem {
+  id          String  @id @default(uuid())
+  templateId  String
+  order       Int
+  title       String
+  description String?
+  required    Boolean
+  /// Dias corridos a partir do desligamento; null = sem prazo.
+  dueDays     Int?
+  /// A "fundamentação" (texto livre, A VALIDAR JURIDICAMENTE).
+  legalBasis  String?
+
+  template ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, order])
+}
+
+/// O checklist de uma pessoa. Os itens são cópia do modelo no dia da abertura.
+model ChecklistRun {
+  id             String        @id @default(uuid())
+  organizationId String
+  type           ChecklistType
+  templateId     String?
+  templateName   String
+  profileId      String
+  /// Dia do desligamento na abertura (meia-noite UTC, como as datas sem hora).
+  baseDate       DateTime
+  openedById     String
+  openedAt       DateTime      @default(now())
+  concludedById  String?
+  concludedAt    DateTime?
+  canceledById   String?
+  canceledAt     DateTime?
+  cancelReason   String?
+  /// "<profileId>:<type>" enquanto aberto; null depois. Um aberto por pessoa.
+  openSlot       String?       @unique
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template     ChecklistTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  profile      EmployeeProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  items        ChecklistRunItem[]
+
+  @@index([organizationId, profileId])
+}
+
+model ChecklistRunItem {
+  id          String    @id @default(uuid())
+  runId       String
+  order       Int
+  title       String
+  description String?
+  required    Boolean
+  legalBasis  String?
+  /// baseDate + dueDays (meia-noite UTC); null = sem prazo.
+  dueDate     DateTime?
+  done        Boolean   @default(false)
+  doneById    String?
+  doneAt      DateTime?
+  note        String?
+
+  run ChecklistRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, order])
 }

@@ -56,6 +56,8 @@ import { CertificatePage } from "@/pages/CertificatePage";
 import { PublicEthicsHomePage } from "@/pages/PublicEthicsHomePage";
 import { PublicEthicsPage } from "@/pages/PublicEthicsPage";
 import { CustoFuncionarioPage } from "@/pages/CustoFuncionarioPage";
+import { DesligamentoPage } from "@/pages/DesligamentoPage";
+import { ChecklistDeDesligamentoPage } from "@/pages/ChecklistDeDesligamentoPage";
 import { TrainingsPage } from "@/pages/TrainingsPage";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
@@ -169,6 +171,8 @@ function AppRoutes() {
               <Route path="historico-sem-unidade" element={<HistoricoSemUnidadePage />} />
               <Route path="configuracoes" element={<SettingsPage />} />
               <Route path="custo-funcionario" element={<CustoFuncionarioPage />} />
+              <Route path="desligamento" element={<DesligamentoPage />} />
+              <Route path="desligamento/:id" element={<ChecklistDeDesligamentoPage />} />
             </Route>
           </Route>
         </Route>

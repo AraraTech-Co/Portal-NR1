@@ -6,6 +6,7 @@ import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
 import ferramentas from "../../src/api/hr/ferramentas.route";
 import { TABELA_VAZIA } from "../../src/helper/tabela-de-aliquotas";
+import matriz from "../../config/module-access.json";
 
 /**
  * Tabelas de alíquotas da calculadora de custo (ferramentas de RH, fase 1A):
@@ -17,6 +18,8 @@ import { TABELA_VAZIA } from "../../src/helper/tabela-de-aliquotas";
 const ORG_ID = "aaaaaaaa-0001-4000-8000-000000000001";
 const SENHA = "teste1234";
 const MODULO = "ferramenta_custo";
+/** Os módulos de plano que o router das ferramentas usa: o inventário contrata e descontrata todos. [F1B] */
+const MODULOS = [MODULO, "ferramenta_desligamento"];
 const URL = "/api/ferramentas/custo/tabelas";
 const as = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -58,13 +61,15 @@ async function entrar(login: string) {
 
 async function contratar(ligado: boolean) {
   if (ligado) {
-    await prisma.organizationModule.upsert({
-      where: { organizationId_moduleId: { organizationId: ORG_ID, moduleId: MODULO } },
-      create: { organizationId: ORG_ID, moduleId: MODULO, enabledById: masterId },
-      update: {},
-    });
+    for (const moduleId of MODULOS) {
+      await prisma.organizationModule.upsert({
+        where: { organizationId_moduleId: { organizationId: ORG_ID, moduleId } },
+        create: { organizationId: ORG_ID, moduleId, enabledById: masterId },
+        update: {},
+      });
+    }
   } else {
-    await prisma.organizationModule.deleteMany({ where: { organizationId: ORG_ID, moduleId: MODULO } });
+    await prisma.organizationModule.deleteMany({ where: { organizationId: ORG_ID, moduleId: { in: MODULOS } } });
   }
 }
 
@@ -78,6 +83,9 @@ async function limpar() {
   );
   await prisma.auditEvent.deleteMany({ where: { entityType: "CostRateTable", entityId: { in: ids } } });
   await prisma.costRateTable.deleteMany({ where: { organizationId: { in: [ORG_ID, outraOrg] } } });
+  const modelos = (await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID }, select: { id: true } })).map((m) => m.id);
+  await prisma.auditEvent.deleteMany({ where: { entityType: "ChecklistTemplate", entityId: { in: modelos } } });
+  await prisma.checklistTemplate.deleteMany({ where: { id: { in: modelos } } });
 }
 
 beforeAll(async () => {
@@ -117,8 +125,10 @@ function rotas() {
 }
 
 describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]", () => {
-  it("o router tem as quatro rotas das tabelas e as quatro das regras de rescisão", () => {
+  it("o router tem as rotas das tabelas, das regras de rescisão e do checklist de desligamento", () => {
     const REGRAS = "/api/ferramentas/custo/regras-de-rescisao";
+    const D = "/api/ferramentas/desligamento";
+    const X = "00000000-0000-4000-8000-000000000000";
     expect(rotas().map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
       `get ${URL}`,
       `post ${URL}`,
@@ -128,6 +138,18 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `post ${REGRAS}`,
       `patch ${REGRAS}/00000000-0000-4000-8000-000000000000`,
       `delete ${REGRAS}/00000000-0000-4000-8000-000000000000`,
+      `get ${D}/modelos`,
+      `post ${D}/modelos`,
+      `post ${D}/modelos/inicial`,
+      `patch ${D}/modelos/${X}`,
+      `delete ${D}/modelos/${X}`,
+      `get ${D}/checklists`,
+      `get ${D}/checklists/abertos`,
+      `post ${D}/checklists`,
+      `get ${D}/checklists/${X}`,
+      `patch ${D}/checklists/${X}/itens/${X}`,
+      `post ${D}/checklists/${X}/concluir`,
+      `post ${D}/checklists/${X}/cancelar`,
     ]);
   });
 
@@ -156,6 +178,31 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     expect(erradas).toEqual([]);
     expect(await tabelasDaOrg()).toEqual([]);
     expect(await prisma.terminationRuleSet.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+    // O único POST que grava sem corpo é o do modelo inicial: um por papel que abre.
+    const modelos = await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID }, select: { name: true } });
+    expect(modelos.map((m) => m.name)).toEqual(ABREM.map(() => "Modelo inicial — A VALIDAR JURIDICAMENTE"));
+    expect(await prisma.checklistRun.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+  });
+
+  it("o nível de cada rota: com um papel que só lê, as de leitura abrem e as que gravam dão 403", async () => {
+    // Nenhum papel só lê as ferramentas hoje. Enquanto o teste roda, o SST ganha leitura na matriz que a guarda consulta.
+    const linha = (matriz as Record<string, Record<string, string>>).sst;
+    expect([linha.ferramenta_custo, linha.ferramenta_desligamento]).toEqual(["none", "none"]);
+    linha.ferramenta_custo = "read";
+    linha.ferramenta_desligamento = "read";
+    try {
+      const erradas: string[] = [];
+      for (const r of rotas()) {
+        const res = await request(app)[r.metodo](r.caminho).set(as(token.sst)).send({});
+        const abriu = res.status !== 403 && res.status !== 401;
+        if (abriu !== (r.metodo === "get")) erradas.push(`${r.metodo} ${r.caminho}: ${res.status}`);
+      }
+      expect(erradas).toEqual([]);
+    } finally {
+      linha.ferramenta_custo = "none";
+      linha.ferramenta_desligamento = "none";
+    }
+    expect(await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
   });
 });
 

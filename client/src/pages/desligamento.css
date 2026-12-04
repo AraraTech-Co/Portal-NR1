@@ -1,0 +1,117 @@
+/* Checklist de desligamento (ferramentas de RH). Na impressão, o checklist com quem fez cada item. [F1B] */
+.deslig-aviso {
+  border-left: 3px solid var(--warning, #b7791f);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.deslig-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.deslig-marcar {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.deslig-marcar input[type="checkbox"] {
+  margin-top: 0.2rem;
+}
+.deslig-modelo {
+  border-top: 1px solid var(--border);
+  padding: 0.75rem 0;
+}
+.deslig-modelo-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.deslig-editor {
+  margin-top: 0.75rem;
+}
+.deslig-itens-editor,
+.deslig-itens {
+  list-style: decimal;
+  padding-left: 1.5rem;
+  margin: 0.75rem 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.deslig-item-editor,
+.deslig-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 0.75rem 0.9rem;
+}
+.deslig-item.is-vencido {
+  border-color: var(--sem-danger-fg, #b42318);
+}
+.deslig-item-titulo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+.deslig-texto {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+}
+.deslig-linha {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+}
+.deslig-obs {
+  margin-top: 0.5rem;
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+}
+.deslig-obs .form-field {
+  width: 100%;
+}
+.deslig-resumo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+.deslig-resumo dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.deslig-resumo dd {
+  margin: 0.1rem 0 0;
+}
+.deslig-so-imprime {
+  display: none;
+}
+@media print {
+  body:has(.deslig-pagina) .sidebar,
+  body:has(.deslig-pagina) .app-topbar,
+  .deslig-pagina .deslig-nao-imprime {
+    display: none !important;
+  }
+  .deslig-pagina .deslig-so-imprime {
+    display: block !important;
+  }
+  .deslig-itens {
+    gap: 0.35rem;
+    margin: 0.5rem 0;
+  }
+  .deslig-item {
+    break-inside: avoid;
+    padding: 0.45rem 0.7rem;
+  }
+  .deslig-pagina .form-section {
+    padding-block: 0.6rem;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+}
