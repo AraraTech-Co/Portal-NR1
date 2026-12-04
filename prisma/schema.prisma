@@ -212,6 +212,8 @@ model Organization {
   modulosContratados OrganizationModule[]
   /// Tabelas de alíquotas da calculadora de custo. [F1A]
   tabelasDeCusto  CostRateTable[]
+  /// Regras da simulação de rescisão. [F1A-2]
+  regrasDeRescisao TerminationRuleSet[]
   contractors     Contractor[]
   ethicsCommittee EthicsCommitteeMember[]
   ethicsReports   EthicsReport[]
@@ -3017,4 +3019,26 @@ model CostRateTable {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, regime, validFrom])
+}
+
+/// Regras da simulação de rescisão (ferramenta de RH, vendida à parte). Não
+/// dependem do regime tributário; as frações de 13º, férias e terço vêm da
+/// CostRateTable. Vale a de maior `validFrom` até hoje (São Paulo). Nenhum
+/// salário é gravado: a conta roda na tela. [F1A-2]
+model TerminationRuleSet {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  /// Dia em que passa a valer (meia-noite UTC, como as datas sem hora).
+  validFrom      DateTime
+  /// JSON versão 1, validado no servidor (`helper/regras-de-rescisao.ts`).
+  rules          Json
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, validFrom])
 }

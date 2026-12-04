@@ -4,6 +4,7 @@ import {
   apagarTabelaDeCusto,
   atualizarTabelaDeCusto,
   criarTabelaDeCusto,
+  fetchRegrasDeRescisao,
   fetchTabelasDeCusto,
   type TabelaDeCusto,
 } from "@/api/ferramenta-custo";
@@ -23,6 +24,8 @@ import {
 } from "@/lib/custo-funcionario";
 import "@/components/data-table.css";
 import "@/components/form.css";
+import { REGIME, numeroDoTexto, numeroParaTexto as texto, type Comum, type TextoDasEntradas } from "./custo-comum";
+import { RegrasDeRescisaoSecao, Rescisao } from "./CustoRescisao";
 import "./custo-funcionario.css";
 
 /**
@@ -30,7 +33,6 @@ import "./custo-funcionario.css";
  * é digitado aqui e fica só aqui: a conta roda na tela, sem ir ao servidor,
  * à URL nem ao armazenamento do navegador. [F1A]
  */
-const REGIME: Record<string, string> = { SIMPLES: "Simples Nacional", PRESUMIDO: "Lucro Presumido", REAL: "Lucro Real" };
 const GRUPO: Record<Grupo, string> = {
   remuneracao: "Remuneração",
   encargos: "Encargos",
@@ -49,13 +51,24 @@ const CAMPOS: { chave: keyof Entradas; rotulo: string }[] = [
 ];
 
 export function CustoFuncionarioPage() {
-  const [aba, setAba] = useState<"calculadora" | "tabelas">("calculadora");
+  const [aba, setAba] = useState<"calculadora" | "rescisao" | "tabelas">("calculadora");
   const [dados, setDados] = useState<Awaited<ReturnType<typeof fetchTabelasDeCusto>> | null>(null);
+  const [regras, setRegras] = useState<Awaited<ReturnType<typeof fetchRegrasDeRescisao>> | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  /* Salário, pessoa e regime valem para a calculadora e para a rescisão; ficam só aqui, na memória da tela. */
+  const [regime, setRegime] = useState("SIMPLES");
+  const [texto, setTexto] = useState<TextoDasEntradas>(
+    () => Object.fromEntries(CAMPOS.map((c) => [c.chave, ""])) as TextoDasEntradas,
+  );
+  const [pessoas, setPessoas] = useState<EmployeeRow[]>([]);
+  const [pessoaId, setPessoaId] = useState("");
+  const comum: Comum = { pessoas, pessoaId, setPessoaId, regime, setRegime, texto, setTexto };
 
   const recarregar = useCallback(async () => {
     try {
-      setDados(await fetchTabelasDeCusto());
+      const [t, r] = await Promise.all([fetchTabelasDeCusto(), fetchRegrasDeRescisao()]);
+      setDados(t);
+      setRegras(r);
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao carregar as tabelas.");
@@ -64,6 +77,12 @@ export function CustoFuncionarioPage() {
   useEffect(() => {
     void recarregar();
   }, [recarregar]);
+  useEffect(() => {
+    /* Com os desligados: a rescisão pré-preenche a data de quem já saiu. */
+    fetchEmployees(true)
+      .then(setPessoas)
+      .catch(() => setPessoas([]));
+  }, []);
 
   return (
     <div className="custo-pagina">
@@ -76,8 +95,11 @@ export function CustoFuncionarioPage() {
           <Button type="button" variant={aba === "calculadora" ? undefined : "secondary"} onClick={() => setAba("calculadora")}>
             Calculadora
           </Button>
+          <Button type="button" variant={aba === "rescisao" ? undefined : "secondary"} onClick={() => setAba("rescisao")}>
+            Rescisão
+          </Button>
           <Button type="button" variant={aba === "tabelas" ? undefined : "secondary"} onClick={() => setAba("tabelas")}>
-            Tabelas de alíquotas
+            Tabelas e regras
           </Button>
         </div>
       </div>
@@ -86,26 +108,19 @@ export function CustoFuncionarioPage() {
           {erro}
         </p>
       )}
-      {dados && aba === "calculadora" && <Calculadora tabelas={dados.tabelas} />}
+      {dados && aba === "calculadora" && <Calculadora tabelas={dados.tabelas} comum={comum} />}
+      {dados && regras && aba === "rescisao" && (
+        <Rescisao tabelas={dados.tabelas} conjuntos={regras.regras} hoje={regras.hoje} comum={comum} />
+      )}
       {dados && aba === "tabelas" && <Tabelas dados={dados} aoMudar={recarregar} />}
+      {regras && aba === "tabelas" && <RegrasDeRescisaoSecao dados={regras} aoMudar={recarregar} />}
     </div>
   );
 }
 
-function Calculadora({ tabelas }: { tabelas: TabelaDeCusto[] }) {
-  const [regime, setRegime] = useState("SIMPLES");
-  const [texto, setTexto] = useState<Record<keyof Entradas, string>>(
-    () => Object.fromEntries(CAMPOS.map((c) => [c.chave, ""])) as Record<keyof Entradas, string>,
-  );
-  const [pessoas, setPessoas] = useState<EmployeeRow[]>([]);
-  const [pessoaId, setPessoaId] = useState("");
+function Calculadora({ tabelas, comum }: { tabelas: TabelaDeCusto[]; comum: Comum }) {
+  const { pessoas, pessoaId, setPessoaId, regime, setRegime, texto, setTexto } = comum;
   const [dependentes, setDependentes] = useState<number | null>(null);
-
-  useEffect(() => {
-    fetchEmployees()
-      .then(setPessoas)
-      .catch(() => setPessoas([]));
-  }, []);
   useEffect(() => {
     setDependentes(null);
     if (!pessoaId) return;
@@ -149,6 +164,7 @@ function Calculadora({ tabelas }: { tabelas: TabelaDeCusto[] }) {
               {pessoas.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.user.name}
+                  {p.dismissedAt ? " (desligado)" : ""}
                 </option>
               ))}
             </select>
@@ -272,16 +288,6 @@ function GrupoDeLinhas({ grupo, resultado }: { grupo: Grupo; resultado: ReturnTy
   );
 }
 
-/** "8", "8,5" → número; "1/12" → fração; vazio → null; inválido → undefined. */
-function numeroDoTexto(t: string): number | null | undefined {
-  const v = t.trim();
-  if (v === "") return null;
-  const fracao = /^(\d+)\s*\/\s*(\d+)$/.exec(v);
-  if (fracao) return Number(fracao[2]) > 0 ? Number(fracao[1]) / Number(fracao[2]) : undefined;
-  if (!/^\d+(,\d+)?$/.test(v)) return undefined;
-  return Number(v.replace(",", "."));
-}
-const texto = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
 
 function Tabelas({
   dados,
