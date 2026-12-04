@@ -87,6 +87,36 @@
 .deslig-resumo dd {
   margin: 0.1rem 0 0;
 }
+/* Na ficha da pessoa: o botão e o histórico. [F1B] */
+.deslig-na-ficha {
+  margin-bottom: 1rem;
+}
+.deslig-na-ficha-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.deslig-na-ficha-cabeca h2 {
+  margin: 0;
+}
+.deslig-na-ficha-lista {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.deslig-na-ficha-lista li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+.deslig-na-ficha-lista .muted {
+  font-size: 0.85rem;
+}
 .deslig-so-imprime {
   display: none;
 }

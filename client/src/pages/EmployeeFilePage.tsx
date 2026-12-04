@@ -31,6 +31,7 @@ import {
 import "@/components/form.css";
 import "./people.css";
 import { DadosDaFolhaSection } from "./DadosDaFolhaSection";
+import { ChecklistsNaFicha } from "./ChecklistsNaFicha";
 import { avisoDeIdade } from "@/lib/idade";
 
 function hojeIso(): string {
@@ -557,6 +558,8 @@ export function EmployeeFilePage() {
           )}
         </section>
       )}
+
+      <ChecklistsNaFicha profileId={profile.id} desligado={desligado} />
 
       <div className="people-grid">
         <section className="form-section">

@@ -53,6 +53,18 @@ export type Checklist = {
   itens: ItemDoChecklist[];
 };
 
+/** Uma linha do histórico de checklists de uma pessoa (ficha). [F1B] */
+export type ChecklistDaPessoa = {
+  id: string;
+  modelo: string;
+  aberto_em: string;
+  aberto_por: string | null;
+  concluido_em: string | null;
+  cancelado_em: string | null;
+  feitos: number;
+  total: number;
+};
+
 const id = (x: string) => encodeURIComponent(x);
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
 
@@ -64,6 +76,8 @@ export const atualizarModeloDeChecklist = (modelo: string, m: { nome?: string; a
   request<{ modelo: ModeloDeChecklist }>(`${D}/modelos/${id(modelo)}`, json("PATCH", m));
 export const apagarModeloDeChecklist = (modelo: string) => request<{ ok: true }>(`${D}/modelos/${id(modelo)}`, { method: "DELETE" });
 
+export const fetchChecklistsDaPessoa = (pessoa: string) =>
+  request<{ checklists: ChecklistDaPessoa[] }>(`${D}/checklists?pessoa=${id(pessoa)}`);
 export const fetchChecklistsAbertos = () => request<{ hoje: string; checklists: ChecklistAberto[] }>(`${D}/checklists/abertos`);
 export const fetchChecklist = (checklist: string) => request<{ hoje: string; checklist: Checklist }>(`${D}/checklists/${id(checklist)}`);
 export const abrirChecklist = (pessoa: string, modelo: string) =>

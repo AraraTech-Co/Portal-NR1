@@ -20,6 +20,8 @@ import {
   podeTriarDenuncia,
 } from "../helper/ethics-access";
 import { ethicsDeadline } from "../helper/ethics-deadline";
+import { moduloContratado } from "../helper/modulo-de-plano";
+import { hojeEmSaoPaulo } from "../helper/vigencia-de-tabela";
 import type { AuthRequest } from "../types/auth";
 import {
   actionManagerScope,
@@ -30,6 +32,18 @@ import {
   scopeOfRequest,
   userInScope,
 } from "../helper/unit-scope";
+
+/**
+ * Módulo de plano no Início: o papel lê E a empresa contratou. Se a leitura
+ * do contrato falhar, o cartão não aparece e o Início não cai. [F0] [F1B]
+ */
+async function contratadoNoInicio(organizationId: string, moduleId: string): Promise<boolean> {
+  try {
+    return await moduloContratado(organizationId, moduleId);
+  } catch {
+    return false;
+  }
+}
 
 function fail(res: Response, err: unknown) {
   const e = err as { status?: number; message?: string };
@@ -469,6 +483,44 @@ class HomeController {
             /* Conta e usuários abre na parte dos pedidos. [B2-1-I] */
             link: "/conta?parte=entrada",
             tone: "warning",
+          });
+        }
+      }
+
+      /*
+        Checklists de desligamento da empresa ainda abertos, só de quem
+        continua desligado. Vencido é item não feito com prazo antes de hoje,
+        no dia de São Paulo, como na tela do checklist. [F1B]
+      */
+      if (pode("ferramenta_desligamento") && (await contratadoNoInicio(orgId, "ferramenta_desligamento"))) {
+        const hoje = hojeEmSaoPaulo(agora);
+        const abertos = await prisma.checklistRun.findMany({
+          where: {
+            organizationId: orgId,
+            type: "DISMISSAL",
+            concludedAt: null,
+            canceledAt: null,
+            profile: { dismissedAt: { not: null } },
+          },
+          select: { items: { where: { done: false, dueDate: { lt: hoje } }, select: { id: true }, take: 1 } },
+        });
+        const comVencido = abertos.filter((r) => r.items.length > 0).length;
+        if (comVencido > 0) {
+          mesa.push({
+            id: "desligamento_vencidos",
+            label: "Checklists de desligamento com prazo vencido",
+            count: comVencido,
+            link: "/desligamento",
+            tone: "warning",
+          });
+        }
+        if (abertos.length > 0) {
+          mesa.push({
+            id: "desligamento_abertos",
+            label: "Checklists de desligamento em aberto",
+            count: abertos.length,
+            link: "/desligamento",
+            tone: "info",
           });
         }
       }
