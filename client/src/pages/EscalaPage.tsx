@@ -1,26 +1,47 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
+  duplicarEscala,
   editarCelulas,
   excluirEscala,
+  fetchCandidatos,
   fetchEscala,
   gerarEscalaDeNovo,
+  publicarEscala,
+  voltarParaRascunho,
   type CelulaDaEscala,
   type Escala,
+  type PessoaCandidata,
   type TipoDeDia,
 } from "@/api/ferramenta-escala";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
+import { Dialog } from "@/components/Dialog";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
-import { AVISO_DAS_REGRAS, AVISO_DE_APOIO, INICIAL_DO_DIA, TIPOS, descricaoDoPadrao, horas, mesPorExtenso, rotuloDoTipo, siglaDoTipo } from "@/lib/escala";
+import {
+  AVISO_DAS_REGRAS,
+  AVISO_DE_APOIO,
+  INICIAL_DO_DIA,
+  TIPOS,
+  descricaoDoPadrao,
+  horas,
+  mesPorExtenso,
+  mesSeguinte,
+  rotuloDaCelula,
+  rotuloNaLegenda,
+  siglaDoTipo,
+} from "@/lib/escala";
+import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 import "./escala.css";
 
 /**
  * A grade de uma escala: uma linha por pessoa e uma coluna por dia, com o
  * resumo e os alertas calculados no servidor. Clicar numa célula edita o
- * dia; a célula editada fica marcada e sobrevive a "Gerar de novo". [F2]
+ * dia; a célula editada fica marcada e sobrevive a "Gerar de novo". A
+ * publicada é só leitura: mostra "Ausente" sem o tipo do afastamento, o
+ * aviso no mural e quem já leu, e abre a impressão e a duplicação. [F2] [F2-2]
  */
 export function EscalaPage() {
   const { id = "" } = useParams();
@@ -31,6 +52,7 @@ export function EscalaPage() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [editando, setEditando] = useState<{ pessoa: string; dia: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [janela, setJanela] = useState<"publicar" | "duplicar" | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -72,6 +94,25 @@ export function EscalaPage() {
     }
   }
 
+  async function voltar() {
+    const comAviso = escala?.aviso && !escala.aviso.retirado;
+    const pergunta = comAviso
+      ? "Voltar para rascunho? A escala fica editável de novo e o aviso sai do mural. Ao publicar de novo, um aviso novo é criado."
+      : "Voltar para rascunho? A escala fica editável de novo.";
+    if (!window.confirm(pergunta)) return;
+    setOcupado(true);
+    setErro(null);
+    try {
+      const r = await voltarParaRascunho(id);
+      setAviso(r.aviso_retirado ? "A escala voltou para rascunho e o aviso saiu do mural." : "A escala voltou para rascunho.");
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível voltar para rascunho.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function excluir() {
     if (!window.confirm("Excluir este rascunho de escala? As células editadas à mão também saem.")) return;
     setOcupado(true);
@@ -84,6 +125,8 @@ export function EscalaPage() {
     }
   }
 
+  const publicada = escala.situacao === "PUBLISHED";
+  const editavel = canWrite && !publicada;
   const titulo = `${escala.filial.name}${escala.setor ? ` — ${escala.setor.name}` : ""}`;
   const resumoDe = new Map(escala.resumo.por_pessoa.map((r) => [r.pessoa, r]));
   const alertasGerais = escala.alertas.filter((a) => !a.pessoa);
@@ -96,7 +139,7 @@ export function EscalaPage() {
       <PageHeader title={`Escala de ${mesPorExtenso(escala.mes)}`} description={titulo} />
       <p className="escala-aviso">{AVISO_DE_APOIO}</p>
       <div className="escala-meta">
-        <Chip tone="info">Rascunho</Chip>
+        {publicada ? <Chip tone="success">Publicada</Chip> : <Chip tone="info">Rascunho</Chip>}
         <span>
           Padrão: <strong>{escala.padrao.nome}</strong> · {descricaoDoPadrao(escala.padrao)}
         </span>
@@ -107,8 +150,11 @@ export function EscalaPage() {
         <Link className="btn btn-secondary" to="/escalas">
           Voltar às escalas
         </Link>
-        {canWrite && (
+        {editavel && (
           <>
+            <Button type="button" onClick={() => setJanela("publicar")} disabled={ocupado}>
+              Publicar
+            </Button>
             <Button type="button" variant="secondary" onClick={deNovo} disabled={ocupado}>
               Gerar de novo
             </Button>
@@ -117,7 +163,23 @@ export function EscalaPage() {
             </Button>
           </>
         )}
+        {publicada && (
+          <Link className="btn btn-secondary" to={`/escalas/${encodeURIComponent(id)}/imprimir`}>
+            Imprimir
+          </Link>
+        )}
+        {publicada && canWrite && (
+          <>
+            <Button type="button" variant="secondary" onClick={() => setJanela("duplicar")} disabled={ocupado}>
+              Duplicar para outro mês
+            </Button>
+            <Button type="button" variant="secondary" onClick={voltar} disabled={ocupado}>
+              Voltar para rascunho
+            </Button>
+          </>
+        )}
       </div>
+      {publicada && <Publicacao escala={escala} />}
       {aviso && <p className="escala-ok">{aviso}</p>}
       {erro && (
         <p className="form-error" role="alert">
@@ -128,7 +190,7 @@ export function EscalaPage() {
       <div className="escala-legenda" aria-label="Legenda">
         {TIPOS.map((t) => (
           <span key={t.id} className={`escala-celula escala-${t.id}`}>
-            {t.sigla} <span className="muted">{t.rotulo}</span>
+            {t.sigla} <span className="muted">{rotuloNaLegenda(t.id, publicada)}</span>
           </span>
         ))}
         <span className="muted">• editada à mão · — fora da escala (desligado)</span>
@@ -170,14 +232,14 @@ export function EscalaPage() {
                   {escala.dias.map((d) => {
                     const fora = Boolean(p.desligado_em && d.dia > p.desligado_em);
                     const c = porChave.get(`${p.id}|${d.dia}`);
-                    const rotulo = fora ? "fora da escala" : c ? descreverCelula(c) : "sem célula";
+                    const rotulo = fora ? "fora da escala" : c ? descreverCelula(c, publicada) : "sem célula";
                     return (
                       <td key={d.dia} className={d.dia_da_semana === 0 ? "escala-domingo" : ""}>
                         {fora || !c ? (
                           <span className="escala-celula escala-fora" title={rotulo}>
                             —
                           </span>
-                        ) : canWrite ? (
+                        ) : editavel ? (
                           <button
                             type="button"
                             className={`escala-celula escala-${c.tipo} ${editando?.pessoa === p.id && editando.dia === d.dia ? "escala-selecionada" : ""}`}
@@ -232,7 +294,7 @@ export function EscalaPage() {
         </table>
       </div>
 
-      {editando && canWrite && (
+      {editando && editavel && (
         <EditorDeCelula
           key={`${editando.pessoa}|${editando.dia}`}
           escala={id}
@@ -247,6 +309,20 @@ export function EscalaPage() {
           }}
         />
       )}
+
+      {janela === "publicar" && (
+        <PublicarEscala
+          escala={escala}
+          aoFechar={() => setJanela(null)}
+          aoPublicar={async (mensagem) => {
+            setJanela(null);
+            setEditando(null);
+            setAviso(mensagem);
+            await carregar();
+          }}
+        />
+      )}
+      {janela === "duplicar" && <DuplicarEscala escala={escala} aoFechar={() => setJanela(null)} />}
 
       <section className="form-section">
         <h2>Alertas</h2>
@@ -277,8 +353,8 @@ export function EscalaPage() {
   );
 }
 
-function descreverCelula(c: CelulaDaEscala): string {
-  const partes = [c.tipo === "LEAVE" && c.afastamento ? c.afastamento : rotuloDoTipo(c.tipo)];
+function descreverCelula(c: CelulaDaEscala, publicada: boolean): string {
+  const partes = [rotuloDaCelula(c, publicada)];
   if (c.inicio && c.fim) partes.push(`${c.inicio}–${c.fim}`);
   if (c.observacao) partes.push(c.observacao);
   if (c.manual) partes.push("editada à mão");
@@ -360,5 +436,206 @@ function EditorDeCelula(props: {
         </Button>
       </div>
     </section>
+  );
+}
+
+/** Quem publicou, quando, e o aviso no mural com "lido por N de M". [F2-2] */
+function Publicacao({ escala }: { escala: Escala }) {
+  const a = escala.aviso;
+  return (
+    <section className="escala-publicacao" aria-label="Publicação">
+      <p>
+        Publicada em {formatDay(escala.publicada_em)}
+        {escala.publicada_por ? ` por ${escala.publicada_por}` : ""}. A escala está só leitura: para mudar, volte para rascunho.
+      </p>
+      {!a && <p className="muted">Publicada sem aviso no mural.</p>}
+      {a && a.retirado && <p>O aviso desta escala foi retirado do mural. Voltar para rascunho e publicar de novo cria um aviso novo.</p>}
+      {a && !a.retirado && (
+        <>
+          <p>
+            Aviso no mural: <strong>lido por {a.lidos} de {a.pessoas}</strong> {a.pessoas === 1 ? "pessoa" : "pessoas"} da escala.{" "}
+            <Link to={`/mural?open=${encodeURIComponent(a.id)}`}>Abrir no mural</Link>
+          </p>
+          <p className="muted">
+            "Lido" é a leitura do mural: abrir o aviso, tocar nele no sino ou marcar tudo como lido. Quem mudou de filial depois de gerada a escala
+            não recebe o aviso e aparece como não lido.
+            {a.corrigido ? " O texto do aviso foi corrigido no mural e pode não ser mais o gerado pela escala." : ""}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** A confirmação de publicar, com o aviso no mural marcado. [F2-2] [P4] */
+function PublicarEscala(props: { escala: Escala; aoFechar: () => void; aoPublicar: (mensagem: string) => Promise<void> }) {
+  const { canWrite: escreveNoMural } = useModuleAccess("mural");
+  const [mural, setMural] = useState(escreveNoMural);
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function publicar() {
+    setEnviando(true);
+    setErro(null);
+    try {
+      const r = await publicarEscala(props.escala.id, mural);
+      await props.aoPublicar(
+        r.aviso ? `Escala publicada. ${r.avisados} ${r.avisados === 1 ? "pessoa avisada" : "pessoas avisadas"} no mural.` : "Escala publicada sem aviso no mural.",
+      );
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível publicar.");
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Dialog title="Publicar a escala" description="A escala publicada fica só leitura. Para mudar, volte para rascunho." onClose={props.aoFechar}>
+      <label className="escala-check">
+        <input type="checkbox" checked={mural} disabled={!escreveNoMural} onChange={(e) => setMural(e.target.checked)} />
+        Avisar no mural da filial
+      </label>
+      {escreveNoMural ? (
+        <p className="muted">
+          O aviso vai para a filial {props.escala.filial.name} inteira e para quem atende todas as filiais, como no mural
+          {props.escala.setor ? `; a escala do setor ${props.escala.setor.name} também é vista pela filial toda` : ""}. O aviso mostra só
+          "ausente", sem o tipo do afastamento, e nenhuma observação.
+        </p>
+      ) : (
+        <p className="muted">Seu papel não publica no mural: a escala é publicada sem aviso.</p>
+      )}
+      {erro && (
+        <p className="form-error" role="alert">
+          {erro}
+        </p>
+      )}
+      <div className="form-actions">
+        <Button type="button" onClick={publicar} disabled={enviando}>
+          {enviando ? "Publicando…" : "Publicar"}
+        </Button>
+        <Button type="button" variant="secondary" onClick={props.aoFechar} disabled={enviando}>
+          Cancelar
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * Duplicar para outro mês: filial, setor e padrão vêm da origem e não mudam.
+ * As pessoas da origem que ainda são candidatas vêm marcadas, com a mesma
+ * defasagem; as candidatas novas vêm desmarcadas. [F2-2]
+ */
+function DuplicarEscala(props: { escala: Escala; aoFechar: () => void }) {
+  const e = props.escala;
+  const navigate = useNavigate();
+  const [mes, setMes] = useState(mesSeguinte(e.mes));
+  const [cobertura, setCobertura] = useState(e.cobertura_minima === null ? "" : String(e.cobertura_minima));
+  const [candidatas, setCandidatas] = useState<PessoaCandidata[] | null>(null);
+  const [marcadas, setMarcadas] = useState<Record<string, boolean>>({});
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const defasagemDe = useMemo(() => new Map(e.pessoas.map((p) => [p.id, p.defasagem])), [e]);
+
+  useEffect(() => {
+    fetchCandidatos(e.filial.id, e.setor?.id ?? null)
+      .then((r) => {
+        setCandidatas(r.pessoas);
+        setMarcadas(Object.fromEntries(r.pessoas.map((p) => [p.id, defasagemDe.has(p.id)])));
+      })
+      .catch((x) => setErro(x instanceof Error ? x.message : "Falha ao carregar as pessoas."));
+  }, [e.filial.id, e.setor, defasagemDe]);
+
+  const novas = (candidatas ?? []).filter((p) => !defasagemDe.has(p.id));
+  const daOrigem = (candidatas ?? []).filter((p) => defasagemDe.has(p.id));
+  const sairam = e.pessoas.filter((p) => !(candidatas ?? []).some((c) => c.id === p.id));
+  const escolhidas = (candidatas ?? []).filter((p) => marcadas[p.id]);
+
+  async function duplicar() {
+    setEnviando(true);
+    setErro(null);
+    try {
+      const r = await duplicarEscala(e.id, {
+        mes,
+        pessoas: escolhidas.map((p) => ({ id: p.id, defasagem: defasagemDe.get(p.id) ?? null })),
+        cobertura_minima: cobertura === "" ? null : Number(cobertura),
+      });
+      navigate(`/escalas/${encodeURIComponent(r.escala.id)}`);
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : "Não foi possível duplicar.");
+      setEnviando(false);
+    }
+  }
+
+  const caixa = (p: PessoaCandidata) => (
+    <li key={p.id}>
+      <label className="escala-check">
+        <input type="checkbox" checked={Boolean(marcadas[p.id])} onChange={(x) => setMarcadas({ ...marcadas, [p.id]: x.target.checked })} />
+        {p.nome}
+        {p.funcao && <span className="muted"> · {p.funcao}</span>}
+        {defasagemDe.has(p.id) && e.padrao.tipo === "CYCLE" && <span className="muted"> · defasagem {defasagemDe.get(p.id)}</span>}
+      </label>
+    </li>
+  );
+
+  return (
+    <Dialog
+      title="Duplicar para outro mês"
+      description="O rascunho novo usa o padrão desta escala, mesmo que o padrão tenha mudado, e os feriados e afastamentos do mês escolhido. Os dias editados à mão não vêm."
+      onClose={props.aoFechar}
+    >
+      <dl className="escala-fixos">
+        <dt>Filial</dt>
+        <dd>{e.filial.name}</dd>
+        <dt>Setor</dt>
+        <dd>{e.setor?.name ?? "Filial inteira"}</dd>
+        <dt>Padrão</dt>
+        <dd>
+          {e.padrao.nome} · {descricaoDoPadrao(e.padrao)}
+        </dd>
+        <dt>Feriado</dt>
+        <dd>{e.trabalha_feriado ? "Trabalha em feriado" : "Folga em feriado"}</dd>
+      </dl>
+      <div className="escala-form">
+        <label className="form-field">
+          Mês
+          <input type="month" value={mes} onChange={(x) => setMes(x.target.value)} />
+        </label>
+        <label className="form-field">
+          Cobertura mínima por dia (opcional)
+          <input type="number" min={1} max={200} value={cobertura} onChange={(x) => setCobertura(x.target.value)} placeholder="sem alerta" />
+        </label>
+      </div>
+      {!candidatas && !erro && <LoadingState label="Carregando as pessoas…" />}
+      {candidatas && (
+        <fieldset className="escala-pessoas">
+          <legend>
+            Pessoas ({escolhidas.length} de {candidatas.length})
+          </legend>
+          {daOrigem.length > 0 && <ul>{daOrigem.map(caixa)}</ul>}
+          {novas.length > 0 && (
+            <>
+              <p className="muted">Entraram na filial{e.setor ? " ou no setor" : ""} depois desta escala:</p>
+              <ul>{novas.map(caixa)}</ul>
+            </>
+          )}
+          {sairam.length > 0 && (
+            <p className="muted">Não estão mais na filial{e.setor ? " ou no setor" : ""}, ou foram desligadas: {sairam.map((p) => p.nome).join(", ")}.</p>
+          )}
+        </fieldset>
+      )}
+      {erro && (
+        <p className="form-error" role="alert">
+          {erro}
+        </p>
+      )}
+      <div className="form-actions">
+        <Button type="button" onClick={duplicar} disabled={enviando || !mes || mes === e.mes || escolhidas.length === 0}>
+          {enviando ? "Duplicando…" : "Criar o rascunho"}
+        </Button>
+        <Button type="button" variant="secondary" onClick={props.aoFechar} disabled={enviando}>
+          Cancelar
+        </Button>
+      </div>
+    </Dialog>
   );
 }

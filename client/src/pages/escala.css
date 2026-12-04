@@ -210,3 +210,149 @@ button.escala-celula:focus-visible {
   margin: 0.25rem 0 0.75rem;
   padding-left: 1.25rem;
 }
+
+/* A publicada: quem publicou e o aviso no mural. [F2-2] */
+.escala-publicacao {
+  border-left: 3px solid var(--sem-success-fg);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-publicacao p {
+  margin: 0.25rem 0;
+}
+.escala-fixos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+}
+.escala-fixos dt {
+  color: var(--muted-foreground);
+}
+.escala-fixos dd {
+  margin: 0;
+}
+
+/*
+  A impressão da publicada: A4 paisagem, numa folha com nome próprio para não
+  herdar o A4 retrato das outras telas. Preto no branco; as siglas bastam, e
+  as folgas levam um cinza leve para saltar à vista.
+  O cabeçalho da grade se repete em cada folha, com a data da publicação e o
+  aviso de modelo de apoio. [F2-2]
+*/
+.escala-impressao-pagina {
+  page: escala;
+}
+.escala-impressao {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: 0.8rem;
+}
+.escala-impressao th,
+.escala-impressao td {
+  border: 1px solid var(--border);
+  padding: 0.2rem 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.escala-impressao thead th > span {
+  display: block;
+}
+.escala-impressao-col-nome {
+  width: 11rem;
+}
+.escala-impressao .escala-impressao-nome {
+  text-align: left;
+  padding: 0.2rem 0.4rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.escala-impressao tbody td {
+  font-weight: 600;
+}
+.escala-impressao tbody tr {
+  break-inside: avoid;
+}
+.escala-impressao th.escala-impressao-cabeca {
+  text-align: left;
+  padding: 0 0 0.5rem;
+  border: none;
+  border-bottom: 2px solid var(--foreground);
+  font-weight: 400;
+}
+.escala-impressao-cabeca > span {
+  display: inline !important;
+  margin-right: 1.25rem;
+}
+.escala-impressao-titulo {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.escala-impressao-cabeca > small.escala-impressao-apoio {
+  display: block !important;
+  margin-top: 0.2rem;
+  color: var(--muted-foreground);
+}
+.escala-impressao td.escala-impressao-notas {
+  border: none;
+  padding-top: 0.5rem;
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.escala-impressao-notas p {
+  margin: 0.25rem 0;
+}
+
+@media print {
+  @page escala {
+    size: A4 landscape;
+    margin: 9mm 8mm;
+  }
+  .escala-impressao {
+    background: #fff;
+    color: #000;
+    font-size: 7.5pt;
+  }
+  .escala-impressao th,
+  .escala-impressao td {
+    border-color: #999;
+  }
+  .escala-impressao-col-nome {
+    width: 34mm;
+  }
+  .escala-impressao > thead {
+    display: table-header-group;
+  }
+  .escala-impressao :is(.escala-WORK, .escala-HOLIDAY_WORKED, .escala-LEAVE) {
+    background: #fff;
+    color: #000;
+  }
+  .escala-impressao :is(.escala-OFF, .escala-HOLIDAY, .escala-COMP_OFF) {
+    background: #e6e6e6;
+    color: #000;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .escala-impressao .escala-domingo {
+    border-left: 2px solid #000;
+  }
+  .escala-impressao .escala-feriado {
+    color: #000;
+    text-decoration: underline;
+  }
+  .escala-impressao-titulo {
+    font-size: 12pt;
+  }
+  .escala-impressao-cabeca > small.escala-impressao-apoio {
+    color: #333;
+  }
+  .escala-impressao td.escala-impressao-notas {
+    font-size: 7.5pt;
+    color: #000;
+  }
+}

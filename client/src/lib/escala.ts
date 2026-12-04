@@ -13,6 +13,15 @@ export const TIPOS: { id: TipoDeDia; rotulo: string; sigla: string }[] = [
   { id: "LEAVE", rotulo: "Afastamento", sigla: "A" },
 ];
 export const rotuloDoTipo = (t: TipoDeDia) => TIPOS.find((x) => x.id === t)?.rotulo ?? t;
+
+/** Na publicada, o afastamento é só "Ausente", sem o tipo. [E3] */
+export const rotuloNaLegenda = (t: TipoDeDia, publicada: boolean) => (publicada && t === "LEAVE" ? "Ausente" : rotuloDoTipo(t));
+
+/** O rótulo da célula: no rascunho, o tipo do afastamento lido do pedido; na publicada, "Ausente". [E3] */
+export function rotuloDaCelula(c: { tipo: TipoDeDia; afastamento?: string }, publicada: boolean): string {
+  if (c.tipo === "LEAVE") return publicada ? "Ausente" : (c.afastamento ?? rotuloDoTipo(c.tipo));
+  return rotuloDoTipo(c.tipo);
+}
 export const siglaDoTipo = (t: TipoDeDia) => TIPOS.find((x) => x.id === t)?.sigla ?? "?";
 
 export const DIAS_DA_SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -30,6 +39,12 @@ export function mesPorExtenso(mes: string): string {
 export function proximoMes(hoje = new Date()): string {
   const d = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** "2027-12" → "2028-01". */
+export function mesSeguinte(mes: string): string {
+  const [a, m] = mes.split("-").map(Number);
+  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`;
 }
 
 /** 480 → "8h"; 450 → "7h30". */

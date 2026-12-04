@@ -207,6 +207,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   SCHEDULE_REGENERATED: "Escala gerada de novo",
   SCHEDULE_CELLS_UPDATED: "Células da escala editadas",
   SCHEDULE_DELETED: "Escala excluída",
+  SCHEDULE_PUBLISHED: "Escala publicada",
+  SCHEDULE_UNPUBLISHED: "Escala voltou para rascunho",
   "aep.hazard.create": "Perigo levado da avaliação ergonômica ao inventário",
   "ergonomic_complaint.create": "Queixa ergonômica registrada",
   "ergonomic_complaint.evaluate": "Queixa ergonômica virou avaliação",

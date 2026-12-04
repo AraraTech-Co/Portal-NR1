@@ -437,20 +437,8 @@ export type PedidoDeEscala = {
 
 const id = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64;
 
-/** O corpo da criação. A defasagem é conferida contra o padrão depois que ele é lido. [E6] */
-export function validarPedidoDeEscala(raw: unknown): PedidoDeEscala {
-  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
-  semCamposEstranhos(raw, CHAVES_DA_ESCALA);
-  if (!id(raw.filial)) throw new Recusa("Escolha a filial.");
-  if (raw.setor !== undefined && raw.setor !== null && !id(raw.setor)) throw new Recusa("Setor inválido.");
-  if (!lerMes(raw.mes)) throw new Recusa("Mês inválido: use AAAA-MM.");
-  if (!id(raw.padrao)) throw new Recusa("Escolha o padrão.");
-  if (typeof raw.trabalha_feriado !== "boolean") throw new Recusa("Diga se a filial trabalha em feriado.");
-  const cob = raw.cobertura_minima;
-  if (cob !== undefined && cob !== null && !inteiroEntre(cob, 1, MAX_PESSOAS)) {
-    throw new Recusa(`Cobertura mínima: inteiro de 1 a ${MAX_PESSOAS}, ou vazio.`);
-  }
-  const p = raw.pessoas;
+/** De 1 a 200 pessoas, ids únicos, defasagem inteira ou vazia. [E6] */
+function validarPessoas(p: unknown): { id: string; defasagem: number | null }[] {
   if (!Array.isArray(p) || p.length < 1 || p.length > MAX_PESSOAS) throw new Recusa(`Escolha de 1 a ${MAX_PESSOAS} pessoas.`);
   const pessoas = p.map((x, i) => {
     if (!objeto(x)) throw new Recusa(`Pessoa ${i + 1} inválida.`);
@@ -462,6 +450,27 @@ export function validarPedidoDeEscala(raw: unknown): PedidoDeEscala {
     return { id: x.id as string, defasagem: (x.defasagem ?? null) as number | null };
   });
   if (new Set(pessoas.map((x) => x.id)).size !== pessoas.length) throw new Recusa("A mesma pessoa aparece mais de uma vez.");
+  return pessoas;
+}
+
+function validarCobertura(cob: unknown): number | null {
+  if (cob !== undefined && cob !== null && !inteiroEntre(cob, 1, MAX_PESSOAS)) {
+    throw new Recusa(`Cobertura mínima: inteiro de 1 a ${MAX_PESSOAS}, ou vazio.`);
+  }
+  return (cob ?? null) as number | null;
+}
+
+/** O corpo da criação. A defasagem é conferida contra o padrão depois que ele é lido. [E6] */
+export function validarPedidoDeEscala(raw: unknown): PedidoDeEscala {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, CHAVES_DA_ESCALA);
+  if (!id(raw.filial)) throw new Recusa("Escolha a filial.");
+  if (raw.setor !== undefined && raw.setor !== null && !id(raw.setor)) throw new Recusa("Setor inválido.");
+  if (!lerMes(raw.mes)) throw new Recusa("Mês inválido: use AAAA-MM.");
+  if (!id(raw.padrao)) throw new Recusa("Escolha o padrão.");
+  if (typeof raw.trabalha_feriado !== "boolean") throw new Recusa("Diga se a filial trabalha em feriado.");
+  const cob = validarCobertura(raw.cobertura_minima);
+  const pessoas = validarPessoas(raw.pessoas);
   return {
     filial: raw.filial as string,
     setor: (raw.setor ?? null) as string | null,
@@ -469,8 +478,34 @@ export function validarPedidoDeEscala(raw: unknown): PedidoDeEscala {
     padrao: raw.padrao as string,
     pessoas,
     trabalhaFeriado: raw.trabalha_feriado,
-    coberturaMinima: (cob ?? null) as number | null,
+    coberturaMinima: cob,
   };
+}
+
+/** Duplicar para outro mês: o mês, as pessoas e a cobertura. O resto vem da origem. [F2-2] */
+export function validarDuplicacao(raw: unknown): {
+  mes: string;
+  pessoas: { id: string; defasagem: number | null }[];
+  /** Ausente: a da origem. */
+  coberturaMinima: number | null | undefined;
+} {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, ["mes", "pessoas", "cobertura_minima"]);
+  if (!lerMes(raw.mes)) throw new Recusa("Mês inválido: use AAAA-MM.");
+  const pessoas = validarPessoas(raw.pessoas);
+  return {
+    mes: raw.mes as string,
+    pessoas,
+    coberturaMinima: raw.cobertura_minima === undefined ? undefined : validarCobertura(raw.cobertura_minima),
+  };
+}
+
+/** Publicar: só diz se vai para o mural. [F2-2] */
+export function validarPublicacao(raw: unknown): { mural: boolean } {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, ["mural"]);
+  if (typeof raw.mural !== "boolean") throw new Recusa("Diga se a escala vai para o mural.");
+  return { mural: raw.mural };
 }
 
 /** Defasagem de cada pessoa: a informada, de 0 a tamanho − 1, ou i mod tamanho. */
@@ -540,3 +575,96 @@ export const PADROES_INICIAIS: Padrao[] = [
   { nome: "12x36", tipo: "CYCLE", diasDaSemana: [], ciclo: "TF", minutosPorDia: null },
   { nome: "4x2", tipo: "CYCLE", diasDaSemana: [], ciclo: "TTTTFF", minutosPorDia: null },
 ];
+
+// ------------------------------------------------------------ aviso [F2-2]
+
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** "2027-03" → "março de 2027". */
+export function mesPorExtenso(mes: string): string {
+  const m = lerMes(mes);
+  if (!m) throw new Error(`mês inválido: ${mes}`);
+  return `${MESES[m.mes - 1]} de ${m.ano}`;
+}
+
+/**
+ * Texto numa linha só: quebra, tabulação e qualquer caractere de controle
+ * viram espaço, e espaços repetidos viram um. Sem isso, um nome com quebra
+ * abriria um cabeçalho ou um item a mais no aviso. [P3]
+ */
+export function linhaUnica(t: string): string {
+  return t
+    .replace(/[\p{Cc}\u2028\u2029]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Escapa o que o Markdown do mural leria como formatação, link ou HTML. [P3] */
+export function escaparMarkdown(t: string): string {
+  return linhaUnica(t).replace(/[\\`*_[\]<>#]/g, (c) => `\\${c}`);
+}
+
+export const tituloDoAviso = (mes: string, filial: string, setor: string | null) =>
+  linhaUnica(`Escala de ${mesPorExtenso(mes)} — ${filial}${setor ? `, ${setor}` : ""}`);
+
+/** [3, 10, 15, 16, 17] → "03, 10 e 15 a 17". Três ou mais dias seguidos viram faixa. */
+export function diasPorExtenso(dias: number[]): string {
+  const d = [...dias].sort((a, b) => a - b);
+  const partes: string[] = [];
+  const dd = (n: number) => String(n).padStart(2, "0");
+  for (let i = 0; i < d.length; ) {
+    let j = i;
+    while (j + 1 < d.length && d[j + 1] === d[j] + 1) j++;
+    if (j - i >= 2) {
+      partes.push(`${dd(d[i])} a ${dd(d[j])}`);
+    } else {
+      for (let k = i; k <= j; k++) partes.push(dd(d[k]));
+    }
+    i = j + 1;
+  }
+  return partes.length <= 1 ? (partes[0] ?? "") : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}
+
+/** Os rótulos do aviso. O afastamento é só "ausente", sem o tipo. [E3] */
+const ROTULO_NO_AVISO: [TipoDeDia, string][] = [
+  ["OFF", "folga"],
+  ["HOLIDAY", "feriado"],
+  ["HOLIDAY_WORKED", "feriado trabalhado"],
+  ["COMP_OFF", "folga compensatória"],
+  ["LEAVE", "ausente"],
+];
+
+/**
+ * O corpo do aviso da escala publicada, em Markdown sem tabela (o mural não
+ * tem GFM): uma linha por pessoa. Nunca leva o tipo do afastamento nem
+ * observação livre, de nenhuma célula. Quem está desligado não entra. [E3] [P3]
+ */
+export function corpoDoAviso(e: {
+  mes: string;
+  filial: string;
+  setor: string | null;
+  padrao: string;
+  pessoas: { profileId: string; nome: string; desligadoEm: Date | null }[];
+  celulas: Pick<CelulaDaGrade, "profileId" | "dia" | "tipo" | "inicio" | "fim">[];
+}): string {
+  const linhas: string[] = [];
+  const onde = `${escaparMarkdown(e.filial)}${e.setor ? `, setor ${escaparMarkdown(e.setor)}` : ""}`;
+  linhas.push(`**Escala de ${mesPorExtenso(e.mes)}** — ${onde}. Padrão ${escaparMarkdown(e.padrao)}.`, "");
+  for (const p of e.pessoas) {
+    if (p.desligadoEm !== null) continue;
+    const minhas = e.celulas.filter((c) => c.profileId === p.profileId);
+    const partes: string[] = [];
+    for (const [tipo, rotulo] of ROTULO_NO_AVISO) {
+      const dias = minhas.filter((c) => c.tipo === tipo).map((c) => c.dia.getUTCDate());
+      if (dias.length > 0) partes.push(`${rotulo} ${diasPorExtenso(dias)}`);
+    }
+    const especiais = minhas
+      .filter((c) => c.inicio && c.fim)
+      .sort((a, b) => a.dia.getTime() - b.dia.getTime())
+      .map((c) => `${String(c.dia.getUTCDate()).padStart(2, "0")} (${c.inicio}–${c.fim})`);
+    if (especiais.length > 0) partes.push(`horário especial ${especiais.join(", ")}`);
+    linhas.push(`- **${escaparMarkdown(p.nome)}**: ${partes.length > 0 ? partes.join("; ") : "trabalho todos os dias do mês"}.`);
+  }
+  linhas.push("", "Nos demais dias, trabalho. Dúvidas, fale com o RH.", "", "_Modelo de apoio. Revise com seu contador/advogado antes de usar._");
+  return linhas.join("\n");
+}
