@@ -1,0 +1,542 @@
+import { isHoliday, type HolidayCalendar } from "./business-days";
+import { Recusa, temControleEmTextoLongo } from "./checklist-de-desligamento";
+
+/**
+ * Gerador de escalas (ferramentas de RH, fase 2). Funções puras: não leem
+ * banco nem relógio. Nenhum número legal aqui: os limites dos alertas vêm da
+ * empresa (`ScheduleRuleSet`), vazios por padrão. [F2]
+ */
+
+export const MAX_PESSOAS = 200;
+export const MAX_CELULAS = 500;
+export const MAX_NOME_DO_PADRAO = 80;
+export const MAX_OBSERVACAO_DO_PADRAO = 500;
+export const MAX_OBSERVACAO = 200;
+export const MAX_LIMITE = 10000;
+export const MIN_CICLO = 2;
+export const MAX_CICLO = 28;
+export const NOME_DAS_REGRAS = "Regras — A VALIDAR JURIDICAMENTE";
+
+export const TIPOS_DE_DIA = ["WORK", "OFF", "HOLIDAY", "HOLIDAY_WORKED", "COMP_OFF", "LEAVE"] as const;
+export type TipoDeDia = (typeof TIPOS_DE_DIA)[number];
+
+/** Trabalho, para cobertura, horas e sequências. */
+export const trabalha = (t: TipoDeDia | null | undefined) => t === "WORK" || t === "HOLIDAY_WORKED";
+/** Folga, para o resumo. */
+export const folga = (t: TipoDeDia | null | undefined) => t === "OFF" || t === "HOLIDAY" || t === "COMP_OFF";
+
+export type Padrao = {
+  nome: string;
+  tipo: "WEEKLY" | "CYCLE";
+  diasDaSemana: number[];
+  ciclo: string | null;
+  minutosPorDia: number | null;
+};
+
+/** Tamanho do ciclo do padrão: o semanal não tem defasagem (1). */
+export const tamanhoDoCiclo = (p: Pick<Padrao, "tipo" | "ciclo">) => (p.tipo === "CYCLE" && p.ciclo ? p.ciclo.length : 1);
+
+// ------------------------------------------------------------------ datas
+
+const DIA_MS = 86_400_000;
+
+/** "AAAA-MM" de 2000 a 2100, ou null. */
+export function lerMes(raw: unknown): { ano: number; mes: number } | null {
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}$/.test(raw)) return null;
+  const ano = Number(raw.slice(0, 4));
+  const mes = Number(raw.slice(5, 7));
+  if (ano < 2000 || ano > 2100 || mes < 1 || mes > 12) return null;
+  return { ano, mes };
+}
+
+/** Os dias do mês, à meia-noite UTC. */
+export function diasDoMes(mes: string): Date[] {
+  const m = lerMes(mes);
+  if (!m) throw new Error(`mês inválido: ${mes}`);
+  const dias: Date[] = [];
+  for (let d = 1; ; d++) {
+    const dia = new Date(Date.UTC(m.ano, m.mes - 1, d));
+    if (dia.getUTCMonth() !== m.mes - 1) break;
+    dias.push(dia);
+  }
+  return dias;
+}
+
+/** "AAAA-MM-DD" válido, à meia-noite UTC, ou null. */
+export function lerDia(raw: unknown): Date | null {
+  if (typeof raw !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const [a, m, d] = raw.split("-").map(Number);
+  const dia = new Date(Date.UTC(a, m - 1, d));
+  if (dia.getUTCFullYear() !== a || dia.getUTCMonth() !== m - 1 || dia.getUTCDate() !== d) return null;
+  return dia;
+}
+
+export const diaTexto = (d: Date) => d.toISOString().slice(0, 10);
+const chave = (profileId: string, dia: Date) => `${profileId}|${diaTexto(dia)}`;
+
+/** Mod sempre de 0 a t − 1, também com número negativo. */
+export const modPositivo = (n: number, t: number) => ((n % t) + t) % t;
+
+/**
+ * A posição do dia no ciclo: (dias desde 1970-01-01 + defasagem) mod tamanho.
+ * Com a mesma defasagem, o ciclo de um mês continua no seguinte. [F2]
+ */
+export function posicaoNoCiclo(dia: Date, defasagem: number, tamanho: number): number {
+  return modPositivo(Math.floor(dia.getTime() / DIA_MS) + defasagem, tamanho);
+}
+
+function feriado(dia: Date, calendario: HolidayCalendar): boolean {
+  return isHoliday({ year: dia.getUTCFullYear(), month: dia.getUTCMonth() + 1, day: dia.getUTCDate() }, calendario);
+}
+
+/** Os feriados do mês, pelo calendário da filial. */
+export function feriadosDoMes(mes: string, calendario: HolidayCalendar): Set<string> {
+  return new Set(diasDoMes(mes).filter((d) => feriado(d, calendario)).map(diaTexto));
+}
+
+// ------------------------------------------------------------------ gerar
+
+export type PessoaDaGrade = {
+  profileId: string;
+  defasagem: number;
+  /** O dia do desligamento ([D4]); os dias depois dele ficam fora da escala. [E4] */
+  desligadoEm: Date | null;
+};
+
+export type Afastamento = { profileId: string; inicio: Date; fim: Date };
+
+export type CelulaGerada = { profileId: string; dia: Date; tipo: TipoDeDia };
+
+/** O dia está fora da escala da pessoa: depois do desligamento. [E4] */
+export const foraDaEscala = (p: Pick<PessoaDaGrade, "desligadoEm">, dia: Date) =>
+  p.desligadoEm !== null && dia.getTime() > p.desligadoEm.getTime();
+
+/**
+ * A grade gerada, sem as células manuais e sem os dias fora da escala.
+ * Precedência: fora da escala > manual > afastamento > feriado > padrão.
+ * O afastamento não leva o tipo: a célula não guarda se é férias ou licença. [E3]
+ */
+export function gerarGrade(e: {
+  mes: string;
+  padrao: Padrao;
+  pessoas: PessoaDaGrade[];
+  calendario: HolidayCalendar;
+  afastamentos: Afastamento[];
+  trabalhaFeriado: boolean;
+  manuais?: ReadonlySet<string>;
+}): CelulaGerada[] {
+  const dias = diasDoMes(e.mes);
+  const feriados = new Set(dias.filter((d) => feriado(d, e.calendario)).map(diaTexto));
+  const tamanho = tamanhoDoCiclo(e.padrao);
+  const celulas: CelulaGerada[] = [];
+  for (const p of e.pessoas) {
+    const meus = e.afastamentos.filter((a) => a.profileId === p.profileId);
+    for (const dia of dias) {
+      if (foraDaEscala(p, dia)) continue;
+      if (e.manuais?.has(chave(p.profileId, dia))) continue;
+      const t = dia.getTime();
+      let tipo: TipoDeDia;
+      if (meus.some((a) => a.inicio.getTime() <= t && t <= a.fim.getTime())) {
+        tipo = "LEAVE";
+      } else {
+        const doPadrao =
+          e.padrao.tipo === "WEEKLY"
+            ? e.padrao.diasDaSemana.includes(dia.getUTCDay())
+            : e.padrao.ciclo![posicaoNoCiclo(dia, p.defasagem, tamanho)] === "T";
+        if (!doPadrao) tipo = "OFF";
+        else if (feriados.has(diaTexto(dia))) tipo = e.trabalhaFeriado ? "HOLIDAY_WORKED" : "HOLIDAY";
+        else tipo = "WORK";
+      }
+      celulas.push({ profileId: p.profileId, dia, tipo });
+    }
+  }
+  return celulas;
+}
+
+export const chaveDaCelula = chave;
+
+// ------------------------------------------------------------- avaliar
+
+export type CelulaDaGrade = {
+  profileId: string;
+  dia: Date;
+  tipo: TipoDeDia;
+  inicio: string | null;
+  fim: string | null;
+};
+
+export type Regras = {
+  maxDiasSeguidos: number | null;
+  maxDomingosSeguidos: number | null;
+  maxMinutosNaSemana: number | null;
+};
+
+export type Alerta = { tipo: string; pessoa: string | null; dia: string | null; mensagem: string };
+
+const minutosDoHorario = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+
+/**
+ * Os minutos de um dia de trabalho. Com início e fim, a duração da célula,
+ * atravessando a meia-noite quando o fim vem antes do início; sem horário, o
+ * padrão; sem os dois, null ("sem horas"). [E5]
+ */
+export function minutosDoDia(c: Pick<CelulaDaGrade, "inicio" | "fim">, minutosDoPadrao: number | null): number | null {
+  if (c.inicio && c.fim) {
+    const d = minutosDoHorario(c.fim) - minutosDoHorario(c.inicio);
+    return d > 0 ? d : d + 1440;
+  }
+  return minutosDoPadrao;
+}
+
+const ddmm = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+
+/**
+ * Resumo e alertas, contados só dentro do mês. Os dias fora da escala de quem
+ * foi desligado não contam em nada, mesmo que tenha sobrado célula. Os alertas
+ * são avisos, nunca bloqueios, e cada um só existe com o limite preenchido.
+ */
+export function avaliarGrade(e: {
+  mes: string;
+  pessoas: (PessoaDaGrade & { outrasEscalas?: string[] })[];
+  celulas: CelulaDaGrade[];
+  minutosDoPadrao: number | null;
+  regras: Regras;
+  coberturaMinima: number | null;
+}) {
+  const dias = diasDoMes(e.mes);
+  const porChave = new Map(e.celulas.map((c) => [chave(c.profileId, c.dia), c]));
+  const alertas: Alerta[] = [];
+  const celulaDe = (p: PessoaDaGrade, dia: Date) => (foraDaEscala(p, dia) ? undefined : porChave.get(chave(p.profileId, dia)));
+
+  const porPessoa = e.pessoas.map((p) => {
+    let folgas = 0;
+    let domingosTrabalhados = 0;
+    let minutos = 0;
+    let diasSemHoras = 0;
+    for (const dia of dias) {
+      const c = celulaDe(p, dia);
+      if (!c) continue;
+      if (folga(c.tipo)) folgas++;
+      if (trabalha(c.tipo)) {
+        if (dia.getUTCDay() === 0) domingosTrabalhados++;
+        const m = minutosDoDia(c, e.minutosDoPadrao);
+        if (m === null) diasSemHoras++;
+        else minutos += m;
+      }
+    }
+    return { pessoa: p.profileId, folgas, domingos_trabalhados: domingosTrabalhados, minutos, dias_sem_horas: diasSemHoras };
+  });
+
+  const porDia = dias.map((dia) => ({
+    dia: diaTexto(dia),
+    trabalhando: e.pessoas.filter((p) => trabalha(celulaDe(p, dia)?.tipo)).length,
+  }));
+
+  for (const p of e.pessoas) {
+    // Dias seguidos de trabalho: dia sem célula, folga e afastamento interrompem.
+    if (e.regras.maxDiasSeguidos !== null) {
+      let seguidos = 0;
+      let inicio: Date | null = null;
+      let avisado = false;
+      for (const dia of dias) {
+        if (trabalha(celulaDe(p, dia)?.tipo)) {
+          if (seguidos === 0) {
+            inicio = dia;
+            avisado = false;
+          }
+          seguidos++;
+          if (seguidos > e.regras.maxDiasSeguidos && !avisado) {
+            avisado = true;
+            alertas.push({
+              tipo: "DIAS_SEGUIDOS",
+              pessoa: p.profileId,
+              dia: diaTexto(inicio!),
+              mensagem: `Mais de ${e.regras.maxDiasSeguidos} dias seguidos de trabalho a partir de ${ddmm(inicio!)} (contados só dentro do mês).`,
+            });
+          }
+        } else {
+          seguidos = 0;
+        }
+      }
+    }
+    // Domingos trabalhados seguidos.
+    if (e.regras.maxDomingosSeguidos !== null) {
+      let seguidos = 0;
+      let avisado = false;
+      for (const dia of dias.filter((d) => d.getUTCDay() === 0)) {
+        if (trabalha(celulaDe(p, dia)?.tipo)) {
+          seguidos++;
+          if (seguidos > e.regras.maxDomingosSeguidos && !avisado) {
+            avisado = true;
+            alertas.push({
+              tipo: "DOMINGOS_SEGUIDOS",
+              pessoa: p.profileId,
+              dia: diaTexto(dia),
+              mensagem: `Mais de ${e.regras.maxDomingosSeguidos} domingos trabalhados seguidos, até ${ddmm(dia)}.`,
+            });
+          }
+        } else {
+          seguidos = 0;
+          avisado = false;
+        }
+      }
+    }
+    // Minutos por semana (domingo a sábado, só os dias do mês). [E5]
+    if (e.regras.maxMinutosNaSemana !== null) {
+      const semanas = new Map<string, Date[]>();
+      for (const dia of dias) {
+        const domingo = new Date(dia.getTime() - dia.getUTCDay() * DIA_MS);
+        const k = diaTexto(domingo);
+        semanas.set(k, [...(semanas.get(k) ?? []), dia]);
+      }
+      for (const diasDaSemana of semanas.values()) {
+        let minutos = 0;
+        let semHoras = 0;
+        for (const dia of diasDaSemana) {
+          const c = celulaDe(p, dia);
+          if (!c || !trabalha(c.tipo)) continue;
+          const m = minutosDoDia(c, e.minutosDoPadrao);
+          if (m === null) semHoras++;
+          else minutos += m;
+        }
+        const primeiro = diasDaSemana[0];
+        if (semHoras > 0) {
+          alertas.push({
+            tipo: "SEM_HORAS",
+            pessoa: p.profileId,
+            dia: diaTexto(primeiro),
+            mensagem: `Semana de ${ddmm(primeiro)}: sem horas em ${semHoras} dia(s); a jornada da semana não foi calculada.`,
+          });
+        } else if (minutos > e.regras.maxMinutosNaSemana) {
+          alertas.push({
+            tipo: "MINUTOS_NA_SEMANA",
+            pessoa: p.profileId,
+            dia: diaTexto(primeiro),
+            mensagem: `Semana de ${ddmm(primeiro)}: ${minutos} minutos, acima de ${e.regras.maxMinutosNaSemana}.`,
+          });
+        }
+      }
+    }
+    for (const outra of p.outrasEscalas ?? []) {
+      alertas.push({ tipo: "OUTRA_ESCALA", pessoa: p.profileId, dia: null, mensagem: `Também está na escala ${outra}, do mesmo mês.` });
+    }
+  }
+
+  if (e.coberturaMinima !== null) {
+    for (const d of porDia) {
+      if (d.trabalhando < e.coberturaMinima) {
+        alertas.push({
+          tipo: "COBERTURA",
+          pessoa: null,
+          dia: d.dia,
+          mensagem: `${ddmm(lerDia(d.dia)!)}: ${d.trabalhando} pessoa(s) trabalhando, abaixo da cobertura mínima de ${e.coberturaMinima}.`,
+        });
+      }
+    }
+  }
+
+  return { resumo: { pessoas: e.pessoas.length, dias: dias.length, por_pessoa: porPessoa, por_dia: porDia }, alertas };
+}
+
+// ---------------------------------------------------------------- validar
+
+const objeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function semCamposEstranhos(raw: Record<string, unknown>, chaves: readonly string[], onde = "") {
+  const estranha = Object.keys(raw).find((k) => !chaves.includes(k));
+  if (estranha !== undefined) throw new Recusa(`Campo desconhecido${onde}: ${estranha}.`);
+}
+
+const inteiroEntre = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+
+function texto(raw: unknown, max: number, campo: string, obrigatorio: boolean): string | null {
+  if (raw === undefined || raw === null) {
+    if (obrigatorio) throw new Recusa(`Informe ${campo}.`);
+    return null;
+  }
+  if (typeof raw !== "string") throw new Recusa(`${campo} tem de ser texto.`);
+  if (temControleEmTextoLongo(raw) || (obrigatorio && /[\n\r\t]/.test(raw))) throw new Recusa(`${campo} não pode ter caractere de controle.`);
+  const t = raw.trim();
+  if (t.length > max) throw new Recusa(`${campo}: até ${max} caracteres.`);
+  if (obrigatorio && !t) throw new Recusa(`Informe ${campo}.`);
+  return t || null;
+}
+
+const CHAVES_DO_PADRAO = ["nome", "tipo", "dias_da_semana", "ciclo", "minutos_por_dia", "observacao", "ativo"] as const;
+
+export type PadraoValidado = Padrao & { observacao: string | null; ativo: boolean };
+
+/** O padrão inteiro. Na edição, quem chama junta o atual com o que mudou e valida o todo. [E6] */
+export function validarPadrao(raw: unknown): PadraoValidado {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, CHAVES_DO_PADRAO);
+  const nome = texto(raw.nome, MAX_NOME_DO_PADRAO, "o nome do padrão", true)!;
+  if (raw.tipo !== "WEEKLY" && raw.tipo !== "CYCLE") throw new Recusa("Tipo do padrão: WEEKLY ou CYCLE.");
+  let diasDaSemana: number[] = [];
+  let ciclo: string | null = null;
+  if (raw.tipo === "WEEKLY") {
+    const d = raw.dias_da_semana;
+    if (!Array.isArray(d) || d.length < 1 || d.length > 7 || !d.every((x) => inteiroEntre(x, 0, 6)) || new Set(d).size !== d.length) {
+      throw new Recusa("Dias da semana: de 1 a 7 dias, inteiros de 0 (domingo) a 6, sem repetir.");
+    }
+    if (raw.ciclo !== undefined && raw.ciclo !== null) throw new Recusa("O padrão semanal não tem ciclo.");
+    diasDaSemana = [...(d as number[])].sort((a, b) => a - b);
+  } else {
+    const c = raw.ciclo;
+    if (typeof c !== "string" || c.length < MIN_CICLO || c.length > MAX_CICLO || !/^[TF]+$/.test(c) || !c.includes("T") || !c.includes("F")) {
+      throw new Recusa(`Ciclo: de ${MIN_CICLO} a ${MAX_CICLO} posições, só T (trabalha) e F (folga), com pelo menos uma de cada.`);
+    }
+    if (raw.dias_da_semana !== undefined && !(Array.isArray(raw.dias_da_semana) && raw.dias_da_semana.length === 0)) {
+      throw new Recusa("O padrão em ciclo não tem dias da semana.");
+    }
+    ciclo = c;
+  }
+  const m = raw.minutos_por_dia;
+  if (m !== undefined && m !== null && !inteiroEntre(m, 1, 1440)) throw new Recusa("Minutos por dia: inteiro de 1 a 1440, ou vazio.");
+  if (raw.ativo !== undefined && typeof raw.ativo !== "boolean") throw new Recusa("Ativo tem de ser verdadeiro ou falso.");
+  return {
+    nome,
+    tipo: raw.tipo,
+    diasDaSemana,
+    ciclo,
+    minutosPorDia: (m ?? null) as number | null,
+    observacao: texto(raw.observacao, MAX_OBSERVACAO_DO_PADRAO, "A observação", false),
+    ativo: raw.ativo === undefined ? true : raw.ativo,
+  };
+}
+
+const CHAVES_DAS_REGRAS = ["max_dias_seguidos", "max_domingos_seguidos", "max_minutos_na_semana"] as const;
+
+/** As três chaves são obrigatórias; cada uma é inteira de 1 a 10.000 ou null (alerta desligado). */
+export function validarRegras(raw: unknown): Regras {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, CHAVES_DAS_REGRAS);
+  for (const k of CHAVES_DAS_REGRAS) {
+    if (!(k in raw)) throw new Recusa(`Informe ${k} (um número ou vazio).`);
+    const v = raw[k];
+    if (v !== null && !inteiroEntre(v, 1, MAX_LIMITE)) throw new Recusa(`${k}: inteiro de 1 a ${MAX_LIMITE}, ou vazio.`);
+  }
+  return {
+    maxDiasSeguidos: raw.max_dias_seguidos as number | null,
+    maxDomingosSeguidos: raw.max_domingos_seguidos as number | null,
+    maxMinutosNaSemana: raw.max_minutos_na_semana as number | null,
+  };
+}
+
+const CHAVES_DA_ESCALA = ["filial", "setor", "mes", "padrao", "pessoas", "trabalha_feriado", "cobertura_minima"] as const;
+
+export type PedidoDeEscala = {
+  filial: string;
+  setor: string | null;
+  mes: string;
+  padrao: string;
+  pessoas: { id: string; defasagem: number | null }[];
+  trabalhaFeriado: boolean;
+  coberturaMinima: number | null;
+};
+
+const id = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64;
+
+/** O corpo da criação. A defasagem é conferida contra o padrão depois que ele é lido. [E6] */
+export function validarPedidoDeEscala(raw: unknown): PedidoDeEscala {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, CHAVES_DA_ESCALA);
+  if (!id(raw.filial)) throw new Recusa("Escolha a filial.");
+  if (raw.setor !== undefined && raw.setor !== null && !id(raw.setor)) throw new Recusa("Setor inválido.");
+  if (!lerMes(raw.mes)) throw new Recusa("Mês inválido: use AAAA-MM.");
+  if (!id(raw.padrao)) throw new Recusa("Escolha o padrão.");
+  if (typeof raw.trabalha_feriado !== "boolean") throw new Recusa("Diga se a filial trabalha em feriado.");
+  const cob = raw.cobertura_minima;
+  if (cob !== undefined && cob !== null && !inteiroEntre(cob, 1, MAX_PESSOAS)) {
+    throw new Recusa(`Cobertura mínima: inteiro de 1 a ${MAX_PESSOAS}, ou vazio.`);
+  }
+  const p = raw.pessoas;
+  if (!Array.isArray(p) || p.length < 1 || p.length > MAX_PESSOAS) throw new Recusa(`Escolha de 1 a ${MAX_PESSOAS} pessoas.`);
+  const pessoas = p.map((x, i) => {
+    if (!objeto(x)) throw new Recusa(`Pessoa ${i + 1} inválida.`);
+    semCamposEstranhos(x, ["id", "defasagem"], ` na pessoa ${i + 1}`);
+    if (!id(x.id)) throw new Recusa(`Pessoa ${i + 1} inválida.`);
+    if (x.defasagem !== undefined && x.defasagem !== null && !Number.isInteger(x.defasagem)) {
+      throw new Recusa(`Defasagem da pessoa ${i + 1}: número inteiro.`);
+    }
+    return { id: x.id as string, defasagem: (x.defasagem ?? null) as number | null };
+  });
+  if (new Set(pessoas.map((x) => x.id)).size !== pessoas.length) throw new Recusa("A mesma pessoa aparece mais de uma vez.");
+  return {
+    filial: raw.filial as string,
+    setor: (raw.setor ?? null) as string | null,
+    mes: raw.mes as string,
+    padrao: raw.padrao as string,
+    pessoas,
+    trabalhaFeriado: raw.trabalha_feriado,
+    coberturaMinima: (cob ?? null) as number | null,
+  };
+}
+
+/** Defasagem de cada pessoa: a informada, de 0 a tamanho − 1, ou i mod tamanho. */
+export function defasagens(pessoas: { defasagem: number | null }[], tamanho: number): number[] {
+  return pessoas.map((p, i) => {
+    if (p.defasagem === null) return i % tamanho;
+    if (!inteiroEntre(p.defasagem, 0, tamanho - 1)) {
+      throw new Recusa(`Defasagem da pessoa ${i + 1}: de 0 a ${tamanho - 1} neste padrão.`);
+    }
+    return p.defasagem;
+  });
+}
+
+const HORARIO = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export type CelulaPedida = {
+  pessoa: string;
+  dia: Date;
+  tipo: TipoDeDia;
+  inicio: string | null;
+  fim: string | null;
+  observacao: string | null;
+};
+
+/**
+ * O lote de células: de 1 a 500, sem repetir pessoa e dia. Membro da escala,
+ * mês e desligamento são conferidos depois da trava. [E1]
+ */
+export function validarCelulas(raw: unknown): CelulaPedida[] {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, ["celulas"]);
+  const lista = raw.celulas;
+  if (!Array.isArray(lista) || lista.length < 1 || lista.length > MAX_CELULAS) throw new Recusa(`Envie de 1 a ${MAX_CELULAS} células.`);
+  const vistas = new Set<string>();
+  return lista.map((x, i) => {
+    const onde = ` na célula ${i + 1}`;
+    if (!objeto(x)) throw new Recusa(`Célula ${i + 1} inválida.`);
+    semCamposEstranhos(x, ["pessoa", "dia", "tipo", "inicio", "fim", "observacao"], onde);
+    if (!id(x.pessoa)) throw new Recusa(`Pessoa inválida${onde}.`);
+    const dia = lerDia(x.dia);
+    if (!dia) throw new Recusa(`Dia inválido${onde}: use AAAA-MM-DD.`);
+    if (!TIPOS_DE_DIA.includes(x.tipo as TipoDeDia)) throw new Recusa(`Tipo inválido${onde}.`);
+    const inicio = x.inicio ?? null;
+    const fim = x.fim ?? null;
+    if ((inicio === null) !== (fim === null)) throw new Recusa(`Informe início e fim${onde}, ou nenhum dos dois.`);
+    if (inicio !== null && (typeof inicio !== "string" || typeof fim !== "string" || !HORARIO.test(inicio) || !HORARIO.test(fim) || inicio === fim)) {
+      throw new Recusa(`Horário inválido${onde}: HH:MM, com o fim diferente do início.`);
+    }
+    const k = chave(x.pessoa as string, dia);
+    if (vistas.has(k)) throw new Recusa(`A mesma pessoa e o mesmo dia aparecem duas vezes no lote${onde}.`);
+    vistas.add(k);
+    return {
+      pessoa: x.pessoa as string,
+      dia,
+      tipo: x.tipo as TipoDeDia,
+      inicio: inicio as string | null,
+      fim: fim as string | null,
+      observacao: texto(x.observacao, MAX_OBSERVACAO, `A observação${onde}`, false),
+    };
+  });
+}
+
+/** Os padrões iniciais: formatos de ciclo, sem horas. As horas ficam com o RH. */
+export const PADROES_INICIAIS: Padrao[] = [
+  { nome: "5x2 (segunda a sexta)", tipo: "WEEKLY", diasDaSemana: [1, 2, 3, 4, 5], ciclo: null, minutosPorDia: null },
+  { nome: "6x1", tipo: "CYCLE", diasDaSemana: [], ciclo: "TTTTTTF", minutosPorDia: null },
+  { nome: "12x36", tipo: "CYCLE", diasDaSemana: [], ciclo: "TF", minutosPorDia: null },
+  { nome: "4x2", tipo: "CYCLE", diasDaSemana: [], ciclo: "TTTTFF", minutosPorDia: null },
+];

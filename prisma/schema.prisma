@@ -216,6 +216,10 @@ model Organization {
   regrasDeRescisao TerminationRuleSet[]
   modelosDeChecklist ChecklistTemplate[]
   checklists       ChecklistRun[]
+  /// Gerador de escalas. [F2]
+  padroesDeEscala ShiftPattern[]
+  regrasDeEscala  ScheduleRuleSet?
+  escalas         Schedule[]
   contractors     Contractor[]
   ethicsCommittee EthicsCommitteeMember[]
   ethicsReports   EthicsReport[]
@@ -483,6 +487,7 @@ model Establishment {
 
   holidays       Holiday[]
   jobRoleAliases JobRoleAlias[]
+  escalas        Schedule[]
 
   @@index([organizationId, archivedAt])
 }
@@ -510,6 +515,7 @@ model Sector {
   jobRoles      JobRole[]
   activities    Activity[]
   aeps          Aep[]
+  escalas       Schedule[]
 
   @@index([organizationId, archivedAt])
   @@index([establishmentId])
@@ -1762,6 +1768,7 @@ model EmployeeProfile {
   /// Os dados da planilha da folha que o portal não tinha. [PF-2]
   payrollData  EmployeePayrollData?
   checklists   ChecklistRun[]
+  escalas      ScheduleMember[]
 
   /// Um CPF por empresa (só dígitos). NR-7 7.5.19.1 b.
   @@unique([organizationId, taxId])
@@ -3136,4 +3143,130 @@ model ChecklistRunItem {
   run ChecklistRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
   @@unique([runId, order])
+}
+
+// ---------------------------------------------------------------------------
+// Gerador de escalas (ferramentas de RH, fase 2). Tabelas novas; nada do que
+// existe é gravado. Os limites dos alertas são da empresa, vazios por padrão e
+// "A VALIDAR JURIDICAMENTE". [F2]
+// ---------------------------------------------------------------------------
+
+enum ShiftPatternKind {
+  WEEKLY
+  CYCLE
+}
+
+enum ScheduleDayType {
+  WORK
+  OFF
+  HOLIDAY
+  HOLIDAY_WORKED
+  COMP_OFF
+  LEAVE
+}
+
+enum ScheduleStatus {
+  DRAFT
+}
+
+model ShiftPattern {
+  id             String           @id @default(uuid())
+  organizationId String
+  name           String
+  kind           ShiftPatternKind
+  /// WEEKLY: os dias de trabalho, 0 = domingo.
+  weekDays       Int[]            @default([])
+  /// CYCLE: "T" trabalha, "F" folga; de 2 a 28 posições.
+  cycle          String?
+  minutesPerDay  Int?
+  notes          String?
+  active         Boolean          @default(true)
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedules    Schedule[]
+
+  @@index([organizationId])
+}
+
+/// Os limites dos alertas da escala. Vazio = alerta desligado. A VALIDAR JURIDICAMENTE.
+model ScheduleRuleSet {
+  id                          String   @id @default(uuid())
+  organizationId              String   @unique
+  maxConsecutiveWorkDays      Int?
+  maxConsecutiveSundaysWorked Int?
+  maxWeeklyMinutes            Int?
+  updatedById                 String
+  updatedAt                   DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Schedule {
+  id              String         @id @default(uuid())
+  organizationId  String
+  establishmentId String
+  sectorId        String?
+  /// "AAAA-MM"
+  month           String
+  patternId       String?
+  /// O padrão usado, congelado na criação.
+  patternSnapshot Json
+  worksHolidays   Boolean
+  minCoverage     Int?
+  status          ScheduleStatus @default(DRAFT)
+  /// "<filial>:<setor ou *>:<AAAA-MM>": uma escala por filial, setor e mês.
+  slot            String         @unique
+  copiedFromId    String?
+  createdById     String
+  updatedById     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment Establishment    @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  sector        Sector?          @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  pattern       ShiftPattern?    @relation(fields: [patternId], references: [id], onDelete: SetNull)
+  members       ScheduleMember[]
+
+  @@index([organizationId, month])
+}
+
+model ScheduleMember {
+  id          String @id @default(uuid())
+  scheduleId  String
+  profileId   String
+  order       Int
+  /// De 0 ao tamanho do ciclo − 1; 0 no padrão semanal.
+  cycleOffset Int
+
+  schedule    Schedule             @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  profile     EmployeeProfile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  assignments ScheduleAssignment[]
+
+  @@unique([scheduleId, profileId])
+  @@index([profileId])
+}
+
+/// A célula pertence ao membro (FK composta): sem membro, não há célula. [E2]
+model ScheduleAssignment {
+  id          String          @id @default(uuid())
+  scheduleId  String
+  profileId   String
+  /// Dia à meia-noite UTC, como as datas sem hora.
+  day         DateTime
+  type        ScheduleDayType
+  startTime   String?
+  endTime     String?
+  note        String?
+  manual      Boolean         @default(false)
+  updatedById String?
+  updatedAt   DateTime        @updatedAt
+
+  member ScheduleMember @relation(fields: [scheduleId, profileId], references: [scheduleId, profileId], onDelete: Cascade)
+
+  @@unique([scheduleId, profileId, day])
 }

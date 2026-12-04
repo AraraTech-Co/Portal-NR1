@@ -78,6 +78,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/custo-funcionario", label: "Custo do funcionário", moduleId: "ferramenta_custo" },
       /* Checklist de desligamento. [F1B] */
       { href: "/desligamento", label: "Checklist de desligamento", moduleId: "ferramenta_desligamento" },
+      /* Gerador de escalas. [F2] */
+      { href: "/escalas", label: "Gerador de escalas", moduleId: "ferramenta_escala" },
     ],
   },
   {
