@@ -1,0 +1,537 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchDadosDaFolha, fetchEmployees, type EmployeeRow } from "@/api/people";
+import {
+  apagarTabelaDeCusto,
+  atualizarTabelaDeCusto,
+  criarTabelaDeCusto,
+  fetchTabelasDeCusto,
+  type TabelaDeCusto,
+} from "@/api/ferramenta-custo";
+import { Button } from "@/components/Button";
+import { PageHeader } from "@/components/PageHeader";
+import { useModuleAccess } from "@/lib/module-access";
+import {
+  AVISO_A_VALIDAR,
+  AVISO_DE_APOIO,
+  calcularCusto,
+  centavosDoTexto,
+  faltaNaTabela,
+  reais,
+  type Aliquotas,
+  type Entradas,
+  type Grupo,
+} from "@/lib/custo-funcionario";
+import "@/components/data-table.css";
+import "@/components/form.css";
+import "./custo-funcionario.css";
+
+/**
+ * Calculadora de custo do funcionário (ferramentas de RH, fase 1A). O salário
+ * é digitado aqui e fica só aqui: a conta roda na tela, sem ir ao servidor,
+ * à URL nem ao armazenamento do navegador. [F1A]
+ */
+const REGIME: Record<string, string> = { SIMPLES: "Simples Nacional", PRESUMIDO: "Lucro Presumido", REAL: "Lucro Real" };
+const GRUPO: Record<Grupo, string> = {
+  remuneracao: "Remuneração",
+  encargos: "Encargos",
+  provisoes: "Provisões",
+  beneficios: "Benefícios",
+};
+const CAMPOS: { chave: keyof Entradas; rotulo: string }[] = [
+  { chave: "salario", rotulo: "Salário bruto mensal" },
+  { chave: "horaExtra", rotulo: "Hora extra (média mensal)" },
+  { chave: "adicionalNoturno", rotulo: "Adicional noturno" },
+  { chave: "insalubridadePericulosidade", rotulo: "Insalubridade / periculosidade" },
+  { chave: "valeTransporte", rotulo: "Vale-transporte (valor pago)" },
+  { chave: "valeRefeicao", rotulo: "Vale-refeição / alimentação" },
+  { chave: "planoDeSaude", rotulo: "Plano de saúde" },
+  { chave: "outrosBeneficios", rotulo: "Outros benefícios" },
+];
+
+export function CustoFuncionarioPage() {
+  const [aba, setAba] = useState<"calculadora" | "tabelas">("calculadora");
+  const [dados, setDados] = useState<Awaited<ReturnType<typeof fetchTabelasDeCusto>> | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const recarregar = useCallback(async () => {
+    try {
+      setDados(await fetchTabelasDeCusto());
+      setErro(null);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao carregar as tabelas.");
+    }
+  }, []);
+  useEffect(() => {
+    void recarregar();
+  }, [recarregar]);
+
+  return (
+    <div className="custo-pagina">
+      <div className="custo-nao-imprime">
+        <PageHeader
+          title="Custo do funcionário"
+          description="Estimativa do custo mensal e anual de um colaborador para a empresa."
+        />
+        <div className="form-actions" role="tablist">
+          <Button type="button" variant={aba === "calculadora" ? undefined : "secondary"} onClick={() => setAba("calculadora")}>
+            Calculadora
+          </Button>
+          <Button type="button" variant={aba === "tabelas" ? undefined : "secondary"} onClick={() => setAba("tabelas")}>
+            Tabelas de alíquotas
+          </Button>
+        </div>
+      </div>
+      {erro && (
+        <p className="form-error" role="alert">
+          {erro}
+        </p>
+      )}
+      {dados && aba === "calculadora" && <Calculadora tabelas={dados.tabelas} />}
+      {dados && aba === "tabelas" && <Tabelas dados={dados} aoMudar={recarregar} />}
+    </div>
+  );
+}
+
+function Calculadora({ tabelas }: { tabelas: TabelaDeCusto[] }) {
+  const [regime, setRegime] = useState("SIMPLES");
+  const [texto, setTexto] = useState<Record<keyof Entradas, string>>(
+    () => Object.fromEntries(CAMPOS.map((c) => [c.chave, ""])) as Record<keyof Entradas, string>,
+  );
+  const [pessoas, setPessoas] = useState<EmployeeRow[]>([]);
+  const [pessoaId, setPessoaId] = useState("");
+  const [dependentes, setDependentes] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetchEmployees()
+      .then(setPessoas)
+      .catch(() => setPessoas([]));
+  }, []);
+  useEffect(() => {
+    setDependentes(null);
+    if (!pessoaId) return;
+    let cancelado = false;
+    fetchDadosDaFolha(pessoaId)
+      .then((d) => {
+        if (!cancelado) setDependentes(d.dados?.dependents ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelado = true;
+    };
+  }, [pessoaId]);
+
+  const pessoa = pessoas.find((p) => p.id === pessoaId) ?? null;
+  const tabela = tabelas.find((t) => t.regime === regime && t.vigente) ?? null;
+  const falta = tabela ? faltaNaTabela(tabela.aliquotas) : [];
+  const entradas = useMemo((): { valores: Entradas; invalido: null } | { valores: null; invalido: string } => {
+    const e: Partial<Entradas> = {};
+    for (const c of CAMPOS) {
+      const v = centavosDoTexto(texto[c.chave]);
+      if (v === null) return { valores: null, invalido: c.rotulo };
+      e[c.chave] = v;
+    }
+    return { valores: e as Entradas, invalido: null };
+  }, [texto]);
+  const resultado =
+    tabela && falta.length === 0 && entradas.valores && entradas.valores.salario > 0
+      ? calcularCusto(entradas.valores, tabela.aliquotas)
+      : null;
+
+  return (
+    <>
+      <section className="form-section custo-nao-imprime">
+        <h2>Dados</h2>
+        <div className="custo-grid">
+          <label className="form-field">
+            Colaborador (opcional)
+            <select value={pessoaId} onChange={(e) => setPessoaId(e.target.value)}>
+              <option value="">— sem colaborador —</option>
+              {pessoas.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.user.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="form-field">
+            Regime tributário da empresa
+            <select value={regime} onChange={(e) => setRegime(e.target.value)}>
+              {Object.entries(REGIME).map(([v, r]) => (
+                <option key={v} value={v}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+          {CAMPOS.map((c) => (
+            <label key={c.chave} className="form-field">
+              {c.rotulo}
+              <input
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0,00"
+                value={texto[c.chave]}
+                onChange={(e) => setTexto((t) => ({ ...t, [c.chave]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
+        {pessoa && (
+          <p className="muted">
+            {pessoa.jobRole?.name ?? "Sem função"} · {pessoa.establishment?.name ?? "Sem filial"}
+            {pessoa.admittedAt ? ` · admissão ${pessoa.admittedAt.slice(0, 10).split("-").reverse().join("/")}` : ""}
+            {dependentes !== null ? ` · ${dependentes} dependente(s)` : ""}
+          </p>
+        )}
+        {entradas.invalido && (
+          <p className="form-error" role="alert">
+            Valor inválido em {entradas.invalido}. Use o formato 1.234,56.
+          </p>
+        )}
+      </section>
+
+      {!tabela && (
+        <p className="custo-aviso" role="note">
+          Cadastre a tabela de alíquotas de {REGIME[regime]} em "Tabelas de alíquotas" para calcular.
+        </p>
+      )}
+      {tabela && falta.length > 0 && (
+        <p className="custo-aviso" role="note">
+          A tabela {tabela.nome} está incompleta: falta {falta.join(", ")}.
+        </p>
+      )}
+
+      {resultado && tabela && (
+        <section className="form-section">
+          <div className="custo-so-imprime">
+            <h1>Custo do funcionário — estimativa</h1>
+            {pessoa && (
+              <p>
+                {pessoa.user.name} · {pessoa.jobRole?.name ?? "Sem função"} · {pessoa.establishment?.name ?? "Sem filial"}
+              </p>
+            )}
+          </div>
+          <h2>Resultado</h2>
+          <p className="custo-aviso" role="note">
+            {AVISO_DE_APOIO} {AVISO_A_VALIDAR} Tabela usada: {tabela.nome} ({REGIME[tabela.regime]}, desde{" "}
+            {tabela.vale_desde.split("-").reverse().join("/")}).
+          </p>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <tbody>
+                {(Object.keys(GRUPO) as Grupo[]).map((g) =>
+                  resultado.linhas.some((l) => l.grupo === g) ? (
+                    <GrupoDeLinhas key={g} grupo={g} resultado={resultado} />
+                  ) : null,
+                )}
+                <tr className="custo-total">
+                  <th>Custo mensal total</th>
+                  <td>{reais(resultado.mensal)}</td>
+                </tr>
+                <tr className="custo-total">
+                  <th>Custo anual (12 meses)</th>
+                  <td>{reais(resultado.anual)}</td>
+                </tr>
+                <tr>
+                  <th>Multiplicador sobre o salário</th>
+                  <td>{resultado.multiplicador.replace(".", ",")}×</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="form-actions custo-nao-imprime">
+            <Button type="button" onClick={() => window.print()}>
+              Imprimir
+            </Button>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function GrupoDeLinhas({ grupo, resultado }: { grupo: Grupo; resultado: ReturnType<typeof calcularCusto> }) {
+  return (
+    <>
+      <tr>
+        <th colSpan={2}>{GRUPO[grupo]}</th>
+      </tr>
+      {resultado.linhas
+        .filter((l) => l.grupo === grupo)
+        .map((l) => (
+          <tr key={`${grupo}-${l.nome}`}>
+            <td>{l.nome}</td>
+            <td>{reais(l.centavos)}</td>
+          </tr>
+        ))}
+      <tr>
+        <th>Subtotal {GRUPO[grupo].toLowerCase()}</th>
+        <td>{reais(resultado.porGrupo[grupo])}</td>
+      </tr>
+    </>
+  );
+}
+
+/** "8", "8,5" → número; "1/12" → fração; vazio → null; inválido → undefined. */
+function numeroDoTexto(t: string): number | null | undefined {
+  const v = t.trim();
+  if (v === "") return null;
+  const fracao = /^(\d+)\s*\/\s*(\d+)$/.exec(v);
+  if (fracao) return Number(fracao[2]) > 0 ? Number(fracao[1]) / Number(fracao[2]) : undefined;
+  if (!/^\d+(,\d+)?$/.test(v)) return undefined;
+  return Number(v.replace(",", "."));
+}
+const texto = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
+
+function Tabelas({
+  dados,
+  aoMudar,
+}: {
+  dados: Awaited<ReturnType<typeof fetchTabelasDeCusto>>;
+  aoMudar: () => Promise<void>;
+}) {
+  const { canWrite } = useModuleAccess("ferramenta_custo");
+  const [nova, setNova] = useState({ nome: "", regime: "SIMPLES", vale_desde: dados.hoje });
+  const [editando, setEditando] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function criar() {
+    setErro(null);
+    try {
+      const { tabela } = await criarTabelaDeCusto(nova);
+      setNova({ nome: "", regime: nova.regime, vale_desde: dados.hoje });
+      await aoMudar();
+      setEditando(tabela.id);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao criar.");
+    }
+  }
+
+  async function apagar(t: TabelaDeCusto) {
+    if (!window.confirm(`Apagar a tabela ${t.nome}?`)) return;
+    setErro(null);
+    try {
+      await apagarTabelaDeCusto(t.id);
+      await aoMudar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Falha ao apagar.");
+    }
+  }
+
+  return (
+    <section className="form-section">
+      <h2>Tabelas de alíquotas</h2>
+      <p className="custo-aviso" role="note">
+        {AVISO_A_VALIDAR} Os valores são informados pela empresa; o portal não traz alíquota pronta. Vale, em cada
+        regime, a tabela de data mais recente até hoje ({dados.hoje.split("-").reverse().join("/")}).
+      </p>
+      {erro && (
+        <p className="form-error" role="alert">
+          {erro}
+        </p>
+      )}
+      {canWrite && (
+        <div className="custo-grid">
+          <label className="form-field">
+            Nome
+            <input value={nova.nome} onChange={(e) => setNova({ ...nova, nome: e.target.value })} maxLength={120} />
+          </label>
+          <label className="form-field">
+            Regime
+            <select value={nova.regime} onChange={(e) => setNova({ ...nova, regime: e.target.value })}>
+              {Object.entries(REGIME).map(([v, r]) => (
+                <option key={v} value={v}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="form-field">
+            Vale a partir de
+            <input type="date" value={nova.vale_desde} onChange={(e) => setNova({ ...nova, vale_desde: e.target.value })} />
+          </label>
+          <div className="form-actions">
+            <Button type="button" disabled={!nova.nome.trim()} onClick={criar}>
+              Criar tabela vazia
+            </Button>
+          </div>
+        </div>
+      )}
+      {dados.tabelas.length === 0 ? (
+        <p className="muted">Nenhuma tabela cadastrada.</p>
+      ) : (
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Tabela</th>
+                <th>Regime</th>
+                <th>Vale desde</th>
+                <th>Situação</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {dados.tabelas.map((t) => (
+                <tr key={t.id}>
+                  <td>{t.nome}</td>
+                  <td>{REGIME[t.regime]}</td>
+                  <td>{t.vale_desde.split("-").reverse().join("/")}</td>
+                  <td>
+                    {t.vigente ? "Vigente" : t.vale_desde > dados.hoje ? "Futura" : "Anterior"}
+                    {faltaNaTabela(t.aliquotas).length > 0 ? " · incompleta" : ""}
+                  </td>
+                  <td>
+                    {canWrite && (
+                      <div className="form-actions">
+                        <Button type="button" variant="secondary" onClick={() => setEditando(editando === t.id ? null : t.id)}>
+                          {editando === t.id ? "Fechar" : "Editar"}
+                        </Button>
+                        <Button type="button" variant="secondary" onClick={() => apagar(t)}>
+                          Apagar
+                        </Button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editando && dados.tabelas.some((t) => t.id === editando) && (
+        <EditorDeAliquotas
+          key={editando}
+          tabela={dados.tabelas.find((t) => t.id === editando)!}
+          aoSalvar={async () => {
+            await aoMudar();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function EditorDeAliquotas({ tabela, aoSalvar }: { tabela: TabelaDeCusto; aoSalvar: () => Promise<void> }) {
+  const a = tabela.aliquotas;
+  const [encargos, setEncargos] = useState(a.encargos.map((e) => ({ nome: e.nome, percentual: texto(e.percentual) })));
+  const [fgts, setFgts] = useState(texto(a.fgtsPercentual));
+  const [decimo, setDecimo] = useState(texto(a.provisoes.decimoTerceiroFracao));
+  const [ferias, setFerias] = useState(texto(a.provisoes.feriasFracao));
+  const [terco, setTerco] = useState(texto(a.provisoes.tercoFeriasFracao));
+  const [sobreProvisoes, setSobreProvisoes] = useState(a.provisoes.encargosSobreProvisoes);
+  const [vt, setVt] = useState(texto(a.valeTransporteDescontoPercentual));
+  const [mensagem, setMensagem] = useState<string | null>(null);
+
+  async function salvar() {
+    setMensagem(null);
+    const campos: [string, string][] = [
+      ["FGTS", fgts],
+      ["fração do 13º", decimo],
+      ["fração de férias", ferias],
+      ["fração do terço", terco],
+      ["desconto do vale-transporte", vt],
+      ...encargos.map((e) => [`percentual de ${e.nome || "encargo"}`, e.percentual] as [string, string]),
+    ];
+    const invalido = campos.find(([, v]) => numeroDoTexto(v) === undefined);
+    if (invalido) {
+      setMensagem(`Valor inválido em ${invalido[0]}. Use 8 ou 8,5; nas frações, também 1/12.`);
+      return;
+    }
+    const n = (v: string) => numeroDoTexto(v) as number | null;
+    const aliquotas: Aliquotas = {
+      versao: 1,
+      encargos: encargos.map((e) => ({ nome: e.nome, percentual: n(e.percentual) })),
+      fgtsPercentual: n(fgts),
+      provisoes: {
+        decimoTerceiroFracao: n(decimo),
+        feriasFracao: n(ferias),
+        tercoFeriasFracao: n(terco),
+        encargosSobreProvisoes: sobreProvisoes,
+      },
+      valeTransporteDescontoPercentual: n(vt),
+    };
+    try {
+      await atualizarTabelaDeCusto(tabela.id, { aliquotas });
+      await aoSalvar();
+      setMensagem("Tabela salva.");
+    } catch (e) {
+      setMensagem(e instanceof Error ? e.message : "Falha ao salvar.");
+    }
+  }
+
+  return (
+    <div className="form-section">
+      <h3>Alíquotas de {tabela.nome}</h3>
+      <p className="muted">Percentuais de 0 a 100. Frações de 0 a 1, como 0,0833 ou 1/12.</p>
+      <h4>Encargos sobre a remuneração</h4>
+      {encargos.map((e, i) => (
+        <div key={i} className="custo-grid">
+          <label className="form-field">
+            Nome
+            <input
+              value={e.nome}
+              maxLength={80}
+              onChange={(ev) => setEncargos((l) => l.map((x, j) => (j === i ? { ...x, nome: ev.target.value } : x)))}
+            />
+          </label>
+          <label className="form-field">
+            Percentual (%)
+            <input
+              inputMode="decimal"
+              value={e.percentual}
+              onChange={(ev) => setEncargos((l) => l.map((x, j) => (j === i ? { ...x, percentual: ev.target.value } : x)))}
+            />
+          </label>
+          <div className="form-actions">
+            <Button type="button" variant="secondary" onClick={() => setEncargos((l) => l.filter((_, j) => j !== i))}>
+              Remover
+            </Button>
+          </div>
+        </div>
+      ))}
+      <div className="form-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={encargos.length >= 30}
+          onClick={() => setEncargos((l) => [...l, { nome: "", percentual: "" }])}
+        >
+          Adicionar encargo
+        </Button>
+      </div>
+      <div className="custo-grid">
+        <label className="form-field">
+          FGTS (%)
+          <input inputMode="decimal" value={fgts} onChange={(e) => setFgts(e.target.value)} />
+        </label>
+        <label className="form-field">
+          Fração do 13º por mês
+          <input value={decimo} onChange={(e) => setDecimo(e.target.value)} />
+        </label>
+        <label className="form-field">
+          Fração de férias por mês
+          <input value={ferias} onChange={(e) => setFerias(e.target.value)} />
+        </label>
+        <label className="form-field">
+          Fração do terço sobre as férias
+          <input value={terco} onChange={(e) => setTerco(e.target.value)} />
+        </label>
+        <label className="form-field">
+          Desconto do vale-transporte (% do salário)
+          <input inputMode="decimal" value={vt} onChange={(e) => setVt(e.target.value)} />
+        </label>
+        <label className="form-field" style={{ flexDirection: "row", alignItems: "center", gap: "0.4rem" }}>
+          <input type="checkbox" checked={sobreProvisoes} onChange={(e) => setSobreProvisoes(e.target.checked)} />
+          <span>Encargos e FGTS também sobre as provisões</span>
+        </label>
+      </div>
+      {mensagem && <p role="status">{mensagem}</p>}
+      <div className="form-actions">
+        <Button type="button" onClick={salvar}>
+          Salvar alíquotas
+        </Button>
+      </div>
+    </div>
+  );
+}

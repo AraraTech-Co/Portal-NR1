@@ -210,6 +210,8 @@ model Organization {
   emergencyPlans  EmergencyProcedure[]
   /// Módulos de plano contratados (ferramentas de RH). [F0]
   modulosContratados OrganizationModule[]
+  /// Tabelas de alíquotas da calculadora de custo. [F1A]
+  tabelasDeCusto  CostRateTable[]
   contractors     Contractor[]
   ethicsCommittee EthicsCommitteeMember[]
   ethicsReports   EthicsReport[]
@@ -2985,4 +2987,34 @@ model OrganizationModule {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, moduleId])
+}
+
+/// Regime tributário da empresa, para escolher a tabela de alíquotas. [F1A]
+enum TaxRegime {
+  SIMPLES
+  PRESUMIDO
+  REAL
+}
+
+/// Tabela de alíquotas da calculadora de custo do funcionário (ferramenta de
+/// RH, vendida à parte). Todo número da conta vem de `rates`; nenhum fica no
+/// código. Vale a de maior `validFrom` até hoje (São Paulo) no regime. O
+/// salário nunca é gravado: a conta roda na tela. [F1A]
+model CostRateTable {
+  id             String    @id @default(uuid())
+  organizationId String
+  name           String
+  regime         TaxRegime
+  /// Dia em que passa a valer (meia-noite UTC, como as datas sem hora).
+  validFrom      DateTime
+  /// JSON versão 1, validado no servidor (`helper/tabela-de-aliquotas.ts`).
+  rates          Json
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, regime, validFrom])
 }

@@ -72,6 +72,11 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    /* Plano à parte: só aparece com o módulo contratado na sessão. [F1A] */
+    title: "Ferramentas de RH",
+    items: [{ href: "/custo-funcionario", label: "Custo do funcionário", moduleId: "ferramenta_custo" }],
+  },
+  {
     title: "Administração",
     items: [
       { href: "/conta", label: "Conta e usuários", moduleId: "conta" },
