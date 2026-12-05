@@ -5,21 +5,29 @@ import { writeAudit } from "../helper/audit";
 import { Recusa } from "../helper/checklist-de-desligamento";
 import { canManagePayrollData } from "../helper/module-access";
 import {
+  CHAVE_DO_CANAL,
+  TIPOS_DE_MODELO,
   camposPedidos,
+  conferirCanal,
   modelosBase,
   montarDocumento,
   validarCampos,
   validarCorpoDoModelo,
   validarNomeDoModelo,
+  valoresDaEmpresa,
   valoresDaFicha,
   type Analise,
+  type TipoDeModelo,
+  type VariavelDaFicha,
 } from "../helper/contrato";
 import type { AuthRequest } from "../types/auth";
 
 /**
- * Contrato e regimento (ferramentas de RH, fase 3, fatia 1). A empresa é sempre
- * a do ator. Todo corpo é estrito: chave desconhecida dá 400 sem gravar, e
- * nenhuma rota grava APPROVED. O salário nunca chega aqui. [F3] [A6] [B2]
+ * Contrato e regimento (ferramentas de RH, fase 3, fatias 1 e 2). A empresa é
+ * sempre a do ator. Todo corpo é estrito: chave desconhecida dá 400 sem
+ * gravar, e nenhuma rota grava APPROVED. O salário nunca chega aqui. O tipo
+ * do modelo gravado no banco decide a regra das variáveis e a forma do corpo
+ * da prévia e da geração; nenhum campo da requisição decide. [F3] [A6] [B2] [N1] [N2]
  */
 
 class Erro extends Error {
@@ -36,6 +44,9 @@ const DOCUMENTO_NAO_ENCONTRADO = "Documento não encontrado.";
 const MODELO_ARQUIVADO = "O modelo está arquivado.";
 const VERSAO_VELHA = "O modelo mudou desde que você abriu. Recarregue e tente de novo.";
 const SEM_FOLHA = "Só quem lê os dados da folha gera e lê contratos.";
+const FILIAL_NAO_ENCONTRADA = "Filial não encontrada.";
+const FILIAL_ARQUIVADA = "A filial está arquivada.";
+const EMPRESA_INTEIRA = "Empresa inteira";
 
 /** Quem pode receber contrato: o terceirizado não tem contrato de trabalho com a empresa. [L4] */
 const VINCULOS_DO_CONTRATO: WorkerBond[] = ["EMPLOYEE", "TEMPORARY", "APPRENTICE", "INTERN"];
@@ -73,6 +84,29 @@ function idTexto(raw: unknown, campo: string): string {
   return raw.trim();
 }
 
+/** `?tipo=` das listas: ausente = os dois; outro valor dá 400. */
+function tipoDaConsulta(raw: unknown): TipoDeModelo | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string" || !TIPOS_DE_MODELO.includes(raw as TipoDeModelo)) throw new Recusa("tipo vai como CONTRACT ou INTERNAL_RULES.");
+  return raw as TipoDeModelo;
+}
+
+/** As chaves da prévia e da geração, escolhidas pelo tipo do modelo lido no banco. [N1] */
+const CHAVES_POR_TIPO: Record<TipoDeModelo, readonly string[]> = {
+  CONTRACT: ["versao", "pessoa", "campos"],
+  INTERNAL_RULES: ["versao", "filial", "campos"],
+};
+
+/** A filial do regimento: um id ou null (empresa inteira), sempre presente no corpo. [R4] */
+function filialDe(raw: Record<string, unknown>): string | null {
+  if (!("filial" in raw)) throw new Recusa("Informe a filial, ou null para a empresa inteira.");
+  if (raw.filial === null) return null;
+  return idTexto(raw.filial, "a filial");
+}
+
+/** O cabeçalho Origin da requisição, quando o navegador manda. [N4] */
+const origemDe = (req: Request) => (typeof req.headers.origin === "string" ? req.headers.origin : undefined);
+
 function versaoDe(raw: unknown): number {
   if (!Number.isInteger(raw) || (raw as number) < 1) throw new Recusa("Informe a versão do modelo que você abriu.");
   return raw as number;
@@ -96,10 +130,11 @@ const modeloParaLista = (m: ModeloDoBanco) => ({
 const modeloParaSaida = (m: ModeloDoBanco) => ({
   ...modeloParaLista(m),
   corpo: m.body,
-  variaveis: analiseParaSaida(validarCorpoDoModelo(m.body).analise),
+  variaveis: analiseParaSaida(validarCorpoDoModelo(m.body, m.kind).analise),
 });
 
-type DocumentoDoBanco = Prisma.GeneratedDocumentGetPayload<object>;
+const COM_FILIAL = { establishment: { select: { id: true, name: true } } } as const;
+type DocumentoDoBanco = Prisma.GeneratedDocumentGetPayload<{ include: typeof COM_FILIAL }>;
 
 const documentoParaLista = (d: DocumentoDoBanco, autores: Map<string, string>) => ({
   id: d.id,
@@ -108,6 +143,7 @@ const documentoParaLista = (d: DocumentoDoBanco, autores: Map<string, string>) =
   modelo: { id: d.templateId, nome: d.templateName, versao: d.templateVersion },
   situacao_juridica: d.legalReviewStatus,
   pessoa: { id: d.profileId, nome: d.personName },
+  filial: d.establishment ? { id: d.establishment.id, nome: d.establishment.name } : null,
   gerado_por: autores.get(d.generatedById) ?? null,
   gerado_em: d.createdAt,
 });
@@ -183,12 +219,42 @@ function conferirModelo(m: ModeloDoBanco | null, versao: number): ModeloDoBanco 
   return m;
 }
 
-/** Monta o documento para a ficha: os campos estritos, os valores e o que falta. */
-function montarPara(m: ModeloDoBanco, ficha: Ficha, rawCampos: unknown) {
-  const { analise } = validarCorpoDoModelo(m.body);
-  const valores = valoresDe(ficha);
+/** A filial do regimento: da empresa (senão 404) e ativa (senão 400). [R4] */
+async function filialParaRegimento(db: Prisma.TransactionClient | typeof prisma, organizationId: string, filialId: string | null) {
+  const empresa = await db.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true, taxId: true } });
+  if (filialId === null) return { empresa, filial: null };
+  const filial = await db.establishment.findFirst({
+    where: { id: filialId, organizationId },
+    select: { id: true, name: true, address: true, legalName: true, taxId: true, archivedAt: true },
+  });
+  if (!filial) throw new Erro(404, FILIAL_NAO_ENCONTRADA);
+  if (filial.archivedAt) throw new Recusa(FILIAL_ARQUIVADA);
+  return { empresa, filial };
+}
+
+type Destino = Awaited<ReturnType<typeof filialParaRegimento>>;
+
+function valoresDoRegimento(d: Destino) {
+  return valoresDaEmpresa({
+    unidade: d.filial?.name ?? null,
+    enderecoDaUnidade: d.filial?.address ?? null,
+    razaoSocialDaFilial: d.filial?.legalName ?? null,
+    cnpjDaFilial: d.filial?.taxId ?? null,
+    nomeDaEmpresa: d.empresa.name,
+    cnpjDaEmpresa: d.empresa.taxId,
+    hoje: new Date(),
+  });
+}
+
+/**
+ * Monta o documento: o corpo lido pela regra do tipo do modelo, os campos
+ * estritos, o canal conferido, os valores e o que falta. [N2] [R3]
+ */
+function montarPara(m: ModeloDoBanco, valores: Record<VariavelDaFicha, string | null>, rawCampos: unknown, organizationId: string, origem: string | undefined) {
+  const { analise } = validarCorpoDoModelo(m.body, m.kind);
   const pedidos = camposPedidos(analise, valores);
   const campos = validarCampos(rawCampos, pedidos);
+  if (campos[CHAVE_DO_CANAL] !== undefined) conferirCanal(campos[CHAVE_DO_CANAL], organizationId, origem);
   const { conteudo, faltando } = montarDocumento(m.body, valores, campos);
   return { analise, pedidos, campos, conteudo, faltando };
 }
@@ -198,7 +264,15 @@ class FerramentaContratoController {
 
   async listarModelosBase(_req: Request, res: Response) {
     try {
-      res.json({ modelos: modelosBase().map((b) => ({ chave: b.chave, nome: b.nome, versao: b.versao })) });
+      res.json({
+        modelos: modelosBase().map((b) => ({
+          chave: b.chave,
+          nome: b.nome,
+          versao: b.versao,
+          tipo: b.tipo,
+          ...(b.secoes ? { preambulo: b.preambulo, secoes: b.secoes } : {}),
+        })),
+      });
     } catch (err) {
       fail(res, err);
     }
@@ -208,8 +282,9 @@ class FerramentaContratoController {
     try {
       const a = ator(req);
       const comArquivados = req.query.arquivados === "1";
+      const tipo = tipoDaConsulta(req.query.tipo);
       const modelos = await prisma.docTemplate.findMany({
-        where: { organizationId: a.organizationId, kind: "CONTRACT", ...(comArquivados ? {} : { archivedAt: null }) },
+        where: { organizationId: a.organizationId, ...(tipo ? { kind: tipo } : {}), ...(comArquivados ? {} : { archivedAt: null }) },
         orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { name: "asc" }],
         take: LIMITE_DE_MODELOS,
       });
@@ -237,24 +312,28 @@ class FerramentaContratoController {
       let nome: string;
       let corpo: string;
       let analise: Analise;
+      let tipo: TipoDeModelo;
       let base: { chave: string; versao: number } | null = null;
       if (raw.base !== undefined) {
-        if (raw.tipo !== undefined || raw.corpo !== undefined) throw new Recusa("Copie um modelo-base ou escreva um do zero, não os dois.");
+        /* Sem corpo, copia o arquivo; com corpo, é o que o assistente montou a partir dele. O tipo vem do arquivo. [R4] */
+        if (raw.tipo !== undefined) throw new Recusa("O tipo vem do modelo-base.");
         const chave = idTexto(raw.base, "o modelo-base");
         const b = modelosBase().find((x) => x.chave === chave);
         if (!b) throw new Recusa("Modelo-base não encontrado.");
+        tipo = b.tipo;
         nome = raw.nome === undefined ? b.nome : validarNomeDoModelo(raw.nome);
-        ({ corpo, analise } = validarCorpoDoModelo(b.corpo));
+        ({ corpo, analise } = validarCorpoDoModelo(raw.corpo === undefined ? b.corpo : raw.corpo, tipo));
         base = { chave: b.chave, versao: b.versao };
       } else {
-        if (raw.tipo !== "CONTRACT") throw new Recusa("Nesta versão, o tipo do modelo é CONTRACT.");
+        if (!TIPOS_DE_MODELO.includes(raw.tipo as TipoDeModelo)) throw new Recusa("O tipo do modelo é CONTRACT ou INTERNAL_RULES.");
+        tipo = raw.tipo as TipoDeModelo;
         nome = validarNomeDoModelo(raw.nome);
-        ({ corpo, analise } = validarCorpoDoModelo(raw.corpo));
+        ({ corpo, analise } = validarCorpoDoModelo(raw.corpo, tipo));
       }
       const m = await prisma.docTemplate.create({
         data: {
           organizationId: a.organizationId,
-          kind: "CONTRACT",
+          kind: tipo,
           name: nome,
           body: corpo,
           baseKey: base?.chave ?? null,
@@ -287,7 +366,10 @@ class FerramentaContratoController {
       const versao = versaoDe(raw.versao);
       if (raw.nome === undefined && raw.corpo === undefined) throw new Recusa("Nada para mudar.");
       const nome = raw.nome === undefined ? undefined : validarNomeDoModelo(raw.nome);
-      const novo = raw.corpo === undefined ? undefined : validarCorpoDoModelo(raw.corpo);
+      /* O tipo nunca muda, então lê-lo antes da gravação condicional não abre corrida. [N2] */
+      const atual = await prisma.docTemplate.findFirst({ where: { id: req.params.id, organizationId: a.organizationId }, select: { kind: true } });
+      if (!atual) throw new Erro(404, MODELO_NAO_ENCONTRADO);
+      const novo = raw.corpo === undefined ? undefined : validarCorpoDoModelo(raw.corpo, atual.kind);
       const { count } = await prisma.docTemplate.updateMany({
         where: { id: req.params.id, organizationId: a.organizationId, version: versao, archivedAt: null },
         data: {
@@ -383,17 +465,21 @@ class FerramentaContratoController {
 
   // ---------------------------------------------------------------- gerar
 
-  /** A prévia: o documento montado e o que falta. Não grava nada. [B3] */
+  /** A prévia: o documento montado e o que falta. Não grava nada. [B3] [N1] */
   async previa(req: Request, res: Response) {
     try {
       exigirFolha(req);
       const a = ator(req);
-      const raw = corpoEstrito(req.body, ["versao", "pessoa", "campos"]);
-      const versao = versaoDe(raw.versao);
-      const pessoa = idTexto(raw.pessoa, "a pessoa");
-      const m = conferirModelo(await prisma.docTemplate.findFirst({ where: { id: req.params.id, organizationId: a.organizationId } }), versao);
-      const ficha = await fichaParaContrato(prisma, a.organizationId, pessoa);
-      const r = montarPara(m, ficha, raw.campos);
+      if (!objeto(req.body)) throw new Recusa("O corpo da requisição tem de ser um objeto.");
+      const lido = await prisma.docTemplate.findFirst({ where: { id: req.params.id, organizationId: a.organizationId } });
+      if (!lido) throw new Erro(404, MODELO_NAO_ENCONTRADO);
+      const raw = corpoEstrito(req.body, CHAVES_POR_TIPO[lido.kind]);
+      const m = conferirModelo(lido, versaoDe(raw.versao));
+      const valores =
+        m.kind === "CONTRACT"
+          ? valoresDe(await fichaParaContrato(prisma, a.organizationId, idTexto(raw.pessoa, "a pessoa")))
+          : valoresDoRegimento(await filialParaRegimento(prisma, a.organizationId, filialDe(raw)));
+      const r = montarPara(m, valores, raw.campos, a.organizationId, origemDe(req));
       res.json({
         conteudo: r.conteudo,
         faltando: r.faltando,
@@ -415,18 +501,34 @@ class FerramentaContratoController {
     try {
       exigirFolha(req);
       const a = ator(req);
-      const raw = corpoEstrito(req.body, ["modelo", "versao", "pessoa", "campos"]);
-      const modeloId = idTexto(raw.modelo, "o modelo");
-      const versao = versaoDe(raw.versao);
-      const pessoa = idTexto(raw.pessoa, "a pessoa");
+      if (!objeto(req.body)) throw new Recusa("O corpo da requisição tem de ser um objeto.");
+      const modeloId = idTexto(req.body.modelo, "o modelo");
+      const origem = origemDe(req);
 
       const { doc, chaves } = await prisma.$transaction(async (tx) => {
         const linhas = await tx.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "DocTemplate" WHERE "id" = ${modeloId} AND "organizationId" = ${a.organizationId} FOR UPDATE`;
         if (linhas.length === 0) throw new Erro(404, MODELO_NAO_ENCONTRADO);
-        const m = conferirModelo(await tx.docTemplate.findFirst({ where: { id: modeloId, organizationId: a.organizationId } }), versao);
-        const ficha = await fichaParaContrato(tx, a.organizationId, pessoa);
-        const r = montarPara(m, ficha, raw.campos);
+        const lido = await tx.docTemplate.findFirst({ where: { id: modeloId, organizationId: a.organizationId } });
+        if (!lido) throw new Erro(404, MODELO_NAO_ENCONTRADO);
+        /* A forma do corpo vem do modelo travado, não da requisição. [N1] */
+        const raw = corpoEstrito(req.body, ["modelo", ...CHAVES_POR_TIPO[lido.kind]]);
+        const m = conferirModelo(lido, versaoDe(raw.versao));
+        let destino: { valores: Record<VariavelDaFicha, string | null>; titulo: string; profileId: string | null; personName: string | null; establishmentId: string | null };
+        if (m.kind === "CONTRACT") {
+          const ficha = await fichaParaContrato(tx, a.organizationId, idTexto(raw.pessoa, "a pessoa"));
+          destino = {
+            valores: valoresDe(ficha),
+            titulo: ficha.user.name,
+            profileId: ficha.id,
+            personName: ficha.user.name,
+            establishmentId: ficha.establishment?.id ?? null,
+          };
+        } else {
+          const d = await filialParaRegimento(tx, a.organizationId, filialDe(raw));
+          destino = { valores: valoresDoRegimento(d), titulo: d.filial?.name ?? EMPRESA_INTEIRA, profileId: null, personName: null, establishmentId: d.filial?.id ?? null };
+        }
+        const r = montarPara(m, destino.valores, raw.campos, a.organizationId, origem);
         if (r.faltando.length > 0) throw new Recusa(`Preencha antes de gerar: ${r.faltando.join(", ")}.`);
         const doc = await tx.generatedDocument.create({
           data: {
@@ -435,14 +537,15 @@ class FerramentaContratoController {
             templateName: m.name,
             templateVersion: m.version,
             kind: m.kind,
-            title: `${m.name} — ${ficha.user.name}`,
+            title: `${m.name} — ${destino.titulo}`,
             content: r.conteudo,
             legalReviewStatus: m.legalReviewStatus,
-            profileId: ficha.id,
-            personName: ficha.user.name,
-            establishmentId: ficha.establishment?.id ?? null,
+            profileId: destino.profileId,
+            personName: destino.personName,
+            establishmentId: destino.establishmentId,
             generatedById: a.userId,
           },
+          include: COM_FILIAL,
         });
         return { doc, chaves: Object.keys(r.campos) };
       });
@@ -453,7 +556,7 @@ class FerramentaContratoController {
         action: "GENERATED_DOCUMENT_CREATED",
         entityType: "GeneratedDocument",
         entityId: doc.id,
-        after: { modelo: doc.templateId, versao: doc.templateVersion, pessoa: doc.profileId, campos: chaves },
+        after: { modelo: doc.templateId, versao: doc.templateVersion, tipo: doc.kind, pessoa: doc.profileId, filial: doc.establishmentId, campos: chaves },
       });
       const autores = await nomesDe([doc.generatedById]);
       res.status(201).json({ documento: { ...documentoParaLista(doc, autores), conteudo: doc.content } });
@@ -476,9 +579,10 @@ class FerramentaContratoController {
         throw new Recusa(`limit vai de 1 a ${LIMITE_MAXIMO_DE_DOCUMENTOS}.`);
       }
       if (!Number.isInteger(offset) || offset < 0) throw new Recusa("offset inválido.");
-      const where = { organizationId: a.organizationId, ...(pessoa ? { profileId: pessoa } : {}) };
+      const tipo = tipoDaConsulta(req.query.tipo);
+      const where = { organizationId: a.organizationId, ...(pessoa ? { profileId: pessoa } : {}), ...(tipo ? { kind: tipo } : {}) };
       const [docs, total] = await Promise.all([
-        prisma.generatedDocument.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: limit, skip: offset }),
+        prisma.generatedDocument.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: limit, skip: offset, include: COM_FILIAL }),
         prisma.generatedDocument.count({ where }),
       ]);
       const autores = await nomesDe(docs.map((d) => d.generatedById));
@@ -492,7 +596,7 @@ class FerramentaContratoController {
     try {
       exigirFolha(req);
       const a = ator(req);
-      const d = await prisma.generatedDocument.findFirst({ where: { id: req.params.id, organizationId: a.organizationId } });
+      const d = await prisma.generatedDocument.findFirst({ where: { id: req.params.id, organizationId: a.organizationId }, include: COM_FILIAL });
       if (!d) throw new Erro(404, DOCUMENTO_NAO_ENCONTRADO);
       const autores = await nomesDe([d.generatedById]);
       res.json({ documento: { ...documentoParaLista(d, autores), conteudo: d.content } });

@@ -6,9 +6,11 @@ import {
   fetchDocumentos,
   fetchModelos,
   fetchModelosBase,
+  ROTULO_DO_TIPO,
   type DocumentoNaLista,
   type ModeloBase,
   type ModeloNaLista,
+  type TipoDeModelo,
 } from "@/api/ferramenta-contrato";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
@@ -29,10 +31,28 @@ export function SeloJuridico({ situacao }: { situacao: "PENDING" | "APPROVED" })
   return situacao === "APPROVED" ? <Chip tone="success">Validado juridicamente</Chip> : <Chip tone="warning">Pendente de validação jurídica</Chip>;
 }
 
+/** O filtro de tipo das duas abas: vazio = os dois. [R5] */
+function FiltroDeTipo({ valor, onChange }: { valor: TipoDeModelo | ""; onChange: (v: TipoDeModelo | "") => void }) {
+  return (
+    <label className="form-field">
+      Tipo
+      <select value={valor} onChange={(e) => onChange(e.target.value as TipoDeModelo | "")}>
+        <option value="">Todos</option>
+        <option value="CONTRACT">{ROTULO_DO_TIPO.CONTRACT}</option>
+        <option value="INTERNAL_RULES">{ROTULO_DO_TIPO.INTERNAL_RULES}</option>
+      </select>
+    </label>
+  );
+}
+
+/** Para quem o documento foi gerado: a pessoa, a filial ou a empresa inteira. [R5] */
+export const paraQuem = (d: DocumentoNaLista) => d.pessoa.nome ?? d.filial?.nome ?? (d.tipo === "INTERNAL_RULES" ? "Empresa inteira" : "—");
+
 /**
  * Contrato e regimento (ferramentas de RH, fase 3): os modelos da empresa e
  * os documentos gerados. Todo documento sai como rascunho, com marca d'água,
- * até alguém validar o modelo juridicamente. [F3]
+ * até alguém validar o modelo juridicamente. Cada modelo abre o fluxo do seu
+ * tipo: pessoa no contrato, filial ou empresa no regimento. [F3] [R5] [N3]
  */
 export function ContratosPage() {
   const [params, setParams] = useSearchParams();
@@ -60,6 +80,7 @@ export function ContratosPage() {
 function Modelos() {
   const { canWrite } = useModuleAccess("ferramenta_contrato");
   const [arquivados, setArquivados] = useState(false);
+  const [tipo, setTipo] = useState<TipoDeModelo | "">("");
   const [modelos, setModelos] = useState<ModeloNaLista[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [novo, setNovo] = useState(false);
@@ -67,10 +88,10 @@ function Modelos() {
   useEffect(() => {
     setModelos(null);
     setErro(null);
-    fetchModelos(arquivados)
+    fetchModelos({ arquivados, tipo: tipo || undefined })
       .then((r) => setModelos(r.modelos))
       .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar os modelos."));
-  }, [arquivados]);
+  }, [arquivados, tipo]);
 
   return (
     <section className="form-section">
@@ -80,6 +101,7 @@ function Modelos() {
             Novo modelo
           </Button>
         )}
+        <FiltroDeTipo valor={tipo} onChange={setTipo} />
         <label className="form-check">
           <input type="checkbox" checked={arquivados} onChange={(e) => setArquivados(e.target.checked)} /> Mostrar arquivados
         </label>
@@ -91,7 +113,7 @@ function Modelos() {
       )}
       {!modelos && !erro && <LoadingState label="Carregando…" />}
       {modelos && modelos.length === 0 && (
-        <EmptyState title="Nenhum modelo ainda" description="Copie um modelo-base de contrato e ajuste ao jeito da empresa." />
+        <EmptyState title="Nenhum modelo ainda" description="Copie um modelo-base de contrato ou monte o regimento pelo assistente." />
       )}
       {modelos && modelos.length > 0 && (
         <div className="data-table-wrap">
@@ -99,6 +121,7 @@ function Modelos() {
             <thead>
               <tr>
                 <th>Modelo</th>
+                <th>Tipo</th>
                 <th>Versão</th>
                 <th>Validação</th>
                 <th>Atualizado em</th>
@@ -111,6 +134,7 @@ function Modelos() {
                   <td>
                     {m.nome} {m.arquivado_em && <Chip>Arquivado</Chip>}
                   </td>
+                  <td>{ROTULO_DO_TIPO[m.tipo]}</td>
                   <td>{m.versao}</td>
                   <td>
                     <SeloJuridico situacao={m.situacao_juridica} />
@@ -147,8 +171,9 @@ function NovoModelo({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     fetchModelosBase()
       .then((r) => {
-        setBases(r.modelos);
-        setBase(r.modelos[0]?.chave ?? "");
+        const contratos = r.modelos.filter((b) => b.tipo === "CONTRACT");
+        setBases(contratos);
+        setBase(contratos[0]?.chave ?? "");
       })
       .catch(() => setBases([]));
   }, []);
@@ -166,9 +191,18 @@ function NovoModelo({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title="Novo modelo de contrato" description="Comece por um modelo-base, que você ajusta depois, ou por uma folha em branco." onClose={onClose}>
+    <Dialog title="Novo modelo" description="Contrato a partir de um modelo-base ou em branco; regimento pelo assistente por seções." onClose={onClose}>
       <div className="form-section">
-        <h3>Copiar um modelo-base</h3>
+        <h3>Regimento interno</h3>
+        <p>Escolha as seções (jornada, ponto, conduta, equipamentos, canal de denúncia, advertências) e ajuste o texto de cada uma.</p>
+        <div className="form-actions">
+          <Link className="btn btn-primary" to="/contratos/regimento/novo">
+            Abrir o assistente
+          </Link>
+        </div>
+      </div>
+      <div className="form-section">
+        <h3>Contrato: copiar um modelo-base</h3>
         {!bases && <LoadingState label="Carregando…" />}
         {bases && (
           <label className="form-field">
@@ -189,7 +223,7 @@ function NovoModelo({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="form-section">
-        <h3>Em branco</h3>
+        <h3>Contrato em branco</h3>
         <label className="form-field">
           Nome do modelo
           <input value={nome} maxLength={120} onChange={(e) => setNome(e.target.value)} />
@@ -211,19 +245,29 @@ function NovoModelo({ onClose }: { onClose: () => void }) {
 
 function Documentos() {
   const [offset, setOffset] = useState(0);
+  const [tipo, setTipo] = useState<TipoDeModelo | "">("");
   const [docs, setDocs] = useState<{ documentos: DocumentoNaLista[]; total: number } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     setDocs(null);
     setErro(null);
-    fetchDocumentos({ limit: POR_PAGINA, offset })
+    fetchDocumentos({ limit: POR_PAGINA, offset, tipo: tipo || undefined })
       .then(setDocs)
       .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar os documentos."));
-  }, [offset]);
+  }, [offset, tipo]);
 
   return (
     <section className="form-section">
+      <div className="form-actions">
+        <FiltroDeTipo
+          valor={tipo}
+          onChange={(v) => {
+            setOffset(0);
+            setTipo(v);
+          }}
+        />
+      </div>
       {erro && (
         <p className="form-error" role="alert">
           {erro}
@@ -237,7 +281,7 @@ function Documentos() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Pessoa</th>
+                  <th>Para</th>
                   <th>Modelo</th>
                   <th>Validação</th>
                   <th>Gerado em</th>
@@ -248,7 +292,7 @@ function Documentos() {
               <tbody>
                 {docs.documentos.map((d) => (
                   <tr key={d.id}>
-                    <td>{d.pessoa.nome ?? "—"}</td>
+                    <td>{paraQuem(d)}</td>
                     <td>
                       {d.modelo.nome}, versão {d.modelo.versao}
                     </td>

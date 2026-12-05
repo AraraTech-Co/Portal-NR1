@@ -123,6 +123,18 @@ describe("salário na impressão [N2]", () => {
   });
 });
 
+describe("canal de denúncia no papel [R3]", () => {
+  it("o endereço sai por extenso, como texto, sem link, nos dois renders", () => {
+    const url = "https://portal.exemplo.com.br/canal/aaaaaaaa-0001-4000-8000-000000000001";
+    const { conteudo } = montarDocumento("Canal:\n\n{{canal_de_denuncia}}", valoresDaFicha(vazio()), { canal_de_denuncia: url });
+    for (const componente of [MarkdownBody, DocumentoMarkdown]) {
+      const saida = html(componente, conteudo);
+      expect(soTexto(saida), saida).toBe(true);
+      expect(saida).toContain(`<p>${url}</p>`);
+    }
+  });
+});
+
 describe("a cópia do escape no cliente é igual à do servidor [B1]", () => {
   const amostras = [...MALICIOSOS, "Ana\n# Título", " a\tb\r\nc d e\u0000f\u0085g   h ", "Silva-Souza", "ÁÉÍ çã", "\\", "{}|~^"];
   for (const t of amostras) {
