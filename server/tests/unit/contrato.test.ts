@@ -62,7 +62,7 @@ const ficha = (x: Partial<DadosDaFicha> = {}): DadosDaFicha => ({
 
 describe("sintaxe das variáveis [A1]", () => {
   it("reconhece ficha, livres e salário, sem repetir, na ordem", () => {
-    const a = analisarModelo("{{nome}} {{cpf}} {{jornada}} {{nome}} {{salario}} {{prazo_da_experiencia}} {{jornada}}");
+    const a = analisarModelo("{{nome}} {{cpf}} {{jornada}} {{nome}} {{salario}} {{prazo_da_experiencia}} {{jornada}}", "CONTRACT");
     expect(a).toEqual({ daFicha: ["nome", "cpf"], livres: ["jornada", "prazo_da_experiencia"], temSalario: true });
   });
 
@@ -79,35 +79,35 @@ describe("sintaxe das variáveis [A1]", () => {
     ["texto {{", 1],
   ] as const) {
     it(`malformada: ${JSON.stringify(corpo)} recusa dizendo a linha ${linha}`, () => {
-      expect(recusa(() => analisarModelo(corpo))).toMatch(new RegExp(`^Variável malformada na linha ${linha}: `));
+      expect(recusa(() => analisarModelo(corpo, "CONTRACT"))).toMatch(new RegExp(`^Variável malformada na linha ${linha}: `));
     });
   }
 
   it("chave longa demais e caractere de controle recusam", () => {
-    expect(recusa(() => analisarModelo(`{{${"a".repeat(41)}}}`))).toMatch(/longa demais/);
-    expect(analisarModelo(`{{${"a".repeat(40)}}}`).livres).toHaveLength(1);
-    expect(recusa(() => analisarModelo("a\u0000b"))).toMatch(/controle/);
-    expect(analisarModelo("a\n\tb\r\n").livres).toEqual([]);
+    expect(recusa(() => analisarModelo(`{{${"a".repeat(41)}}}`, "CONTRACT"))).toMatch(/longa demais/);
+    expect(analisarModelo(`{{${"a".repeat(40)}}}`, "CONTRACT").livres).toHaveLength(1);
+    expect(recusa(() => analisarModelo("a\u0000b", "CONTRACT"))).toMatch(/controle/);
+    expect(analisarModelo("a\n\tb\r\n", "CONTRACT").livres).toEqual([]);
   });
 
   it(`até ${LIMITE_DE_LIVRES} campos livres`, () => {
     const corpo = (n: number) => Array.from({ length: n }, (_, i) => `{{campo_${i}}}`).join(" ");
-    expect(analisarModelo(corpo(LIMITE_DE_LIVRES)).livres).toHaveLength(LIMITE_DE_LIVRES);
-    expect(recusa(() => analisarModelo(corpo(LIMITE_DE_LIVRES + 1)))).toMatch(/31 campos livres/);
+    expect(analisarModelo(corpo(LIMITE_DE_LIVRES), "CONTRACT").livres).toHaveLength(LIMITE_DE_LIVRES);
+    expect(recusa(() => analisarModelo(corpo(LIMITE_DE_LIVRES + 1), "CONTRACT"))).toMatch(/31 campos livres/);
   });
 
   it("até 100 KB", () => {
-    expect(analisarModelo("a".repeat(100 * 1024)).livres).toEqual([]);
-    expect(recusa(() => analisarModelo("a".repeat(100 * 1024 + 1)))).toMatch(/100 KB/);
-    expect(recusa(() => analisarModelo("é".repeat(51 * 1024)))).toMatch(/100 KB/);
+    expect(analisarModelo("a".repeat(100 * 1024), "CONTRACT").livres).toEqual([]);
+    expect(recusa(() => analisarModelo("a".repeat(100 * 1024 + 1), "CONTRACT"))).toMatch(/100 KB/);
+    expect(recusa(() => analisarModelo("é".repeat(51 * 1024), "CONTRACT"))).toMatch(/100 KB/);
   });
 
   it("nome e corpo do modelo", () => {
     expect(validarNomeDoModelo("  Contrato\nCLT  ")).toBe("Contrato CLT");
     expect(recusa(() => validarNomeDoModelo(" "))).toMatch(/nome/);
     expect(recusa(() => validarNomeDoModelo("x".repeat(121)))).toMatch(/120/);
-    expect(recusa(() => validarCorpoDoModelo("  \n"))).toMatch(/texto/);
-    expect(validarCorpoDoModelo("a\r\nb\rc").corpo).toBe("a\nb\nc");
+    expect(recusa(() => validarCorpoDoModelo("  \n", "CONTRACT"))).toMatch(/texto/);
+    expect(validarCorpoDoModelo("a\r\nb\rc", "CONTRACT").corpo).toBe("a\nb\nc");
   });
 });
 
@@ -115,13 +115,13 @@ describe("o salário por outro nome [B2]", () => {
   for (const chave of ["remuneracao", "salario_base", "valor_do_salario", "salarial", "remunerado", "piso_salarial"]) {
     it(`{{${chave}}} recusa ao salvar e manda usar {{salario}}`, () => {
       expect(pareceSalario(chave)).toBe(true);
-      expect(recusa(() => analisarModelo(`Linha\n{{${chave}}}`))).toBe(`Linha 2: {{${chave}}}. Use {{salario}}: o salário não é gravado.`);
+      expect(recusa(() => analisarModelo(`Linha\n{{${chave}}}`, "CONTRACT"))).toBe(`Linha 2: {{${chave}}}. Use {{salario}}: o salário não é gravado.`);
     });
   }
 
   it("{{salario}} é a reservada e passa", () => {
     expect(pareceSalario("salario")).toBe(false);
-    expect(analisarModelo("{{salario}}")).toEqual({ daFicha: [], livres: [], temSalario: true });
+    expect(analisarModelo("{{salario}}", "CONTRACT")).toEqual({ daFicha: [], livres: [], temSalario: true });
   });
 
   it("chaves comuns não parecem salário", () => {
@@ -160,7 +160,7 @@ describe("campos estritos [B2] [A2] [A3]", () => {
   });
 
   it("pedidos = livres + variáveis da ficha vazias", () => {
-    const a = analisarModelo("{{nome}} {{rg}} {{pis}} {{jornada}}");
+    const a = analisarModelo("{{nome}} {{rg}} {{pis}} {{jornada}}", "CONTRACT");
     expect(camposPedidos(a, valoresDaFicha(ficha({ rg: null, pis: "  " })))).toEqual(["rg", "pis", "jornada"]);
     expect(camposPedidos(a, valoresDaFicha(ficha()))).toEqual(["jornada"]);
   });
@@ -185,6 +185,7 @@ describe("valores da ficha", () => {
       pis: "12345678901",
       endereco: "Rua B, 20, ap 3, Centro, Campinas",
       data_de_hoje: "04/12/2026",
+      canal_de_denuncia: null,
     });
   });
 
@@ -219,14 +220,16 @@ describe("montar o documento [B1] [N2]", () => {
 });
 
 describe("modelos-base", () => {
-  it("os dois arquivos carregam, marcados A VALIDAR, e passam no validador do POST /modelos", () => {
+  it("os arquivos carregam, marcados A VALIDAR, e passam no validador do POST /modelos pela regra do tipo", () => {
     const bases = modelosBase();
-    expect(bases.map((b) => [b.chave, b.versao])).toEqual([
-      ["contrato-de-experiencia", 1],
-      ["contrato-prazo-indeterminado", 1],
+    expect(bases.map((b) => [b.chave, b.versao, b.tipo])).toEqual([
+      ["contrato-de-experiencia", 1, "CONTRACT"],
+      ["contrato-prazo-indeterminado", 1, "CONTRACT"],
+      ["regimento-interno", 1, "INTERNAL_RULES"],
     ]);
-    for (const b of bases) {
-      const { analise } = validarCorpoDoModelo(b.corpo);
+    for (const b of bases.filter((x) => x.tipo === "CONTRACT")) {
+      const { analise } = validarCorpoDoModelo(b.corpo, b.tipo);
+      expect([b.preambulo, b.secoes]).toEqual([null, null]);
       expect(analise.temSalario).toBe(true);
       expect(analise.livres).not.toContain("salario");
       /* Todo número jurídico é campo livre: fora a numeração das cláusulas, nenhum dígito no texto-base. */

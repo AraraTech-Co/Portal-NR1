@@ -65,6 +65,7 @@ import { ContratosPage } from "@/pages/ContratosPage";
 import { ContratoModeloPage } from "@/pages/ContratoModeloPage";
 import { ContratoGerarPage } from "@/pages/ContratoGerarPage";
 import { ContratoImpressaoPage } from "@/pages/ContratoImpressaoPage";
+import { RegimentoAssistentePage } from "@/pages/RegimentoAssistentePage";
 import { EscalasConfiguracaoPage } from "@/pages/EscalasConfiguracaoPage";
 import { TrainingsPage } from "@/pages/TrainingsPage";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -186,6 +187,7 @@ function AppRoutes() {
               <Route path="escalas/:id" element={<EscalaPage />} />
               <Route path="escalas/:id/imprimir" element={<EscalaImpressaoPage />} />
               <Route path="contratos" element={<ContratosPage />} />
+              <Route path="contratos/regimento/novo" element={<RegimentoAssistentePage />} />
               <Route path="contratos/modelos/:id" element={<ContratoModeloPage />} />
               <Route path="contratos/modelos/:id/gerar" element={<ContratoGerarPage />} />
               <Route path="contratos/documentos/:id/imprimir" element={<ContratoImpressaoPage />} />

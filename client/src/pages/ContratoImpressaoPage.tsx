@@ -6,7 +6,7 @@ import { DocumentoMarkdown } from "@/components/DocumentoMarkdown";
 import { LoadingState } from "@/components/LoadingState";
 import { AVISO_DE_APOIO } from "@/lib/escala";
 import { formatDay } from "@/lib/labels";
-import { trocarSalario } from "@/lib/markdown";
+import { MARCADOR_DO_SALARIO, trocarSalario } from "@/lib/markdown";
 import "./document-view.css";
 import "./contrato.css";
 
@@ -57,6 +57,8 @@ export function ContratoImpressaoPage() {
   if (!doc) return <LoadingState label="Carregando o documento…" />;
 
   const pendente = doc.situacao_juridica !== "APPROVED";
+  /* O regimento não tem salário: o campo só aparece quando o documento tem o marcador. [R5] */
+  const temSalario = doc.conteudo.includes(MARCADOR_DO_SALARIO);
 
   return (
     <div className="doc-view contrato-impressao-pagina">
@@ -64,18 +66,20 @@ export function ContratoImpressaoPage() {
         <Link to="/contratos?aba=documentos" className="doc-back">
           ← Voltar aos documentos
         </Link>
-        <label className="form-field contrato-salario">
-          Salário (só na impressão, não é gravado)
-          <input
-            type="text"
-            name="salario-na-impressao"
-            autoComplete="off"
-            inputMode="decimal"
-            value={salario}
-            placeholder="R$ 0,00"
-            onChange={(e) => setSalario(e.target.value)}
-          />
-        </label>
+        {temSalario && (
+          <label className="form-field contrato-salario">
+            Salário (só na impressão, não é gravado)
+            <input
+              type="text"
+              name="salario-na-impressao"
+              autoComplete="off"
+              inputMode="decimal"
+              value={salario}
+              placeholder="R$ 0,00"
+              onChange={(e) => setSalario(e.target.value)}
+            />
+          </label>
+        )}
         <Button type="button" onClick={() => window.print()}>
           Imprimir
         </Button>

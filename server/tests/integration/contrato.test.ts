@@ -213,7 +213,9 @@ describe("modelos [A1] [A6] [B2]", () => {
     const aud = await prisma.auditEvent.findMany({ where: { entityId: linha.id, action: "DOC_TEMPLATE_CREATED" } });
     expect(aud.map((a) => [a.organizationId, a.actorId])).toEqual([[ORG_ID, uid.rh]]);
     expect((await api.post("/modelos", { base: "nao-existe" })).status).toBe(400);
-    expect((await api.post("/modelos", { base: base.chave, corpo: "x" })).status).toBe(400);
+    /* O tipo vem do arquivo-base; com corpo, é o assistente (3-2), validado pela regra do tipo do arquivo. [R4] */
+    expect((await api.post("/modelos", { base: base.chave, tipo: "CONTRACT" })).status).toBe(400);
+    expect((await api.post("/modelos", { base: base.chave, corpo: "{{x" })).status).toBe(400);
   });
 
   it("corpo estrito: APPROVED, revisor, data de revisão e chave desconhecida dão 400 sem gravar", async () => {
@@ -221,7 +223,7 @@ describe("modelos [A1] [A6] [B2]", () => {
       const res = await api.post("/modelos", { nome: "N", tipo: "CONTRACT", corpo: "{{nome}}", ...extra });
       expect(res.status, JSON.stringify(extra)).toBe(400);
     }
-    expect((await api.post("/modelos", { nome: "N", tipo: "INTERNAL_RULES", corpo: "x" })).status).toBe(400);
+    expect((await api.post("/modelos", { nome: "N", tipo: "OUTRO", corpo: "x" })).status).toBe(400);
     expect(await prisma.docTemplate.count({ where: { organizationId: ORG_ID } })).toBe(0);
 
     /* Com uma mudança válida junto, o 400 só pode vir do corpo estrito, não de "Nada para mudar". [A6] */
@@ -359,7 +361,7 @@ describe("prévia e geração [A2] [A3] [B2] [L4] [A7]", () => {
     expect(await prisma.employeePayrollData.findUnique({ where: { profileId: f.beto } })).toBeNull();
     const aud = await prisma.auditEvent.findMany({ where: { entityId: doc.id, action: "GENERATED_DOCUMENT_CREATED" } });
     expect(aud).toHaveLength(1);
-    expect(aud[0].after).toEqual({ modelo: m.id, versao: 1, pessoa: f.beto, campos: ["jornada", "rg"] });
+    expect(aud[0].after).toEqual({ modelo: m.id, versao: 1, tipo: "CONTRACT", pessoa: f.beto, filial: EST, campos: ["jornada", "rg"] });
     expect(JSON.stringify(aud)).not.toMatch(/Valor Secreto|RG Digitado|Beto Sem RG/);
   });
 

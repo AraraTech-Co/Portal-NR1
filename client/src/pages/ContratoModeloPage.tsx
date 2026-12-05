@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { arquivarModelo, atualizarModelo, fetchModelo, type Modelo } from "@/api/ferramenta-contrato";
+import { ROTULO_DO_TIPO, arquivarModelo, atualizarModelo, fetchModelo, type Modelo } from "@/api/ferramenta-contrato";
 import { Button } from "@/components/Button";
 import { DocumentoMarkdown } from "@/components/DocumentoMarkdown";
 import { LoadingState } from "@/components/LoadingState";
@@ -10,6 +10,12 @@ import { escaparMarkdown } from "@/lib/markdown";
 import { useModuleAccess } from "@/lib/module-access";
 import { SeloJuridico } from "./ContratosPage";
 import "./contrato.css";
+
+/** O que cada tipo pode usar da ficha ou do cadastro, como o servidor confere. [R2] */
+const DISPONIVEIS = {
+  CONTRACT: "nome, cpf, matricula, cargo, admissao, nascimento, unidade, endereco_unidade, empregador, cnpj, rg, ctps, pis, endereco, data_de_hoje, canal_de_denuncia",
+  INTERNAL_RULES: "empregador, cnpj, unidade, endereco_unidade, data_de_hoje, canal_de_denuncia. Dados de pessoa e salário não entram no regimento",
+} as const;
 
 /** A prévia do editor: cada variável aparece pelo nome, entre colchetes, sem dado de ninguém. */
 const comExemplo = (corpo: string) => corpo.replace(/\{\{([a-z][a-z0-9_]*)\}\}/g, (_t, k: string) => escaparMarkdown(`[${k}]`));
@@ -91,7 +97,7 @@ export function ContratoModeloPage() {
 
   return (
     <div className="contrato-pagina">
-      <PageHeader title={modelo.nome} description={`Versão ${modelo.versao}${modelo.base ? ` · copiado do modelo-base ${modelo.base.chave}, versão ${modelo.base.versao}` : ""}`} />
+      <PageHeader title={modelo.nome} description={`${ROTULO_DO_TIPO[modelo.tipo]} · versão ${modelo.versao}${modelo.base ? ` · copiado do modelo-base ${modelo.base.chave}, versão ${modelo.base.versao}` : ""}`} />
       <div className="form-actions">
         <Link to="/contratos">← Modelos</Link>
         <SeloJuridico situacao={modelo.situacao_juridica} />
@@ -134,12 +140,14 @@ export function ContratoModeloPage() {
           Campos livres, pedidos ao gerar:{" "}
           {modelo.variaveis.livres.length === 0 ? "nenhum" : modelo.variaveis.livres.map((k) => <code key={k}>{`{{${k}}}`} </code>)}
         </p>
-        <p>
-          Salário: {modelo.variaveis.tem_salario ? <code>{"{{salario}}"}</code> : "não aparece"}. Ele é digitado só na impressão e nunca é gravado.
-        </p>
+        {modelo.tipo === "CONTRACT" && (
+          <p>
+            Salário: {modelo.variaveis.tem_salario ? <code>{"{{salario}}"}</code> : "não aparece"}. Ele é digitado só na impressão e nunca é gravado.
+          </p>
+        )}
         <p className="form-hint">
-          Disponíveis da ficha: nome, cpf, matricula, cargo, admissao, nascimento, unidade, endereco_unidade, empregador, cnpj, rg, ctps, pis,
-          endereco, data_de_hoje. Use sempre {"{{chave}}"}, em minúsculas e sem espaço.
+          Disponíveis: {DISPONIVEIS[modelo.tipo]}. O canal de denúncia é preenchido com o endereço desta empresa ao gerar. Use sempre{" "}
+          {"{{chave}}"}, em minúsculas e sem espaço.
         </p>
       </section>
 

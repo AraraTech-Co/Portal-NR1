@@ -21,6 +21,16 @@ export const LIMITE_DO_VALOR = 500;
 export const LIMITE_DO_NOME = 120;
 const LIMITE_DA_CHAVE = 40;
 
+export type TipoDeModelo = "CONTRACT" | "INTERNAL_RULES";
+export const TIPOS_DE_MODELO: readonly TipoDeModelo[] = ["CONTRACT", "INTERNAL_RULES"];
+
+/**
+ * O endereço do canal de denúncia: sempre pedido quando o modelo o usa. A
+ * tela preenche com o endereço deste portal, e o servidor confere o caminho
+ * da empresa. [R3]
+ */
+export const CHAVE_DO_CANAL = "canal_de_denuncia";
+
 /** As variáveis que vêm da ficha e do cadastro. Fora desta lista, é campo livre. */
 export const VARIAVEIS_DA_FICHA = [
   "nome",
@@ -38,9 +48,21 @@ export const VARIAVEIS_DA_FICHA = [
   "pis",
   "endereco",
   "data_de_hoje",
+  CHAVE_DO_CANAL,
 ] as const;
 export type VariavelDaFicha = (typeof VARIAVEIS_DA_FICHA)[number];
 const DA_FICHA: ReadonlySet<string> = new Set(VARIAVEIS_DA_FICHA);
+
+/** O que o regimento pode usar: a empresa ou a filial, nunca a pessoa. [R2] */
+export const VARIAVEIS_DO_REGIMENTO: readonly VariavelDaFicha[] = [
+  "empregador",
+  "cnpj",
+  "unidade",
+  "endereco_unidade",
+  "data_de_hoje",
+  CHAVE_DO_CANAL,
+];
+const DO_REGIMENTO: ReadonlySet<string> = new Set(VARIAVEIS_DO_REGIMENTO);
 
 const VARIAVEL = /\{\{([a-z][a-z0-9_]*)\}\}/g;
 
@@ -72,11 +94,16 @@ function linhaDe(corpo: string, pos: number) {
 }
 
 /**
- * Lê o corpo do modelo: tamanho, sintaxe das variáveis, chave com cara de
- * salário e teto de campos livres. Qualquer "{{" ou "}}" que não seja o
- * começo ou o fim de uma variável exata recusa, dizendo a linha. [A1] [B2]
+ * Lê o corpo do modelo pela regra do tipo: tamanho, sintaxe das variáveis,
+ * chave com cara de salário e teto de campos livres. Qualquer "{{" ou "}}"
+ * que não seja o começo ou o fim de uma variável exata recusa, dizendo a
+ * linha. No regimento, variável da pessoa e salário recusam. É a única
+ * leitura do corpo: salvar, mostrar, prévia e geração passam por aqui com o
+ * tipo do modelo. [A1] [B2] [R2] [N2]
  */
-export function analisarModelo(corpo: string): Analise {
+export function analisarModelo(corpo: string, tipo: TipoDeModelo): Analise {
+  if (!TIPOS_DE_MODELO.includes(tipo)) throw new Recusa("Tipo de modelo desconhecido.");
+  const regimento = tipo === "INTERNAL_RULES";
   if (Buffer.byteLength(corpo, "utf8") > LIMITE_DO_CORPO) throw new Recusa("O modelo passa de 100 KB.");
   if (/[\p{Cc}]/u.test(corpo.replace(/[\n\r\t]/g, ""))) throw new Recusa("O modelo tem caractere de controle.");
 
@@ -108,7 +135,11 @@ export function analisarModelo(corpo: string): Analise {
   for (const { chave, pos } of chaves) {
     const { linha } = linhaDe(corpo, pos);
     if (chave.length > LIMITE_DA_CHAVE) throw new Recusa(`Variável longa demais na linha ${linha}: até ${LIMITE_DA_CHAVE} caracteres.`);
-    if (chave === CHAVE_DO_SALARIO) {
+    if (regimento && (chave === CHAVE_DO_SALARIO || pareceSalario(chave))) {
+      throw new Recusa(`Linha ${linha}: {{${chave}}}. O regimento não leva salário.`);
+    } else if (regimento && DA_FICHA.has(chave) && !DO_REGIMENTO.has(chave)) {
+      throw new Recusa(`Linha ${linha}: {{${chave}}} é da ficha de uma pessoa; o regimento é da empresa.`);
+    } else if (chave === CHAVE_DO_SALARIO) {
       temSalario = true;
     } else if (pareceSalario(chave)) {
       throw new Recusa(`Linha ${linha}: {{${chave}}}. Use {{salario}}: o salário não é gravado.`);
@@ -130,10 +161,10 @@ export function validarNomeDoModelo(raw: unknown): string {
   return nome;
 }
 
-export function validarCorpoDoModelo(raw: unknown): { corpo: string; analise: Analise } {
+export function validarCorpoDoModelo(raw: unknown, tipo: TipoDeModelo): { corpo: string; analise: Analise } {
   if (typeof raw !== "string" || !raw.trim()) throw new Recusa("Escreva o texto do modelo.");
   const corpo = raw.replace(/\r\n?/g, "\n");
-  return { corpo, analise: analisarModelo(corpo) };
+  return { corpo, analise: analisarModelo(corpo, tipo) };
 }
 
 // ---------------------------------------------------------------- dados
@@ -214,7 +245,59 @@ export function valoresDaFicha(d: DadosDaFicha): Record<VariavelDaFicha, string 
     pis: so(d.pis),
     endereco,
     data_de_hoje: hojeEmBrasilia(d.hoje),
+    canal_de_denuncia: null,
   };
+}
+
+export type DadosDaEmpresa = {
+  unidade: string | null;
+  enderecoDaUnidade: string | null;
+  razaoSocialDaFilial: string | null;
+  cnpjDaFilial: string | null;
+  nomeDaEmpresa: string;
+  cnpjDaEmpresa: string | null;
+  hoje: Date;
+};
+
+/**
+ * Os valores do regimento: a filial, quando há, senão a empresa. Nada da
+ * pessoa. Na empresa inteira, unidade e endereço da unidade ficam vazios e
+ * viram campo a preencher se o modelo os usa. [R2] [A2]
+ */
+export function valoresDaEmpresa(d: DadosDaEmpresa): Record<VariavelDaFicha, string | null> {
+  const valores = Object.fromEntries(VARIAVEIS_DA_FICHA.map((k) => [k, null])) as Record<VariavelDaFicha, string | null>;
+  return {
+    ...valores,
+    unidade: so(d.unidade),
+    endereco_unidade: so(d.enderecoDaUnidade),
+    empregador: so(d.razaoSocialDaFilial) ?? so(d.nomeDaEmpresa),
+    cnpj: formatarCnpj(so(d.cnpjDaFilial) ?? so(d.cnpjDaEmpresa)),
+    data_de_hoje: hojeEmBrasilia(d.hoje),
+  };
+}
+
+export const CANAL_ERRADO = "O endereço do canal de denúncia não confere com o desta empresa.";
+
+/**
+ * O endereço do canal tem de ser `http(s)://host[:porta]/canal/<empresa>`,
+ * e, quando a requisição traz `Origin`, no mesmo host dela. É conferência de
+ * correção, não de segurança: quem grava já escreve qualquer endereço no
+ * corpo do modelo. Ela impede o canal de sair, por engano, com outra empresa,
+ * outro caminho ou outro domínio. [R3] [N4]
+ */
+export function conferirCanal(valor: string, organizationId: string, origem: string | undefined): void {
+  const caminho = `/canal/${encodeURIComponent(organizationId)}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = new RegExp(`^https?://([A-Za-z0-9.-]+(?::\\d{1,5})?)${caminho}$`).exec(valor);
+  if (!m) throw new Recusa(CANAL_ERRADO);
+  if (origem !== undefined && origem !== "null") {
+    let host: string;
+    try {
+      host = new URL(origem).host;
+    } catch {
+      throw new Recusa(CANAL_ERRADO);
+    }
+    if (host.toLowerCase() !== m[1].toLowerCase()) throw new Recusa(CANAL_ERRADO);
+  }
 }
 
 /** Os campos que a tela pede: os livres e as variáveis da ficha que estão vazias. */
@@ -269,11 +352,34 @@ export function montarDocumento(
 
 // ---------------------------------------------------------------- modelos-base
 
-export type ModeloBase = { chave: string; nome: string; versao: number; corpo: string };
+export type SecaoDoModeloBase = { titulo: string; corpo: string };
+
+export type ModeloBase = {
+  chave: string;
+  nome: string;
+  versao: number;
+  tipo: TipoDeModelo;
+  corpo: string;
+  /** Só no regimento: o texto antes da primeira seção e as seções "## ", na ordem do arquivo. [R1] */
+  preambulo: string | null;
+  secoes: SecaoDoModeloBase[] | null;
+};
+
+/** Divide o regimento em preâmbulo e seções, cada uma a partir de uma linha "## Título". [R1] */
+export function dividirEmSecoes(corpo: string): { preambulo: string; secoes: SecaoDoModeloBase[] } {
+  const partes = corpo.split(/^(?=## )/m);
+  const preambulo = partes[0].startsWith("## ") ? "" : partes.shift()!.trim();
+  const secoes = partes.map((p) => {
+    const quebra = p.indexOf("\n");
+    const titulo = (quebra === -1 ? p : p.slice(0, quebra)).slice(3).trim();
+    return { titulo, corpo: quebra === -1 ? "" : p.slice(quebra + 1).trim() };
+  });
+  return { preambulo, secoes };
+}
 
 const PASTA_DOS_MODELOS = path.resolve(__dirname, "../../config/modelos-de-documento");
 
-/** Lê um arquivo-base: cabeçalho entre "---" com chave, nome, versão e situação. */
+/** Lê um arquivo-base: cabeçalho entre "---" com chave, nome, versão, situação e, no regimento, tipo. */
 export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(texto.replace(/\r\n?/g, "\n"));
   if (!m) throw new Error(`${arquivo}: sem cabeçalho`);
@@ -286,7 +392,13 @@ export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
   const versao = Number(cab.versao);
   if (!cab.chave || !cab.nome || !Number.isInteger(versao) || versao < 1) throw new Error(`${arquivo}: cabeçalho incompleto`);
   if (cab.situacao !== "A VALIDAR JURIDICAMENTE") throw new Error(`${arquivo}: falta "A VALIDAR JURIDICAMENTE"`);
-  return { chave: cab.chave, nome: cab.nome, versao, corpo: m[2].trim() + "\n" };
+  const tipo = (cab.tipo ?? "CONTRACT") as TipoDeModelo;
+  if (!TIPOS_DE_MODELO.includes(tipo)) throw new Error(`${arquivo}: tipo desconhecido`);
+  const corpo = m[2].trim() + "\n";
+  if (tipo === "CONTRACT") return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, preambulo: null, secoes: null };
+  const { preambulo, secoes } = dividirEmSecoes(corpo);
+  if (secoes.length === 0) throw new Error(`${arquivo}: regimento sem seções`);
+  return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, preambulo, secoes };
 }
 
 export function modelosBase(pasta = PASTA_DOS_MODELOS): ModeloBase[] {
