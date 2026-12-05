@@ -1,15 +1,24 @@
+import fs from "node:fs";
 import { Prisma, WorkerBond } from "@prisma/client";
 import { Request, Response } from "express";
 import prisma from "../model/prisma";
 import { writeAudit } from "../helper/audit";
 import { Recusa } from "../helper/checklist-de-desligamento";
-import { canManagePayrollData } from "../helper/module-access";
+import { gerarPdfDoDocumento } from "../helper/documento-pdf";
+import { avisarDestinatarios, conferirDestino } from "../helper/hr-document-publicar";
+import { canManagePayrollData, canWriteModule } from "../helper/module-access";
+import { buildPrivateStoragePath, writeEvidenceFile } from "../helper/uploads";
+import { scopeOfRequest } from "../helper/unit-scope";
 import {
+  AVISO_DE_APOIO,
   CHAVE_DO_CANAL,
   TIPOS_DE_MODELO,
+  aprovacaoDoModelo,
+  baseAtual,
   camposPedidos,
   conferirCanal,
   modelosBase,
+  situacaoJuridica,
   montarDocumento,
   validarCampos,
   validarCorpoDoModelo,
@@ -17,17 +26,20 @@ import {
   valoresDaEmpresa,
   valoresDaFicha,
   type Analise,
+  type ModeloBase,
   type TipoDeModelo,
   type VariavelDaFicha,
 } from "../helper/contrato";
 import type { AuthRequest } from "../types/auth";
 
 /**
- * Contrato e regimento (ferramentas de RH, fase 3, fatias 1 e 2). A empresa é
+ * Contrato e regimento (ferramentas de RH, fase 3, fatias 1 a 3). A empresa é
  * sempre a do ator. Todo corpo é estrito: chave desconhecida dá 400 sem
- * gravar, e nenhuma rota grava APPROVED. O salário nunca chega aqui. O tipo
- * do modelo gravado no banco decide a regra das variáveis e a forma do corpo
- * da prévia e da geração; nenhum campo da requisição decide. [F3] [A6] [B2] [N1] [N2]
+ * gravar. Nenhum campo da requisição aprova nada: a situação jurídica é
+ * sempre `situacaoJuridica` (texto-base aprovado e corpo idêntico), nunca a
+ * coluna do modelo. O salário nunca chega aqui. O tipo do modelo gravado no
+ * banco decide a regra das variáveis e a forma do corpo da prévia e da
+ * geração; nenhum campo da requisição decide. [F3] [A6] [B2] [N1] [N2] [C2]
  */
 
 class Erro extends Error {
@@ -47,6 +59,12 @@ const SEM_FOLHA = "Só quem lê os dados da folha gera e lê contratos.";
 const FILIAL_NAO_ENCONTRADA = "Filial não encontrada.";
 const FILIAL_ARQUIVADA = "A filial está arquivada.";
 const EMPRESA_INTEIRA = "Empresa inteira";
+const SEM_DOCUMENTOS_RH = "Enviar para ciência é de quem publica documentos do RH.";
+const CIENCIA_SO_REGIMENTO = "Só o regimento interno vai para ciência pelo portal. O contrato é assinado no papel.";
+const CIENCIA_SO_VALIDADO = "Só documento de texto validado juridicamente vai para ciência. O rascunho é de uso interno.";
+const JA_ENVIADO = "Este documento já foi enviado para ciência.";
+const VALIDADO_EM = (data: string) =>
+  `Texto-base validado juridicamente em ${data}. Os campos preenchidos são de responsabilidade da empresa.`;
 
 /** Quem pode receber contrato: o terceirizado não tem contrato de trabalho com a empresa. [L4] */
 const VINCULOS_DO_CONTRATO: WorkerBond[] = ["EMPLOYEE", "TEMPORARY", "APPRENTICE", "INTERN"];
@@ -59,6 +77,9 @@ const LIMITE_MAXIMO_DE_DOCUMENTOS = 100;
 function fail(res: Response, err: unknown) {
   if (err instanceof Erro) return void res.status(err.status).json({ message: err.message });
   if (err instanceof Recusa) return void res.status(400).json({ message: err.message });
+  /* O helper de publicação do RH responde como o create: erro com status 400 ou 403. [A3] */
+  const status = (err as { status?: unknown } | null)?.status;
+  if (status === 400 || status === 403) return void res.status(status).json({ message: (err as Error).message });
   res.status(500).json({ message: "Erro interno." });
 }
 
@@ -116,24 +137,36 @@ type ModeloDoBanco = Prisma.DocTemplateGetPayload<object>;
 
 const analiseParaSaida = (a: Analise) => ({ da_ficha: a.daFicha, livres: a.livres, tem_salario: a.temSalario });
 
-const modeloParaLista = (m: ModeloDoBanco) => ({
-  id: m.id,
-  nome: m.name,
-  tipo: m.kind,
-  versao: m.version,
-  situacao_juridica: m.legalReviewStatus,
-  base: m.baseKey ? { chave: m.baseKey, versao: m.baseVersion } : null,
-  arquivado_em: m.archivedAt,
-  atualizado_em: m.updatedAt,
-});
+/** DD/MM/AAAA de uma data de calendário AAAA-MM-DD. */
+const dataBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-const modeloParaSaida = (m: ModeloDoBanco) => ({
-  ...modeloParaLista(m),
+/** A situação jurídica vem sempre da regra, com os textos-base lidos agora. [C2] */
+const modeloParaLista = (m: ModeloDoBanco, bases: readonly ModeloBase[]) => {
+  const aprovacao = aprovacaoDoModelo(m, bases);
+  return {
+    id: m.id,
+    nome: m.name,
+    tipo: m.kind,
+    versao: m.version,
+    situacao_juridica: aprovacao ? "APPROVED" : "PENDING",
+    aprovacao: aprovacao ? { aprovado_em: aprovacao.aprovadoEm, parecer: aprovacao.parecer } : null,
+    base: m.baseKey ? { chave: m.baseKey, versao: m.baseVersion } : null,
+    base_atual: baseAtual(m, bases),
+    arquivado_em: m.archivedAt,
+    atualizado_em: m.updatedAt,
+  };
+};
+
+const modeloParaSaida = (m: ModeloDoBanco, bases: readonly ModeloBase[]) => ({
+  ...modeloParaLista(m, bases),
   corpo: m.body,
   variaveis: analiseParaSaida(validarCorpoDoModelo(m.body, m.kind).analise),
 });
 
-const COM_FILIAL = { establishment: { select: { id: true, name: true } } } as const;
+const COM_FILIAL = {
+  establishment: { select: { id: true, name: true } },
+  hrDocument: { select: { id: true, createdAt: true } },
+} as const;
 type DocumentoDoBanco = Prisma.GeneratedDocumentGetPayload<{ include: typeof COM_FILIAL }>;
 
 const documentoParaLista = (d: DocumentoDoBanco, autores: Map<string, string>) => ({
@@ -142,10 +175,12 @@ const documentoParaLista = (d: DocumentoDoBanco, autores: Map<string, string>) =
   tipo: d.kind,
   modelo: { id: d.templateId, nome: d.templateName, versao: d.templateVersion },
   situacao_juridica: d.legalReviewStatus,
+  aprovado_em: d.legalReviewedAt ? d.legalReviewedAt.toISOString().slice(0, 10) : null,
   pessoa: { id: d.profileId, nome: d.personName },
   filial: d.establishment ? { id: d.establishment.id, nome: d.establishment.name } : null,
   gerado_por: autores.get(d.generatedById) ?? null,
   gerado_em: d.createdAt,
+  ciencia: d.hrDocument ? { id: d.hrDocument.id, enviado_em: d.hrDocument.createdAt } : null,
 });
 
 async function nomesDe(ids: string[]) {
@@ -288,7 +323,8 @@ class FerramentaContratoController {
         orderBy: [{ archivedAt: { sort: "asc", nulls: "first" } }, { name: "asc" }],
         take: LIMITE_DE_MODELOS,
       });
-      res.json({ modelos: modelos.map(modeloParaLista) });
+      const bases = modelosBase();
+      res.json({ modelos: modelos.map((m) => modeloParaLista(m, bases)) });
     } catch (err) {
       fail(res, err);
     }
@@ -299,7 +335,7 @@ class FerramentaContratoController {
       const a = ator(req);
       const m = await prisma.docTemplate.findFirst({ where: { id: req.params.id, organizationId: a.organizationId } });
       if (!m) throw new Erro(404, MODELO_NAO_ENCONTRADO);
-      res.json({ modelo: modeloParaSaida(m) });
+      res.json({ modelo: modeloParaSaida(m, modelosBase()) });
     } catch (err) {
       fail(res, err);
     }
@@ -314,11 +350,12 @@ class FerramentaContratoController {
       let analise: Analise;
       let tipo: TipoDeModelo;
       let base: { chave: string; versao: number } | null = null;
+      const bases = modelosBase();
       if (raw.base !== undefined) {
         /* Sem corpo, copia o arquivo; com corpo, é o que o assistente montou a partir dele. O tipo vem do arquivo. [R4] */
         if (raw.tipo !== undefined) throw new Recusa("O tipo vem do modelo-base.");
         const chave = idTexto(raw.base, "o modelo-base");
-        const b = modelosBase().find((x) => x.chave === chave);
+        const b = bases.find((x) => x.chave === chave);
         if (!b) throw new Recusa("Modelo-base não encontrado.");
         tipo = b.tipo;
         nome = raw.nome === undefined ? b.nome : validarNomeDoModelo(raw.nome);
@@ -338,6 +375,8 @@ class FerramentaContratoController {
           body: corpo,
           baseKey: base?.chave ?? null,
           baseVersion: base?.versao ?? null,
+          /* Só gravada, nunca lida: a leitura é sempre `situacaoJuridica`. [C2] */
+          legalReviewStatus: situacaoJuridica({ baseKey: base?.chave ?? null, baseVersion: base?.versao ?? null, body: corpo }, bases),
           createdById: a.userId,
         },
       });
@@ -349,7 +388,7 @@ class FerramentaContratoController {
         entityId: m.id,
         after: { nome: m.name, tipo: m.kind, versao: m.version, base },
       });
-      res.status(201).json({ modelo: { ...modeloParaLista(m), corpo: m.body, variaveis: analiseParaSaida(analise) } });
+      res.status(201).json({ modelo: { ...modeloParaLista(m, bases), corpo: m.body, variaveis: analiseParaSaida(analise) } });
     } catch (err) {
       fail(res, err);
     }
@@ -367,14 +406,21 @@ class FerramentaContratoController {
       if (raw.nome === undefined && raw.corpo === undefined) throw new Recusa("Nada para mudar.");
       const nome = raw.nome === undefined ? undefined : validarNomeDoModelo(raw.nome);
       /* O tipo nunca muda, então lê-lo antes da gravação condicional não abre corrida. [N2] */
-      const atual = await prisma.docTemplate.findFirst({ where: { id: req.params.id, organizationId: a.organizationId }, select: { kind: true } });
+      const atual = await prisma.docTemplate.findFirst({
+        where: { id: req.params.id, organizationId: a.organizationId },
+        select: { kind: true, baseKey: true, baseVersion: true },
+      });
       if (!atual) throw new Erro(404, MODELO_NAO_ENCONTRADO);
       const novo = raw.corpo === undefined ? undefined : validarCorpoDoModelo(raw.corpo, atual.kind);
+      const bases = modelosBase();
       const { count } = await prisma.docTemplate.updateMany({
         where: { id: req.params.id, organizationId: a.organizationId, version: versao, archivedAt: null },
         data: {
           ...(nome !== undefined ? { name: nome } : {}),
-          ...(novo ? { body: novo.corpo, version: { increment: 1 } } : {}),
+          /* A coluna só é gravada, nunca lida; a base e a versão do texto-base não mudam. [C2] */
+          ...(novo
+            ? { body: novo.corpo, version: { increment: 1 }, legalReviewStatus: situacaoJuridica({ baseKey: atual.baseKey, baseVersion: atual.baseVersion, body: novo.corpo }, bases) }
+            : {}),
           updatedById: a.userId,
         },
       });
@@ -393,7 +439,7 @@ class FerramentaContratoController {
         before: { versao },
         after: { versao: novo ? versao + 1 : versao, nome: nome !== undefined, corpo: novo !== undefined },
       });
-      res.json({ modelo: modeloParaSaida(m!) });
+      res.json({ modelo: modeloParaSaida(m!, bases) });
     } catch (err) {
       fail(res, err);
     }
@@ -418,7 +464,7 @@ class FerramentaContratoController {
         entityId: m.id,
         after: { versao: m.version },
       });
-      res.json({ modelo: modeloParaLista(m) });
+      res.json({ modelo: modeloParaLista(m, modelosBase()) });
     } catch (err) {
       fail(res, err);
     }
@@ -486,6 +532,7 @@ class FerramentaContratoController {
         pedidos: r.pedidos.map((chave) => ({ chave, da_ficha: !r.analise.livres.includes(chave) })),
         tem_salario: r.analise.temSalario,
         versao: m.version,
+        situacao_juridica: situacaoJuridica(m, modelosBase()),
       });
     } catch (err) {
       fail(res, err);
@@ -530,6 +577,8 @@ class FerramentaContratoController {
         }
         const r = montarPara(m, destino.valores, raw.campos, a.organizationId, origem);
         if (r.faltando.length > 0) throw new Recusa(`Preencha antes de gerar: ${r.faltando.join(", ")}.`);
+        /* A situação do modelo travado, pela regra, congelada no documento com a data da validação. [C2] [C3] */
+        const aprovacao = aprovacaoDoModelo(m, modelosBase());
         const doc = await tx.generatedDocument.create({
           data: {
             organizationId: a.organizationId,
@@ -539,7 +588,8 @@ class FerramentaContratoController {
             kind: m.kind,
             title: `${m.name} — ${destino.titulo}`,
             content: r.conteudo,
-            legalReviewStatus: m.legalReviewStatus,
+            legalReviewStatus: aprovacao ? "APPROVED" : "PENDING",
+            legalReviewedAt: aprovacao ? new Date(`${aprovacao.aprovadoEm}T00:00:00Z`) : null,
             profileId: destino.profileId,
             personName: destino.personName,
             establishmentId: destino.establishmentId,
@@ -588,6 +638,99 @@ class FerramentaContratoController {
       const autores = await nomesDe(docs.map((d) => d.generatedById));
       res.json({ documentos: docs.map((d) => documentoParaLista(d, autores)), total });
     } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /**
+   * Envia o regimento validado para ciência: gera o PDF do conteúdo
+   * congelado e publica um documento do RH geral (da filial do regimento ou
+   * da empresa inteira), com ciência exigida, pelas mesmas regras de destino
+   * e de aviso da publicação manual. O arquivo é gravado antes da transação
+   * e apagado se ela falhar; a publicação, o vínculo e as duas linhas de
+   * auditoria entram juntos ou nada entra; a trava do documento impede o envio
+   * em dobro. [C4] [A3] [A4] [A5]
+   */
+  async enviarParaCiencia(req: Request, res: Response) {
+    let arquivo: string | null = null;
+    try {
+      exigirFolha(req);
+      const a = ator(req);
+      corpoEstrito(req.body, []);
+      if (!canWriteModule(a.permission, "documentos_rh")) throw new Erro(403, SEM_DOCUMENTOS_RH);
+      const d = await prisma.generatedDocument.findFirst({ where: { id: req.params.id, organizationId: a.organizationId }, include: COM_FILIAL });
+      if (!d) throw new Erro(404, DOCUMENTO_NAO_ENCONTRADO);
+      if (d.kind !== "INTERNAL_RULES") throw new Recusa(CIENCIA_SO_REGIMENTO);
+      if (d.legalReviewStatus !== "APPROVED" || !d.legalReviewedAt) throw new Recusa(CIENCIA_SO_VALIDADO);
+      if (d.hrDocumentId) throw new Erro(409, JA_ENVIADO);
+
+      const auth = req as AuthRequest;
+      const destino = { targetUserId: null, establishmentId: d.establishmentId };
+      await conferirDestino(auth, await scopeOfRequest(auth), a.organizationId, destino);
+
+      const titulo = `${d.templateName} (versão ${d.templateVersion}) — ${d.establishment?.name ?? EMPRESA_INTEIRA}`;
+      const pdf = await gerarPdfDoDocumento({
+        content: d.content,
+        titulo,
+        rodape: [AVISO_DE_APOIO, VALIDADO_EM(dataBr(d.legalReviewedAt.toISOString().slice(0, 10))), `${d.templateName}, versão ${d.templateVersion}.`],
+      });
+      const { storagePath, absolutePath } = buildPrivateStoragePath(a.organizationId, "hr-documents", "application/pdf");
+      writeEvidenceFile(absolutePath, pdf);
+      arquivo = absolutePath;
+
+      const publicado = await prisma.$transaction(async (tx) => {
+        const linhas = await tx.$queryRaw<{ hrDocumentId: string | null }[]>`
+          SELECT "hrDocumentId" FROM "GeneratedDocument" WHERE "id" = ${d.id} AND "organizationId" = ${a.organizationId} FOR UPDATE`;
+        if (linhas.length === 0) throw new Erro(404, DOCUMENTO_NAO_ENCONTRADO);
+        if (linhas[0].hrDocumentId !== null) throw new Erro(409, JA_ENVIADO);
+        const hr = await tx.hrDocument.create({
+          data: {
+            organizationId: a.organizationId,
+            kind: "NOTICE",
+            title: titulo,
+            description: null,
+            storagePath,
+            fileName: `${titulo.replace(/[\\/:*?"<>|]/g, "-")}.pdf`,
+            mimeType: "application/pdf",
+            sizeBytes: pdf.length,
+            requiresAck: true,
+            targetUserId: null,
+            establishmentId: d.establishmentId,
+            publishedById: a.userId,
+          },
+        });
+        await tx.generatedDocument.update({ where: { id: d.id }, data: { hrDocumentId: hr.id } });
+        /* A auditoria entra na mesma transação: publicação sem registro não existe. [C4] */
+        await writeAudit(
+          {
+            organizationId: a.organizationId,
+            actorId: a.userId,
+            action: "GENERATED_DOCUMENT_SENT_FOR_ACK",
+            entityType: "GeneratedDocument",
+            entityId: d.id,
+            after: { documento_do_rh: hr.id, filial: d.establishmentId, versao: d.templateVersion },
+          },
+          tx,
+        );
+        await writeAudit(
+          {
+            organizationId: a.organizationId,
+            actorId: a.userId,
+            action: "hr_document.create",
+            entityType: "HrDocument",
+            entityId: hr.id,
+          },
+          tx,
+        );
+        return hr;
+      });
+      arquivo = null;
+
+      await avisarDestinatarios(a.organizationId, a.userId, publicado, destino);
+      res.status(201).json({ ciencia: { id: publicado.id, enviado_em: publicado.createdAt, titulo: publicado.title } });
+    } catch (err) {
+      /* A transação não gravou: o arquivo não fica órfão. [A4] */
+      if (arquivo) fs.rmSync(arquivo, { force: true });
       fail(res, err);
     }
   }

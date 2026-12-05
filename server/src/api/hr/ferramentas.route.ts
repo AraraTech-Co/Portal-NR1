@@ -82,5 +82,6 @@ router.get(`${C}/pessoas`, ctrLer, (req, res) => contrato.pessoas(req, res));
 router.get(`${C}/documentos`, ctrLer, (req, res) => contrato.listarDocumentos(req, res));
 router.post(`${C}/documentos`, ctrGravar, (req, res) => contrato.gerar(req, res));
 router.get(`${C}/documentos/:id`, ctrLer, (req, res) => contrato.verDocumento(req, res));
+router.post(`${C}/documentos/:id/ciencia`, ctrGravar, (req, res) => contrato.enviarParaCiencia(req, res));
 
 export default router;

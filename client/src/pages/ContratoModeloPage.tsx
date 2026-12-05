@@ -11,6 +11,8 @@ import { useModuleAccess } from "@/lib/module-access";
 import { SeloJuridico } from "./ContratosPage";
 import "./contrato.css";
 
+const dataBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
 /** O que cada tipo pode usar da ficha ou do cadastro, como o servidor confere. [R2] */
 const DISPONIVEIS = {
   CONTRACT: "nome, cpf, matricula, cargo, admissao, nascimento, unidade, endereco_unidade, empregador, cnpj, rg, ctps, pis, endereco, data_de_hoje, canal_de_denuncia",
@@ -60,6 +62,9 @@ export function ContratoModeloPage() {
   }
 
   const arquivado = Boolean(modelo.arquivado_em);
+  /* O texto-base mudou de versão e a nova está validada: este modelo, da versão anterior, fica rascunho. [C2] */
+  const novaVersaoValidada =
+    modelo.base !== null && modelo.base_atual !== null && modelo.base_atual.situacao === "APPROVED" && modelo.base_atual.versao > (modelo.base.versao ?? 0);
   const mudou = nome !== modelo.nome || corpo !== modelo.corpo;
   const editavel = canWrite && !arquivado;
 
@@ -101,6 +106,11 @@ export function ContratoModeloPage() {
       <div className="form-actions">
         <Link to="/contratos">← Modelos</Link>
         <SeloJuridico situacao={modelo.situacao_juridica} />
+        {modelo.aprovacao && (
+          <span className="form-hint">
+            Validado por advogado em {dataBr(modelo.aprovacao.aprovado_em)} (parecer {modelo.aprovacao.parecer}).
+          </span>
+        )}
         {!arquivado && canWrite && (
           <Link className="btn btn-primary" to={`/contratos/modelos/${encodeURIComponent(modelo.id)}/gerar`}>
             Gerar documento
@@ -108,8 +118,17 @@ export function ContratoModeloPage() {
         )}
       </div>
       <p className="contrato-aviso">
-        {AVISO_DE_APOIO} O texto-base é um esqueleto A VALIDAR JURIDICAMENTE. Prazos, jornada e valores entram como campos, preenchidos ao gerar.
+        {AVISO_DE_APOIO}{" "}
+        {modelo.aprovacao
+          ? "O texto foi validado juridicamente. Editar o texto tira a validação, e o documento volta a sair como rascunho."
+          : "O texto-base é um esqueleto A VALIDAR JURIDICAMENTE. Prazos, jornada e valores entram como campos, preenchidos ao gerar."}
       </p>
+      {novaVersaoValidada && (
+        <p className="contrato-aviso" role="status">
+          Há uma versão validada do texto-base (versão {modelo.base_atual!.versao}). Crie o modelo de novo a partir dela para o documento sair sem marca
+          d'água.
+        </p>
+      )}
       {arquivado && <p className="contrato-aviso">Modelo arquivado: só leitura.</p>}
 
       <label className="form-field">

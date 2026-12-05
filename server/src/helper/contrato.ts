@@ -15,6 +15,9 @@ import { escaparMarkdown, linhaUnica } from "./markdown";
 export const MARCADOR_DO_SALARIO = "[salário informado na impressão]";
 export const CHAVE_DO_SALARIO = "salario";
 
+/** O aviso de todo resultado e documento das ferramentas de RH (spec, regra 5). */
+export const AVISO_DE_APOIO = "Modelo de apoio. Revise com seu contador/advogado antes de usar.";
+
 export const LIMITE_DO_CORPO = 100 * 1024;
 export const LIMITE_DE_LIVRES = 30;
 export const LIMITE_DO_VALOR = 500;
@@ -354,12 +357,17 @@ export function montarDocumento(
 
 export type SecaoDoModeloBase = { titulo: string; corpo: string };
 
+/** A aprovação do advogado: a data e o código do parecer. Nome e OAB nunca entram aqui (o repositório é público). [C1] */
+export type AprovacaoDaBase = { aprovadoEm: string; parecer: string };
+
 export type ModeloBase = {
   chave: string;
   nome: string;
   versao: number;
   tipo: TipoDeModelo;
   corpo: string;
+  /** null = A VALIDAR JURIDICAMENTE. [C1] */
+  aprovacao: AprovacaoDaBase | null;
   /** Só no regimento: o texto antes da primeira seção e as seções "## ", na ordem do arquivo. [R1] */
   preambulo: string | null;
   secoes: SecaoDoModeloBase[] | null;
@@ -379,6 +387,32 @@ export function dividirEmSecoes(corpo: string): { preambulo: string; secoes: Sec
 
 const PASTA_DOS_MODELOS = path.resolve(__dirname, "../../config/modelos-de-documento");
 
+/** O código do parecer: ano e número, sem nada que identifique o advogado. [C1] */
+const PARECER = /^PJ-\d{4}-\d{3}$/;
+
+/** AAAA-MM-DD que existe no calendário. */
+function dataDoCalendario(s: string | undefined): boolean {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/**
+ * A situação do cabeçalho: "A VALIDAR JURIDICAMENTE", sem campo de aprovação,
+ * ou "APROVADO" com `aprovado_em` (data do calendário) e `parecer`
+ * (PJ-AAAA-NNN). Qualquer outra combinação recusa o arquivo. [C1]
+ */
+function aprovacaoDoCabecalho(cab: Record<string, string>, arquivo: string): AprovacaoDaBase | null {
+  if (cab.situacao === "A VALIDAR JURIDICAMENTE") {
+    if (cab.aprovado_em !== undefined || cab.parecer !== undefined) throw new Error(`${arquivo}: aprovação sem a situação APROVADO`);
+    return null;
+  }
+  if (cab.situacao !== "APROVADO") throw new Error(`${arquivo}: situação desconhecida`);
+  if (!dataDoCalendario(cab.aprovado_em)) throw new Error(`${arquivo}: aprovado_em inválido`);
+  if (!PARECER.test(cab.parecer ?? "")) throw new Error(`${arquivo}: parecer inválido`);
+  return { aprovadoEm: cab.aprovado_em, parecer: cab.parecer };
+}
+
 /** Lê um arquivo-base: cabeçalho entre "---" com chave, nome, versão, situação e, no regimento, tipo. */
 export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(texto.replace(/\r\n?/g, "\n"));
@@ -391,14 +425,14 @@ export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
   );
   const versao = Number(cab.versao);
   if (!cab.chave || !cab.nome || !Number.isInteger(versao) || versao < 1) throw new Error(`${arquivo}: cabeçalho incompleto`);
-  if (cab.situacao !== "A VALIDAR JURIDICAMENTE") throw new Error(`${arquivo}: falta "A VALIDAR JURIDICAMENTE"`);
+  const aprovacao = aprovacaoDoCabecalho(cab, arquivo);
   const tipo = (cab.tipo ?? "CONTRACT") as TipoDeModelo;
   if (!TIPOS_DE_MODELO.includes(tipo)) throw new Error(`${arquivo}: tipo desconhecido`);
   const corpo = m[2].trim() + "\n";
-  if (tipo === "CONTRACT") return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, preambulo: null, secoes: null };
+  if (tipo === "CONTRACT") return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, aprovacao, preambulo: null, secoes: null };
   const { preambulo, secoes } = dividirEmSecoes(corpo);
   if (secoes.length === 0) throw new Error(`${arquivo}: regimento sem seções`);
-  return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, preambulo, secoes };
+  return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, aprovacao, preambulo, secoes };
 }
 
 export function modelosBase(pasta = PASTA_DOS_MODELOS): ModeloBase[] {
@@ -407,4 +441,33 @@ export function modelosBase(pasta = PASTA_DOS_MODELOS): ModeloBase[] {
     .filter((f) => f.endsWith(".md"))
     .sort()
     .map((f) => lerModeloBase(fs.readFileSync(path.join(pasta, f), "utf8"), f));
+}
+
+// ---------------------------------------------------------------- situação jurídica
+
+export type SituacaoJuridica = "APPROVED" | "PENDING";
+type ModeloComBase = { baseKey: string | null; baseVersion: number | null; body: string };
+
+/**
+ * A aprovação que vale para um modelo da empresa: a do texto-base da mesma
+ * chave e versão, aprovado, com o corpo idêntico byte a byte. Sem
+ * normalizar nada: qualquer edição volta o modelo a rascunho. É a única
+ * regra; a coluna `legalReviewStatus` do modelo não é lida. [C2]
+ */
+export function aprovacaoDoModelo(m: ModeloComBase, bases: readonly ModeloBase[]): AprovacaoDaBase | null {
+  if (m.baseKey === null || m.baseVersion === null) return null;
+  const b = bases.find((x) => x.chave === m.baseKey);
+  if (!b || b.versao !== m.baseVersion || b.aprovacao === null) return null;
+  return m.body === b.corpo ? b.aprovacao : null;
+}
+
+export function situacaoJuridica(m: ModeloComBase, bases: readonly ModeloBase[]): SituacaoJuridica {
+  return aprovacaoDoModelo(m, bases) ? "APPROVED" : "PENDING";
+}
+
+/** O texto-base atual do modelo, para a tela avisar de versão validada mais nova. null sem base. [C2] */
+export function baseAtual(m: { baseKey: string | null }, bases: readonly ModeloBase[]): { versao: number; situacao: SituacaoJuridica } | null {
+  if (m.baseKey === null) return null;
+  const b = bases.find((x) => x.chave === m.baseKey);
+  return b ? { versao: b.versao, situacao: b.aprovacao ? "APPROVED" : "PENDING" } : null;
 }

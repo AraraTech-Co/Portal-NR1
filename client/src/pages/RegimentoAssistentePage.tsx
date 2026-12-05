@@ -7,7 +7,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
 import { AVISO_DE_APOIO } from "@/lib/escala";
 import { escaparMarkdown } from "@/lib/markdown";
-import { montarRegimento } from "@/lib/regimento";
+import { montarRegimento, nadaTocado } from "@/lib/regimento";
 import "./contrato.css";
 
 type Secao = { titulo: string; base: string; texto: string; incluida: boolean };
@@ -18,8 +18,10 @@ const comExemplo = (corpo: string) => corpo.replace(/\{\{([a-z][a-z0-9_]*)\}\}/g
 /**
  * O assistente do regimento interno: as seções do modelo-base, cada uma com
  * "Incluir" e o texto editável. Criar manda o corpo montado; a partir daí o
- * regimento é um texto só, no editor do modelo. O servidor não conhece
- * seção: a regra de ter ao menos uma é desta tela. [R1] [R5]
+ * regimento é um texto só, no editor do modelo. Se nada foi tocado, vai sem
+ * corpo e o servidor copia o texto-base, para o modelo ser idêntico ao
+ * validado. O servidor não conhece seção: a regra de ter ao menos uma é desta
+ * tela. [R1] [R5] [A2]
  */
 export function RegimentoAssistentePage() {
   const navigate = useNavigate();
@@ -53,7 +55,8 @@ export function RegimentoAssistentePage() {
     setErro(null);
     setEnviando(true);
     try {
-      const r = await criarDoAssistente(base.chave, nome, corpo);
+      const intocado = nadaTocado({ preambulo: base.preambulo ?? "", secoes: base.secoes ?? [] }, preambulo, secoes);
+      const r = await criarDoAssistente(base.chave, nome, intocado ? undefined : corpo);
       navigate(`/contratos/modelos/${encodeURIComponent(r.modelo.id)}`);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Falha ao criar o modelo.");
