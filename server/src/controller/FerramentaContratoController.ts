@@ -647,7 +647,9 @@ class FerramentaContratoController {
    * congelado e publica um documento do RH geral (da filial do regimento ou
    * da empresa inteira), com ciência exigida, pelas mesmas regras de destino
    * e de aviso da publicação manual. O arquivo é gravado antes da transação
-   * e apagado se ela falhar; a trava do documento impede o envio em dobro. [C4] [A3] [A4] [A5]
+   * e apagado se ela falhar; a publicação, o vínculo e as duas linhas de
+   * auditoria entram juntos ou nada entra; a trava do documento impede o envio
+   * em dobro. [C4] [A3] [A4] [A5]
    */
   async enviarParaCiencia(req: Request, res: Response) {
     let arquivo: string | null = null;
@@ -698,25 +700,32 @@ class FerramentaContratoController {
           },
         });
         await tx.generatedDocument.update({ where: { id: d.id }, data: { hrDocumentId: hr.id } });
+        /* A auditoria entra na mesma transação: publicação sem registro não existe. [C4] */
+        await writeAudit(
+          {
+            organizationId: a.organizationId,
+            actorId: a.userId,
+            action: "GENERATED_DOCUMENT_SENT_FOR_ACK",
+            entityType: "GeneratedDocument",
+            entityId: d.id,
+            after: { documento_do_rh: hr.id, filial: d.establishmentId, versao: d.templateVersion },
+          },
+          tx,
+        );
+        await writeAudit(
+          {
+            organizationId: a.organizationId,
+            actorId: a.userId,
+            action: "hr_document.create",
+            entityType: "HrDocument",
+            entityId: hr.id,
+          },
+          tx,
+        );
         return hr;
       });
       arquivo = null;
 
-      await writeAudit({
-        organizationId: a.organizationId,
-        actorId: a.userId,
-        action: "GENERATED_DOCUMENT_SENT_FOR_ACK",
-        entityType: "GeneratedDocument",
-        entityId: d.id,
-        after: { documento_do_rh: publicado.id, filial: d.establishmentId, versao: d.templateVersion },
-      });
-      await writeAudit({
-        organizationId: a.organizationId,
-        actorId: a.userId,
-        action: "hr_document.create",
-        entityType: "HrDocument",
-        entityId: publicado.id,
-      });
       await avisarDestinatarios(a.organizationId, a.userId, publicado, destino);
       res.status(201).json({ ciencia: { id: publicado.id, enviado_em: publicado.createdAt, titulo: publicado.title } });
     } catch (err) {

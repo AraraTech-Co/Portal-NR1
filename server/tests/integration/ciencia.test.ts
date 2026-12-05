@@ -26,7 +26,7 @@ import { montarRegimento } from "../../../client/src/lib/regimento.ts";
  * aqui (modelos, documentos, publicações, arquivos, avisos) é apagado.
  */
 
-const estado = vi.hoisted(() => ({ pasta: undefined as string | undefined, semEmpresaInteira: false, semDocumentosRh: false }));
+const estado = vi.hoisted(() => ({ pasta: undefined as string | undefined, semEmpresaInteira: false, semDocumentosRh: false, auditoriaQueFalha: null as string | null }));
 
 vi.mock("../../src/helper/contrato", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../src/helper/contrato")>();
@@ -36,6 +36,17 @@ vi.mock("../../src/helper/contrato", async (importOriginal) => {
 vi.mock("../../src/helper/alcance-dos-papeis", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../src/helper/alcance-dos-papeis")>();
   return { ...real, temEmpresaInteira: (p: string) => (estado.semEmpresaInteira ? false : real.temEmpresaInteira(p)) };
+});
+/* A auditoria que falha: só no teste da transação do envio. [C4] */
+vi.mock("../../src/helper/audit", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/helper/audit")>();
+  return {
+    ...real,
+    writeAudit: async (...args: Parameters<typeof real.writeAudit>) => {
+      if (estado.auditoriaQueFalha === args[0].action) throw new Error("auditoria forçada a falhar");
+      return real.writeAudit(...args);
+    },
+  };
 });
 vi.mock("../../src/helper/module-access", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../src/helper/module-access")>();
@@ -194,6 +205,7 @@ beforeEach(async () => {
   estado.pasta = undefined;
   estado.semEmpresaInteira = false;
   estado.semDocumentosRh = false;
+  estado.auditoriaQueFalha = null;
   await limpar();
 });
 
@@ -344,6 +356,9 @@ describe("o envio para ciência [C4]", () => {
     expect(naLista.ciencia.id).toBe(hr.id);
     const auditoria = await prisma.auditEvent.findFirst({ where: { entityType: "GeneratedDocument", entityId: doc.id, action: "GENERATED_DOCUMENT_SENT_FOR_ACK" } });
     expect(auditoria?.actorId).toBe(uidRh);
+    expect(auditoria?.after).toEqual({ documento_do_rh: hr.id, filial: null, versao: 1 });
+    const daPublicacao = await prisma.auditEvent.findMany({ where: { entityType: "HrDocument", entityId: hr.id, action: "hr_document.create" } });
+    expect(daPublicacao.map((x) => x.actorId)).toEqual([uidRh]);
     const avisos = await avisosDe(hr.id);
     expect(avisos).toBeGreaterThan(0);
     expect(avisos).toBe(await avisosDe(await publicacaoManual({})));
@@ -416,6 +431,27 @@ describe("o envio para ciência [C4]", () => {
     expect(res.status).toBe(500);
     expect(arquivosNaPasta()).toBe(antes);
     expect((await prisma.generatedDocument.findUniqueOrThrow({ where: { id: doc.id } })).hrDocumentId).toBeNull();
+  });
+
+  it("auditoria que falha desfaz o envio: nada publicado, vínculo nulo, nenhum arquivo, e o reenvio passa [C4]", async () => {
+    for (const acao of ["GENERATED_DOCUMENT_SENT_FOR_ACK", "hr_document.create"]) {
+      await limpar();
+      const doc = await regimentoValidado(null);
+      const antes = { arquivos: arquivosNaPasta(), publicacoes: await prisma.hrDocument.count({ where: { organizationId: ORG_ID } }) };
+      estado.auditoriaQueFalha = acao;
+      const res = await enviar(doc.id);
+      estado.auditoriaQueFalha = null;
+      expect(res.status, acao).toBe(500);
+      expect(await prisma.hrDocument.count({ where: { organizationId: ORG_ID } }), acao).toBe(antes.publicacoes);
+      expect((await prisma.generatedDocument.findUniqueOrThrow({ where: { id: doc.id } })).hrDocumentId, acao).toBeNull();
+      expect(arquivosNaPasta(), acao).toBe(antes.arquivos);
+      expect(await prisma.auditEvent.count({ where: { action: "GENERATED_DOCUMENT_SENT_FOR_ACK", entityId: doc.id } }), acao).toBe(0);
+      /* O contraste: com a auditoria de pé, o mesmo documento vai, com as duas linhas. */
+      const depois = await enviar(doc.id);
+      expect(depois.status, acao).toBe(201);
+      expect(await prisma.auditEvent.count({ where: { action: "GENERATED_DOCUMENT_SENT_FOR_ACK", entityId: doc.id } }), acao).toBe(1);
+      expect(await prisma.auditEvent.count({ where: { action: "hr_document.create", entityId: depois.body.ciencia.id } }), acao).toBe(1);
+    }
   });
 
   it("contrato dá 400; rascunho dá 400; nenhum arquivo", async () => {
