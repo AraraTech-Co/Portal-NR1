@@ -298,6 +298,7 @@ function Documentos() {
                     </td>
                     <td>
                       <SeloJuridico situacao={d.situacao_juridica} />
+                      {d.ciencia && <small className="contrato-ciencia-na-lista">Enviado para ciência em {formatDay(d.ciencia.enviado_em)}</small>}
                     </td>
                     <td>{formatDay(d.gerado_em)}</td>
                     <td>{d.gerado_por ?? "—"}</td>

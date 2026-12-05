@@ -237,10 +237,10 @@ describe("modelos-base", () => {
     }
   });
 
-  it("arquivo sem cabeçalho, sem versão ou sem A VALIDAR não carrega", () => {
+  it("arquivo sem cabeçalho, sem versão ou com situação desconhecida não carrega", () => {
     expect(() => lerModeloBase("texto", "x.md")).toThrow(/cabeçalho/);
     expect(() => lerModeloBase("---\nchave: a\nnome: A\nversao: 0\nsituacao: A VALIDAR JURIDICAMENTE\n---\nx", "x.md")).toThrow(/incompleto/);
-    expect(() => lerModeloBase("---\nchave: a\nnome: A\nversao: 1\nsituacao: VALIDADO\n---\nx", "x.md")).toThrow(/A VALIDAR/);
+    expect(() => lerModeloBase("---\nchave: a\nnome: A\nversao: 1\nsituacao: VALIDADO\n---\nx", "x.md")).toThrow(/situação desconhecida/);
   });
 });
 

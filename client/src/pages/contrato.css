@@ -202,14 +202,14 @@
 @media print {
   /*
     Página com nome próprio, como a escala: as regras globais de @page dos
-    outros documentos não valem aqui. O aviso, o modelo e a versão vão na
-    margem de baixo de cada folha, em duas linhas (aviso; modelo e versão),
-    para não espremer a contagem de folhas; o texto vem da variável
-    --contrato-rodape, que a página põe no <html>. [F3]
+    outros documentos não valem aqui. O aviso, a validação (só no documento
+    validado), o modelo e a versão vão na margem de baixo de cada folha, uma
+    linha cada, para não espremer a contagem de folhas; o texto vem da
+    variável --contrato-rodape, que a página põe no <html>. [F3] [C3]
   */
   @page contrato {
     size: A4;
-    margin: 18mm 18mm 20mm;
+    margin: 18mm 18mm 24mm;
 
     @bottom-left {
       content: var(--contrato-rodape, "Modelo de apoio. Revise com seu contador/advogado antes de usar.");
@@ -254,4 +254,15 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+}
+
+.contrato-ciencia {
+  align-self: center;
+  font-size: 0.9rem;
+}
+
+.contrato-ciencia-na-lista {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted-foreground);
 }

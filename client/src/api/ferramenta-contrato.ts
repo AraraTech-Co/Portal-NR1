@@ -19,7 +19,11 @@ export type ModeloNaLista = {
   tipo: TipoDeModelo;
   versao: number;
   situacao_juridica: SituacaoJuridica;
+  /** A validação do texto-base que vale para este modelo: data e código do parecer. [C1] [C3] */
+  aprovacao: { aprovado_em: string; parecer: string } | null;
   base: { chave: string; versao: number | null } | null;
+  /** O texto-base atual da mesma chave, para avisar de versão validada mais nova. [C2] */
+  base_atual: { versao: number; situacao: SituacaoJuridica } | null;
   arquivado_em: string | null;
   atualizado_em: string;
 };
@@ -36,6 +40,7 @@ export type Previa = {
   pedidos: { chave: string; da_ficha: boolean }[];
   tem_salario: boolean;
   versao: number;
+  situacao_juridica: SituacaoJuridica;
 };
 
 export type DocumentoNaLista = {
@@ -44,10 +49,14 @@ export type DocumentoNaLista = {
   tipo: TipoDeModelo;
   modelo: { id: string | null; nome: string; versao: number };
   situacao_juridica: SituacaoJuridica;
+  /** AAAA-MM-DD da validação do texto-base, congelada na geração; null no rascunho. [C3] */
+  aprovado_em: string | null;
   pessoa: { id: string | null; nome: string | null };
   filial: { id: string; nome: string } | null;
   gerado_por: string | null;
   gerado_em: string;
+  /** A publicação para ciência, quando enviado. [C4] */
+  ciencia: { id: string; enviado_em: string } | null;
 };
 
 export type Documento = DocumentoNaLista & { conteudo: string };
@@ -67,9 +76,13 @@ export const fetchModelo = (modelo: string) => request<{ modelo: Modelo }>(`${C}
 export const copiarModeloBase = (base: string) => request<{ modelo: Modelo }>(`${C}/modelos`, json("POST", { base }));
 export const criarModeloEmBranco = (nome: string, corpo: string) =>
   request<{ modelo: Modelo }>(`${C}/modelos`, json("POST", { nome, tipo: "CONTRACT", corpo }));
-/** O assistente do regimento: o corpo montado a partir do modelo-base, que fica registrado como origem. [R4] */
-export const criarDoAssistente = (base: string, nome: string, corpo: string) =>
-  request<{ modelo: Modelo }>(`${C}/modelos`, json("POST", { base, nome, corpo }));
+/**
+ * O assistente do regimento: o corpo montado a partir do modelo-base, que fica
+ * registrado como origem. Sem corpo (nada foi tocado), o servidor copia o
+ * texto-base do arquivo. [R4] [A2]
+ */
+export const criarDoAssistente = (base: string, nome: string, corpo?: string) =>
+  request<{ modelo: Modelo }>(`${C}/modelos`, json("POST", corpo === undefined ? { base, nome } : { base, nome, corpo }));
 export const atualizarModelo = (modelo: string, corpo: { versao: number; nome?: string; corpo?: string }) =>
   request<{ modelo: Modelo }>(`${C}/modelos/${id(modelo)}`, json("PATCH", corpo));
 export const arquivarModelo = (modelo: string) =>
@@ -90,3 +103,7 @@ export const fetchDocumentos = (pagina: { limit: number; offset: number; tipo?: 
     `${C}/documentos?limit=${pagina.limit}&offset=${pagina.offset}${pagina.tipo ? `&tipo=${pagina.tipo}` : ""}`,
   );
 export const fetchDocumento = (documento: string) => request<{ documento: Documento }>(`${C}/documentos/${id(documento)}`);
+
+/** Envia o regimento validado para ciência, como documento do RH. [C4] */
+export const enviarParaCiencia = (documento: string) =>
+  request<{ ciencia: { id: string; enviado_em: string; titulo: string } }>(`${C}/documentos/${id(documento)}/ciencia`, json("POST", {}));

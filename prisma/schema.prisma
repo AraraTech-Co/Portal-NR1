@@ -2071,6 +2071,7 @@ model HrDocument {
   target       User?           @relation("HrDocumentTarget", fields: [targetUserId], references: [id])
   publishedBy  User            @relation("HrDocumentAuthor", fields: [publishedById], references: [id])
   acks         HrDocumentAck[]
+  geradoPor    GeneratedDocument?
 
   @@index([organizationId, createdAt])
 
@@ -3341,6 +3342,10 @@ model GeneratedDocument {
   title             String
   content           String
   legalReviewStatus LegalReviewStatus
+  /// A data da validação do texto-base, congelada na geração; nula no rascunho. [C3]
+  legalReviewedAt   DateTime?         @db.Date
+  /// A publicação para ciência (só regimento aprovado). Apagar a publicação solta o vínculo e permite reenviar. [C4] [A5]
+  hrDocumentId      String?           @unique
   profileId         String?
   personName        String?
   establishmentId   String?
@@ -3351,6 +3356,7 @@ model GeneratedDocument {
   template      DocTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   profile       EmployeeProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
   establishment Establishment?   @relation(fields: [establishmentId], references: [id], onDelete: SetNull)
+  hrDocument    HrDocument?      @relation(fields: [hrDocumentId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, profileId, createdAt])
 }

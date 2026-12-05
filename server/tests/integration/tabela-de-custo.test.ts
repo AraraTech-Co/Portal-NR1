@@ -182,6 +182,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `get ${C}/documentos`,
       `post ${C}/documentos`,
       `get ${C}/documentos/${X}`,
+      `post ${C}/documentos/${X}/ciencia`,
     ]);
   });
 

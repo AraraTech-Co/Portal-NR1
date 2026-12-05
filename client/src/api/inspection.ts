@@ -213,6 +213,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   DOC_TEMPLATE_UPDATED: "Modelo de documento alterado",
   DOC_TEMPLATE_ARCHIVED: "Modelo de documento arquivado",
   GENERATED_DOCUMENT_CREATED: "Documento gerado a partir de modelo",
+  GENERATED_DOCUMENT_SENT_FOR_ACK: "Regimento enviado para ciência",
   "aep.hazard.create": "Perigo levado da avaliação ergonômica ao inventário",
   "ergonomic_complaint.create": "Queixa ergonômica registrada",
   "ergonomic_complaint.evaluate": "Queixa ergonômica virou avaliação",
