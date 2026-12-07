@@ -2324,6 +2324,13 @@ enum TrainingKind {
   CLASSROOM
 }
 
+/// Para quem é o curso. MANAGEMENT é o curso da gestão (trilha de prevenção
+/// trabalhista): só quem administra treinamentos o vê. [F4-1]
+enum TrainingAudience {
+  ALL
+  MANAGEMENT
+}
+
 model Training {
   id             String    @id @default(uuid())
   organizationId String
@@ -2331,6 +2338,9 @@ model Training {
   /// Agrupa os treinamentos na tela; aparece como está escrito aqui. [B2-1-C]
   category       String     @default("Geral")
   kind           TrainingKind @default(ONLINE)
+  /// Definido na criação e não muda depois. Só curso online pode ser da
+  /// gestão: a turma presencial convoca por lista. [F4-1]
+  audience       TrainingAudience @default(ALL)
   summary        String?
   durationMinutes Int       @default(30)
   points         Int        @default(100)

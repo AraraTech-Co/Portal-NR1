@@ -278,6 +278,8 @@ export const fetchTrainings = () =>
       title: string;
       category: string;
       kind: string;
+      /** "MANAGEMENT" é o curso da gestão; só a gestão o recebe. [F4-1] */
+      audience: string;
       durationMinutes: number;
       passingScore: number;
       archivedAt: string | null;

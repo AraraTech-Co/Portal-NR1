@@ -20,6 +20,8 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
   const [aberto, setAberto] = useState(false);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState("ONLINE");
+  /* Só a gestão vê o curso da gestão; ele é só online. [F4-1] */
+  const [soGestao, setSoGestao] = useState(false);
   const [summary, setSummary] = useState("");
   const [duration, setDuration] = useState("60");
   const [passingScore, setPassingScore] = useState("70");
@@ -75,6 +77,7 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
       await createTraining({
         title: title.trim(),
         kind,
+        audience: online && soGestao ? "MANAGEMENT" : "ALL",
         summary: summary.trim() || undefined,
         duration_minutes: Number(duration) || 60,
         passing_score: nota,
@@ -86,6 +89,7 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
         questions: online && validas.length > 0 ? validas : undefined,
       });
       setTitle("");
+      setSoGestao(false);
       setSummary("");
       setInstrutor("");
       setQualificacaoInstrutor("");
@@ -129,6 +133,23 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
             </span>
           )}
         </label>
+        {online && (
+          <label className="form-field">
+            Público
+            <select
+              value={soGestao ? "MANAGEMENT" : "ALL"}
+              onChange={(e) => setSoGestao(e.target.value === "MANAGEMENT")}
+            >
+              <option value="ALL">Todos</option>
+              <option value="MANAGEMENT">Só a gestão</option>
+            </select>
+            <span className="form-hint">
+              {soGestao
+                ? "Colaborador e fiscal não veem este curso. Não dá para mudar depois."
+                : "Todos que acessam Treinamentos veem este curso."}
+            </span>
+          </label>
+        )}
       </div>
       <label className="form-field">
         Conteúdo programático
