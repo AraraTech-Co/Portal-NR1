@@ -6,6 +6,7 @@ import {
   startTraining,
   TRAINING_KIND_LABEL,
   type CompleteResult,
+  type QuestaoRevisada,
   type TrainingFull,
 } from "@/api/trainings";
 import { confirmSummonAttendance } from "@/api/modules";
@@ -403,6 +404,42 @@ export function TrainingPage() {
           </Button>
         </section>
       )}
+
+      {resultado?.revisao && <RevisaoDaProva itens={resultado.revisao} />}
     </div>
+  );
+}
+
+/**
+ * A revisão depois da entrega: o que a pessoa marcou, a opção certa e a
+ * explicação do módulo. Some quando ela começa de novo. [F4-3]
+ */
+function RevisaoDaProva({ itens }: { itens: QuestaoRevisada[] }) {
+  return (
+    <section className="tr-revisao" aria-labelledby="tr-revisao-titulo">
+      <h2 id="tr-revisao-titulo">Revisão da prova</h2>
+      <ol className="tr-questions">
+        {itens.map((q) => {
+          const acertou = q.marcada === q.correta;
+          return (
+            <li key={q.question_id}>
+              <p className="tr-prompt">{q.enunciado}</p>
+              <Chip tone={acertou ? "success" : "warning"}>{acertou ? "Acertou" : "Errou"}</Chip>
+              <dl className="tr-revisao-respostas">
+                <dt>Você marcou</dt>
+                <dd>{q.marcada === null ? "Nada" : q.opcoes[q.marcada] ?? "Nada"}</dd>
+                {!acertou && (
+                  <>
+                    <dt>Certa</dt>
+                    <dd>{q.opcoes[q.correta]}</dd>
+                  </>
+                )}
+              </dl>
+              {q.explicacao && <p className="tr-revisao-explicacao">{q.explicacao}</p>}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

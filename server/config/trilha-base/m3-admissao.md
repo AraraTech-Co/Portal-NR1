@@ -36,7 +36,7 @@ Qual é o prazo máximo do contrato de experiência, já com a prorrogação?
 - 60 dias
 - [x] 90 dias
 - 180 dias
-Explicação: o contrato de experiência não pode passar de 90 dias, somada a única prorrogação.
+Explicação: O contrato de experiência não pode passar de 90 dias, somada a única prorrogação.
 
 ## Questão
 Quantas vezes o contrato de experiência pode ser prorrogado?
@@ -44,7 +44,7 @@ Quantas vezes o contrato de experiência pode ser prorrogado?
 - [x] Uma vez
 - Duas vezes
 - Quantas forem necessárias dentro de 90 dias
-Explicação: a prorrogação é uma só; a segunda transforma o contrato em prazo indeterminado.
+Explicação: A prorrogação é uma só; a segunda transforma o contrato em prazo indeterminado.
 
 ## Questão
 Quando o exame admissional deve ser feito?
@@ -52,7 +52,7 @@ Quando o exame admissional deve ser feito?
 - Até 30 dias depois do início
 - No fim do contrato de experiência
 - Só em função de risco
-Explicação: o exame admissional é feito antes de a pessoa assumir as atividades.
+Explicação: O exame admissional é feito antes de a pessoa assumir as atividades.
 
 ## Questão
 Qual destas exigências é proibida na contratação?
@@ -60,4 +60,4 @@ Qual destas exigências é proibida na contratação?
 - Fazer o exame admissional
 - [x] Apresentar atestado de não gravidez
 - Informar dados bancários para o pagamento
-Explicação: exigir atestado de gravidez é prática discriminatória proibida por lei.
+Explicação: Exigir atestado de gravidez é prática discriminatória proibida por lei.

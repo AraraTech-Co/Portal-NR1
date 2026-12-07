@@ -36,7 +36,7 @@ Com quanta antecedência as férias devem ser comunicadas por escrito?
 - 15 dias
 - [x] 30 dias
 - 60 dias
-Explicação: o aviso de férias é dado com no mínimo 30 dias de antecedência.
+Explicação: O aviso de férias é dado com no mínimo 30 dias de antecedência.
 
 ## Questão
 Até quando o pagamento das férias deve ser feito?
@@ -44,7 +44,7 @@ Até quando o pagamento das férias deve ser feito?
 - [x] Até 2 dias antes do início
 - No quinto dia útil do mês seguinte
 - Junto com o salário do mês
-Explicação: as férias são pagas até 2 dias antes do início.
+Explicação: As férias são pagas até 2 dias antes do início.
 
 ## Questão
 Qual destes documentos faz parte do PGR?
@@ -52,7 +52,7 @@ Qual destes documentos faz parte do PGR?
 - [x] O inventário de riscos
 - O recibo de férias
 - O cartão de ponto
-Explicação: o PGR reúne o inventário de riscos e o plano de ação.
+Explicação: O PGR reúne o inventário de riscos e o plano de ação.
 
 ## Questão
 A entrega de equipamento de proteção individual deve ser:
@@ -60,4 +60,4 @@ A entrega de equipamento de proteção individual deve ser:
 - [x] Registrada, com a data e o equipamento entregue
 - Registrada só para funções de alto risco
 - Feita só uma vez, na admissão
-Explicação: a entrega de EPI é registrada; sem registro, não há como provar que o equipamento foi fornecido.
+Explicação: A entrega de EPI é registrada; sem registro, não há como provar que o equipamento foi fornecido.

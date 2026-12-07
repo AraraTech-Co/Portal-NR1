@@ -2400,6 +2400,8 @@ model TrainingQuestion {
   prompt        String
   options       Json
   correctIndex  Int
+  /// A explicação da resposta, mostrada a quem recebe o gabarito depois da prova. Só a cópia da trilha grava. [F4-3]
+  explanation   String?
 
   training Training @relation(fields: [trainingId], references: [id], onDelete: Cascade)
 

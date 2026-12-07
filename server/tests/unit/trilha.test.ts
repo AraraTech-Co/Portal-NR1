@@ -52,6 +52,8 @@ describe("os sete módulos reais", () => {
     for (const m of modulos) {
       expect(m.questoes.length, m.chave).toBeGreaterThanOrEqual(3);
       expect(m.slides[0].titulo, m.chave).toBe("Antes de começar");
+      /* A explicação aparece sozinha na revisão da prova (4-3): começa como frase. */
+      for (const q of m.questoes) expect(q.explicacao, `${m.chave}: ${q.explicacao}`).toMatch(/^\p{Lu}/u);
     }
   });
 

@@ -41,7 +41,7 @@ Um empregado cometeu uma falta e recebeu advertência escrita. Uma semana depois
 - [x] Não: o mesmo fato não pode ser punido duas vezes
 - Sim, se o RH concordar
 - Sim, desde que a suspensão seja curta
-Explicação: cada fato admite uma só punição.
+Explicação: Cada fato admite uma só punição.
 
 ## Questão
 A empresa pode descontar uma multa do salário como punição?
@@ -49,7 +49,7 @@ A empresa pode descontar uma multa do salário como punição?
 - Sim, se estiver no regimento
 - [x] Não
 - Sim, com advertência escrita antes
-Explicação: a punição disciplinar não pode ser em dinheiro; o desconto no salário só cabe nas hipóteses da lei.
+Explicação: A punição disciplinar não pode ser em dinheiro; o desconto no salário só cabe nas hipóteses da lei.
 
 ## Questão
 Uma pessoa com 5 anos completos de empresa é dispensada sem justa causa. Quantos dias de aviso prévio ela tem?
@@ -57,7 +57,7 @@ Uma pessoa com 5 anos completos de empresa é dispensada sem justa causa. Quanto
 - [x] 45 dias
 - 60 dias
 - 90 dias
-Explicação: são 30 dias mais 3 por ano completo: 30 + 15 = 45 dias.
+Explicação: São 30 dias mais 3 por ano completo: 30 + 15 = 45 dias.
 
 ## Questão
 Em quanto tempo as verbas da rescisão devem ser pagas?
@@ -65,4 +65,4 @@ Em quanto tempo as verbas da rescisão devem ser pagas?
 - [x] Até 10 dias contados do fim do contrato
 - Até o quinto dia útil do mês seguinte
 - Até 30 dias
-Explicação: o prazo é de 10 dias contados do término do contrato.
+Explicação: O prazo é de 10 dias contados do término do contrato.

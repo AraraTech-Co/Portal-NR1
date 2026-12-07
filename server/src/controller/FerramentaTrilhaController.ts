@@ -113,6 +113,7 @@ class FerramentaTrilhaController {
                   prompt: q.enunciado,
                   options: q.opcoes,
                   correctIndex: q.correta,
+                  explanation: q.explicacao,
                 })),
               },
             },
