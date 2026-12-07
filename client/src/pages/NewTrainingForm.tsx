@@ -7,6 +7,8 @@ type Pergunta = {
   prompt: string;
   options: string[];
   correct_index: number;
+  /* Opcional; vai para a revisão da prova. [F4-4] */
+  explanation: string;
 };
 
 /**
@@ -40,7 +42,7 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
   function novaPergunta() {
     setPerguntas((p) => [
       ...p,
-      { prompt: "", options: ["", ""], correct_index: 0 },
+      { prompt: "", options: ["", ""], correct_index: 0, explanation: "" },
     ]);
   }
 
@@ -65,6 +67,7 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
         prompt: q.prompt.trim(),
         options: q.options.map((o) => o.trim()).filter(Boolean),
         correct_index: q.correct_index,
+        explanation: q.explanation.trim() || undefined,
       }))
       .filter((q) => q.prompt && q.options.length >= 2);
     if (online && perguntas.length > 0 && validas.length !== perguntas.length) {
@@ -284,6 +287,18 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
               >
                 Mais uma opção
               </Button>
+              <label className="form-field">
+                Explicação da resposta (opcional)
+                <textarea
+                  value={q.explanation}
+                  onChange={(e) => mudar(i, { explanation: e.target.value })}
+                  placeholder="Por que a opção correta é a certa."
+                />
+                <span className="form-hint">
+                  Aparece depois da prova só para quem administra Treinamentos.
+                  Colaborador e fiscal não veem.
+                </span>
+              </label>
             </div>
           ))}
           <Button type="button" variant="ghost" onClick={novaPergunta}>

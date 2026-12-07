@@ -179,6 +179,8 @@ export function createTraining(input: {
     prompt: string;
     options: string[];
     correct_index: number;
+    /** Só quem recebe o gabarito vê, na revisão da prova. [F4-4] */
+    explanation?: string;
   }>;
 }) {
   return request<{ training: { id: string; title: string } }>("/api/trainings", {

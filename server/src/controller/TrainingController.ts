@@ -532,6 +532,8 @@ class TrainingController {
           prompt?: string;
           options?: string[];
           correct_index?: number;
+          /** Aparece na revisão da prova para quem recebe o gabarito. [F4-4] */
+          explanation?: unknown;
         }>;
       };
 
@@ -614,6 +616,13 @@ class TrainingController {
                 status: 400,
               });
             }
+            /* O tipo antes do blank(): um número chegaria ao trim() e daria 500. [F4-4] */
+            if (q.explanation != null && typeof q.explanation !== "string") {
+              throw Object.assign(
+                new Error("A explicação da pergunta precisa ser texto."),
+                { status: 400 },
+              );
+            }
             await tx.trainingQuestion.create({
               data: {
                 trainingId: created.id,
@@ -621,6 +630,7 @@ class TrainingController {
                 prompt: q.prompt.trim(),
                 options: q.options,
                 correctIndex,
+                explanation: blank(q.explanation),
               },
             });
           }
