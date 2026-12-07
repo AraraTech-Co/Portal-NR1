@@ -142,6 +142,7 @@ describe("a marcada nunca volta como veio [B1]", () => {
     ["string", (ids) => [{ question_id: ids[0], index: 0 }, { question_id: ids[1], index: "1" }, { question_id: ids[2], index: 2 }]],
     ["fração", (ids) => [{ question_id: ids[0], index: 0 }, { question_id: ids[1], index: 1.5 }, { question_id: ids[2], index: 2 }]],
     ["negativo", (ids) => [{ question_id: ids[0], index: 0 }, { question_id: ids[1], index: -1 }, { question_id: ids[2], index: 2 }]],
+    ["igual ao número de opções (a borda)", (ids) => [{ question_id: ids[0], index: 0 }, { question_id: ids[1], index: 2 }, { question_id: ids[2], index: 2 }]],
     ["fora das opções", (ids) => [{ question_id: ids[0], index: 0 }, { question_id: ids[1], index: 99 }, { question_id: ids[2], index: 2 }]],
     ["objeto", (ids) => [{ question_id: ids[0], index: 0 }, { question_id: ids[1], index: { valor: 1 } }, { question_id: ids[2], index: 2 }]],
     ["ausente", (ids) => [{ question_id: ids[0], index: 0 }, { question_id: ids[1] }, { question_id: ids[2], index: 2 }]],
