@@ -1,4 +1,4 @@
-import { AssessmentStatus, PgrDocumentType } from "@prisma/client";
+import { AssessmentStatus, PgrDocumentType, TrainingAudience } from "@prisma/client";
 import { Request, Response } from "express";
 import prisma from "../model/prisma";
 import { actorOrgId } from "../helper/org-scope";
@@ -7,6 +7,7 @@ import { mudancasDesdeAEmissao } from "../helper/ordem-desatualizada";
 import { formatCalendarDay } from "../helper/calendar-day";
 import { canSeeAllInModule, isReadOnlyRole } from "../helper/module-access";
 import type { AuthRequest } from "../types/auth";
+import { veCursoDaGestao } from "../helper/publico-do-treinamento";
 import {
   NOT_FOUND_BODY,
   actionInUnits,
@@ -812,11 +813,20 @@ class InspectionController {
         que estava feito. Enquanto a exigência por função não tem tela, o
         cartão conta o que existe em Treinamentos e diz o que falta. [B2-4-C]
       */
+      /*
+        O curso da gestão é material interno, não um treinamento que a NR-1
+        peça: o Painel conta só os cursos para todos. [F4-1]
+      */
       const [cursos, turmas, concluidos] = await Promise.all([
-        prisma.training.count({ where: { organizationId: orgId, archivedAt: null } }),
+        prisma.training.count({
+          where: { organizationId: orgId, archivedAt: null, audience: TrainingAudience.ALL },
+        }),
         prisma.trainingSession.count({ where: { organizationId: orgId } }),
         prisma.trainingEnrollment.count({
-          where: { training: { organizationId: orgId }, status: "COMPLETED" },
+          where: {
+            training: { organizationId: orgId, audience: TrainingAudience.ALL },
+            status: "COMPLETED",
+          },
         }),
       ]);
       if (treinamentos.length === 0 && cursos > 0) {
@@ -946,10 +956,26 @@ class InspectionController {
         "consulta",
       ];
 
+      /*
+        Quem não vê o curso da gestão não vê o histórico dele. A exclusão fica
+        no where, antes do take: filtrar depois devolveria menos linhas que o
+        limite e esconderia eventos mais antigos. [F4-1]
+      */
+      const cursosDaGestao = veCursoDaGestao(auth.actor?.permission)
+        ? []
+        : (
+            await prisma.training.findMany({
+              where: { organizationId: orgId, audience: TrainingAudience.MANAGEMENT },
+              select: { id: true },
+            })
+          ).map((t) => t.id);
       const rows = await prisma.auditEvent.findMany({
         where: {
           organizationId: orgId,
           ...(entityType ? { entityType } : {}),
+          ...(cursosDaGestao.length > 0
+            ? { NOT: { entityType: "Training", entityId: { in: cursosDaGestao } } }
+            : {}),
           ...(soConsulta
             ? {
                 OR: assuntosDaConsulta.map((prefixo) => ({

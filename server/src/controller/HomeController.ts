@@ -23,6 +23,7 @@ import { ethicsDeadline } from "../helper/ethics-deadline";
 import { moduloContratado } from "../helper/modulo-de-plano";
 import { hojeEmSaoPaulo } from "../helper/vigencia-de-tabela";
 import type { AuthRequest } from "../types/auth";
+import { filtroDePublico } from "../helper/publico-do-treinamento";
 import {
   actionManagerScope,
   actionReadScope,
@@ -720,7 +721,8 @@ class HomeController {
       if (pode("treinamentos")) {
         const certificados = await prisma.trainingEnrollment.findMany({
           where: {
-            training: { organizationId: orgId },
+            /* Quem não vê o curso da gestão não recebe o certificado dele. [F4-1] */
+            training: { organizationId: orgId, ...filtroDePublico(actor.permission) },
             status: "COMPLETED",
             expiresAt: { lte: limite },
             /* Quem cuida conta só as filiais que gere (e o próprio). [C4-17] */

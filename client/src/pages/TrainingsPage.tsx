@@ -190,7 +190,15 @@ export function TrainingsPage() {
                   >
                     <td>
                       <strong>{r.title}</strong>
-                      <div className="muted training-sub">{r.category}</div>
+                      <div className="muted training-sub">
+                        {r.category}
+                        {r.audience === "MANAGEMENT" && (
+                          <>
+                            {" "}
+                            <Chip tone="info">Gestão</Chip>
+                          </>
+                        )}
+                      </div>
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {/*

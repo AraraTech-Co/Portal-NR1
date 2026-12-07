@@ -152,6 +152,8 @@ export function recordTrainingSession(
 export function createTraining(input: {
   title: string;
   kind: string;
+  /** "MANAGEMENT" = só a gestão; só no online. [F4-1] */
+  audience?: string;
   summary?: string;
   duration_minutes?: number;
   passing_score?: number;

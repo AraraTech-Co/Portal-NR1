@@ -8,7 +8,8 @@ import { writeAudit } from "../helper/audit";
 import { notify, notifyMany } from "../helper/notify";
 import { formatCalendarDayTime } from "../helper/calendar-day";
 import { canManageModule, canSeeAllInModule } from "../helper/module-access";
-import { NotificationKind, TrainingKind } from "@prisma/client";
+import { filtroDePublico } from "../helper/publico-do-treinamento";
+import { NotificationKind, TrainingAudience, TrainingKind } from "@prisma/client";
 import { ENROLLMENT_STATUSES } from "../constants";
 import { gravarPapel, PAPEL_SELECT, PapelInvalido } from "../helper/papel-anexado";
 import { sendPrivateFile } from "../helper/send-private-file";
@@ -65,6 +66,7 @@ class TrainingController {
         where: {
           organizationId: orgId,
           ...(includeArchived ? {} : { archivedAt: null }),
+          ...filtroDePublico(auth.actor?.permission),
         },
         orderBy: { title: "asc" },
         include: {
@@ -117,7 +119,7 @@ class TrainingController {
       const orgId = actorOrgId(auth);
       const userId = actorUserId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor?.permission) },
         include: {
           slides: { orderBy: { order: "asc" } },
           questions: {
@@ -239,7 +241,7 @@ class TrainingController {
       }
       const orgId = actorOrgId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor.permission) },
         select: {
           id: true,
           title: true,
@@ -303,7 +305,10 @@ class TrainingController {
       const userId = actorUserId(auth);
 
       const enrollment = await prisma.trainingEnrollment.findFirst({
-        where: { id: req.params.enrollmentId, training: { organizationId: orgId } },
+        where: {
+          id: req.params.enrollmentId,
+          training: { organizationId: orgId, ...filtroDePublico(auth.actor?.permission) },
+        },
         include: {
           user: {
             select: {
@@ -453,6 +458,7 @@ class TrainingController {
         title,
         category,
         kind,
+        audience,
         passing_score,
         summary,
         duration_minutes,
@@ -469,6 +475,8 @@ class TrainingController {
         title?: string;
         category?: string;
         kind?: string;
+        /** Para quem é o curso; só na criação. [F4-1] */
+        audience?: string;
         passing_score?: number;
         summary?: string;
         duration_minutes?: number;
@@ -500,6 +508,21 @@ class TrainingController {
         });
         return;
       }
+      const resolvedAudience = (audience ?? TrainingAudience.ALL) as TrainingAudience;
+      if (!Object.values(TrainingAudience).includes(resolvedAudience)) {
+        res.status(400).json({
+          message: `audience deve ser um de: ${Object.values(TrainingAudience).join(", ")}.`,
+        });
+        return;
+      }
+      /*
+        A turma presencial convoca por lista, e o colaborador cairia num curso
+        que ele não vê. O curso da gestão é só online. [F4-1]
+      */
+      if (resolvedAudience === TrainingAudience.MANAGEMENT && resolvedKind !== TrainingKind.ONLINE) {
+        res.status(400).json({ message: "Curso da gestão é só online." });
+        return;
+      }
       const passingScore = passing_score ?? DEFAULT_PASSING_SCORE;
       if (!Number.isInteger(passingScore) || passingScore < 0 || passingScore > 100) {
         res.status(400).json({ message: "A nota mínima vai de 0 a 100." });
@@ -513,6 +536,7 @@ class TrainingController {
             title: title.trim(),
             category: blank(category) || "GERAL",
             kind: resolvedKind,
+            audience: resolvedAudience,
             passingScore,
             summary: blank(summary),
             durationMinutes: duration_minutes ?? 30,
@@ -590,6 +614,7 @@ class TrainingController {
         id: req.params.id,
         organizationId: orgId,
         archivedAt: null,
+        ...filtroDePublico(auth.actor?.permission),
       });
       if (!training) {
         res.status(404).json({ message: "Treinamento não encontrado." });
@@ -621,6 +646,7 @@ class TrainingController {
       const training = await new Training().read.one({
         id: req.params.id,
         organizationId: orgId,
+        ...filtroDePublico(auth.actor?.permission),
       });
       if (!training) {
         res.status(404).json({ message: "Treinamento não encontrado." });
@@ -670,7 +696,7 @@ class TrainingController {
       const orgId = actorOrgId(auth);
       const userId = actorUserId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor?.permission) },
         include: { questions: true },
       });
       if (!training) {
@@ -1210,7 +1236,7 @@ class TrainingController {
       }
       const orgId = actorOrgId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor.permission) },
         select: { id: true, title: true, kind: true },
       });
       if (!training) {
@@ -1463,7 +1489,10 @@ class TrainingController {
           id: req.params.evidenceId,
           organizationId: actorOrgId(auth),
           trainingSessionId: req.params.sessionId,
-          trainingSession: { trainingId: req.params.id },
+          trainingSession: {
+            trainingId: req.params.id,
+            training: filtroDePublico(auth.actor.permission),
+          },
         },
         select: { storagePath: true, fileName: true, mimeType: true },
       });
