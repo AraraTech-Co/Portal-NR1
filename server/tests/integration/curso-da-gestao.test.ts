@@ -384,17 +384,24 @@ describe("a exigência por função", () => {
   });
 
   it("curso de outra empresa não vira exigência: 400", async () => {
-    const outro = await prisma.training.findFirst({
-      where: { organizationId: { not: orgId } },
-      select: { id: true },
-    });
-    expect(outro, "precisa de um curso de outra empresa no banco").not.toBeNull();
-    const res = await request(app)
-      .post("/api/job-role-requirements")
-      .set(as(token.rh!))
-      .send({ job_role_id: funcao, name: "Outra", training_id: outro!.id });
-    expect(res.status).toBe(400);
-    expect(res.body.message).toBe("Treinamento inválido.");
+    /* A outra empresa e o curso dela são criados e apagados aqui. */
+    const outraOrg = (await prisma.organization.create({ data: { name: `CG outra ${SUFIXO}` } })).id;
+    try {
+      const outro = await prisma.training.create({
+        data: { organizationId: outraOrg, title: `Curso de outra empresa ${SUFIXO}`, createdById: id.rh! },
+        select: { id: true },
+      });
+      const res = await request(app)
+        .post("/api/job-role-requirements")
+        .set(as(token.rh!))
+        .send({ job_role_id: funcao, name: "Outra", training_id: outro.id });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe("Treinamento inválido.");
+      expect(await prisma.jobRoleRequirement.count({ where: { organizationId: orgId } })).toBe(0);
+    } finally {
+      await prisma.training.deleteMany({ where: { organizationId: outraOrg } });
+      await prisma.organization.deleteMany({ where: { id: outraOrg } });
+    }
   });
 
   it("curso para todos continua virando exigência", async () => {
@@ -413,15 +420,18 @@ describe("o Painel da fiscalização (B1)", () => {
     await prisma.trainingEnrollment.create({
       data: { trainingId: cursoTodos, userId: id.colab!, status: "COMPLETED", completedAt: new Date(), score: 100 },
     });
-    for (const quem of ["fiscal", "rh"]) {
-      const res = await request(app).get("/api/fiscalizacao").set(as(token[quem]!));
-      expect(res.status, quem).toBe(200);
-      const card = res.body.checks.find((c: { id: string }) => c.id === "treinamentos");
-      const detalhe = card.items.map((i: { detail: string }) => i.detail).join(" | ");
-      expect(detalhe, quem).toContain("Hoje há 1 treinamento(s) no portal");
-      expect(detalhe, quem).toContain("· 1 conclusão(ões).");
+    try {
+      for (const quem of ["fiscal", "rh"]) {
+        const res = await request(app).get("/api/fiscalizacao").set(as(token[quem]!));
+        expect(res.status, quem).toBe(200);
+        const card = res.body.checks.find((c: { id: string }) => c.id === "treinamentos");
+        const detalhe = card.items.map((i: { detail: string }) => i.detail).join(" | ");
+        expect(detalhe, quem).toContain("Hoje há 1 treinamento(s) no portal");
+        expect(detalhe, quem).toContain("· 1 conclusão(ões).");
+      }
+    } finally {
+      await prisma.trainingEnrollment.deleteMany({ where: { trainingId: cursoTodos, userId: id.colab } });
     }
-    await prisma.trainingEnrollment.deleteMany({ where: { trainingId: cursoTodos, userId: id.colab } });
   });
 });
 
@@ -522,6 +532,8 @@ describe("quem deixou a gestão (A2) e a Home (C2)", () => {
   let matricula = "";
   beforeAll(async () => {
     await pessoa("ex", Role.GERENTE, true);
+    /* Pessoa própria para o certificado do curso para todos: o bloco não divide matrícula com os outros. */
+    await pessoa("colab2", Role.COLABORADOR);
     const vence = new Date(Date.now() + 10 * DIA);
     matricula = (
       await prisma.trainingEnrollment.create({
@@ -539,7 +551,7 @@ describe("quem deixou a gestão (A2) e a Home (C2)", () => {
     await prisma.trainingEnrollment.create({
       data: {
         trainingId: cursoTodos,
-        userId: id.colab!,
+        userId: id.colab2!,
         status: "COMPLETED",
         completedAt: new Date(),
         score: 100,
