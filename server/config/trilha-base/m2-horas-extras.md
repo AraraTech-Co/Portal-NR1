@@ -36,7 +36,7 @@ Qual é o adicional mínimo da hora extra previsto na Constituição?
 - 30%
 - [x] 50%
 - 100%
-Explicação: o mínimo é 50%; a convenção da categoria pode prever mais.
+Explicação: O mínimo é 50%; a convenção da categoria pode prever mais.
 
 ## Questão
 Qual é o limite diário de horas extras na regra geral?
@@ -44,7 +44,7 @@ Qual é o limite diário de horas extras na regra geral?
 - [x] 2 horas
 - 4 horas
 - Não há limite
-Explicação: a regra geral admite até 2 horas extras por dia.
+Explicação: A regra geral admite até 2 horas extras por dia.
 
 ## Questão
 O banco de horas foi combinado por acordo individual escrito. Em quanto tempo as horas têm de ser compensadas?
@@ -52,7 +52,7 @@ O banco de horas foi combinado por acordo individual escrito. Em quanto tempo as
 - [x] Em até 6 meses
 - Em até 1 ano
 - Não há prazo
-Explicação: por acordo individual escrito, o prazo é de até 6 meses; por convenção ou acordo coletivo, de até 1 ano.
+Explicação: Por acordo individual escrito, o prazo é de até 6 meses; por convenção ou acordo coletivo, de até 1 ano.
 
 ## Questão
 Carlos pede demissão com 20 horas positivas no banco. O que acontece com elas?
@@ -60,4 +60,4 @@ Carlos pede demissão com 20 horas positivas no banco. O que acontece com elas?
 - [x] São pagas como hora extra
 - São compensadas no aviso prévio, sempre
 - Passam para o próximo emprego
-Explicação: o saldo não compensado na rescisão é pago como hora extra.
+Explicação: O saldo não compensado na rescisão é pago como hora extra.

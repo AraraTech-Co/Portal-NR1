@@ -234,10 +234,10 @@ describe("adicionar [A1] [A3]", () => {
       [2, "Segundo", "Texto do segundo."],
       [3, "Terceiro", "Texto do terceiro."],
     ]);
-    expect(t.questions.map((q) => [q.order, q.prompt, q.options, q.correctIndex])).toEqual([
-      [1, "Pergunta 1?", ["A1", "B1", "C1"], 0],
-      [2, "Pergunta 2?", ["A2", "B2", "C2"], 2],
-      [3, "Pergunta 3?", ["A3", "B3", "C3"], 1],
+    expect(t.questions.map((q) => [q.order, q.prompt, q.options, q.correctIndex, q.explanation])).toEqual([
+      [1, "Pergunta 1?", ["A1", "B1", "C1"], 0, "Porque 1."],
+      [2, "Pergunta 2?", ["A2", "B2", "C2"], 2, "Porque 2."],
+      [3, "Pergunta 3?", ["A3", "B3", "C3"], 1, "Porque 3."],
     ]);
     const aud = await prisma.auditEvent.findMany({ where: { entityType: "Training", entityId: id }, select: { action: true, after: true } });
     expect(aud).toEqual([{ action: "training.create", after: { base: "tx-aprovado", versao: 1 } }]);

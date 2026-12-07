@@ -65,11 +65,23 @@ export type MySession = {
   attendance_status: string;
 };
 
+/** Uma questão da revisão da prova: só para quem recebe o gabarito, em curso com explicação. [F4-3] */
+export type QuestaoRevisada = {
+  question_id: string;
+  ordem: number;
+  enunciado: string;
+  opcoes: string[];
+  marcada: number | null;
+  correta: number;
+  explicacao: string | null;
+};
+
 export type CompleteResult = {
   enrollment: MyEnrollment;
   passed: boolean;
   passing_score: number;
   message?: string;
+  revisao?: QuestaoRevisada[];
 };
 
 export type SessionAttendance = {

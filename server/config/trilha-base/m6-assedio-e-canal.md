@@ -36,7 +36,7 @@ A empresa com CIPA deve ter:
 - [x] Regras de conduta, canal de denúncia com apuração e capacitação periódica
 - Um canal de denúncia, só para empregados identificados
 - Nada específico sobre assédio
-Explicação: a lei pede regras de conduta, canal com apuração e medidas, e capacitação.
+Explicação: A lei pede regras de conduta, canal com apuração e medidas, e capacitação.
 
 ## Questão
 Uma pessoa relata a você que está sendo assediada por um colega. O que fazer primeiro?
@@ -44,7 +44,7 @@ Uma pessoa relata a você que está sendo assediada por um colega. O que fazer p
 - [x] Ouvir, orientar o registro no canal e manter o sigilo
 - Pedir que ela resolva diretamente com o colega
 - Transferir a pessoa de setor
-Explicação: o gestor acolhe e encaminha ao canal; a apuração é de quem cuida do canal.
+Explicação: O gestor acolhe e encaminha ao canal; a apuração é de quem cuida do canal.
 
 ## Questão
 Quem relata um caso de boa-fé e a apuração não confirma:
@@ -52,7 +52,7 @@ Quem relata um caso de boa-fé e a apuração não confirma:
 - [x] Não pode sofrer retaliação
 - Perde o direito ao canal
 - Deve se retratar por escrito
-Explicação: a proteção contra retaliação vale para quem relata de boa-fé, mesmo que o fato não se confirme.
+Explicação: A proteção contra retaliação vale para quem relata de boa-fé, mesmo que o fato não se confirme.
 
 ## Questão
 O canal de denúncia do portal aceita relato sem identificação?
@@ -60,4 +60,4 @@ O canal de denúncia do portal aceita relato sem identificação?
 - Não
 - Só para assédio sexual
 - Só com autorização do RH
-Explicação: o canal aceita relato anônimo.
+Explicação: O canal aceita relato anônimo.

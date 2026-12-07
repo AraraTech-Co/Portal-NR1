@@ -55,6 +55,44 @@ function isRh(req: AuthRequest): boolean {
   return Boolean(req.actor && canManageModule(req.actor.permission, "treinamentos"));
 }
 
+type QuestaoCorrigida = { id: string; order: number; prompt: string; options: unknown; correctIndex: number; explanation: string | null };
+
+/**
+ * A revisão da prova: cada questão com a opção marcada, a certa e a
+ * explicação. Só para quem já recebe o gabarito (`isRh`), e só em curso com
+ * explicação (o copiado da trilha); fora disso, a resposta não muda. [F4-3]
+ */
+function revisaoDaProva(
+  auth: AuthRequest,
+  questoes: QuestaoCorrigida[],
+  respostas: Array<{ question_id?: string; index?: number }>,
+): { revisao?: Array<Record<string, unknown>> } {
+  if (!isRh(auth) || !questoes.some((q) => q.explanation)) return {};
+  return {
+    revisao: [...questoes]
+      .sort((a, b) => a.order - b.order)
+      .map((q) => {
+        /*
+          O índice do corpo nunca volta como veio: só um inteiro dentro das
+          opções, numa única resposta para a questão; o resto vira null. [B1]
+        */
+        const daQuestao = respostas.filter((r) => r.question_id === q.id);
+        const indice: unknown = daQuestao.length === 1 ? daQuestao[0].index : undefined;
+        const total = Array.isArray(q.options) ? q.options.length : 0;
+        const marcada = Number.isInteger(indice) && (indice as number) >= 0 && (indice as number) < total ? (indice as number) : null;
+        return {
+          question_id: q.id,
+          ordem: q.order,
+          enunciado: q.prompt,
+          opcoes: q.options,
+          marcada,
+          correta: q.correctIndex,
+          explicacao: q.explanation,
+        };
+      }),
+  };
+}
+
 class TrainingController {
   async list(req: Request, res: Response) {
     try {
@@ -735,6 +773,7 @@ class TrainingController {
       }
 
       let score = 100;
+      let respostas: Array<{ question_id?: string; index?: number }> = [];
       if (training.questions.length > 0) {
         const { answers } = req.body as {
           answers?: Array<{ question_id?: string; index?: number }>;
@@ -751,7 +790,9 @@ class TrainingController {
           if (a && a.index === q.correctIndex) correct += 1;
         }
         score = Math.round((correct / training.questions.length) * 100);
+        respostas = answers;
       }
+      const revisao = revisaoDaProva(auth, training.questions, respostas);
 
       // Nota abaixo da mínima não gera certificado: certificado é prova de
       // capacitação perante a fiscalização, não comprovante de presença. [S4-K]
@@ -770,6 +811,7 @@ class TrainingController {
           message: `Você acertou ${score}% e a nota mínima é ${training.passingScore}%.${
             aindaVale ? " O certificado que você já tem continua valendo até vencer." : ""
           } Reveja o conteúdo e tente de novo.`,
+          ...revisao,
         });
         return;
       }
@@ -790,6 +832,7 @@ class TrainingController {
           passed: false,
           passing_score: training.passingScore,
           message: `Você acertou ${score}% e a nota mínima é ${training.passingScore}%. Reveja o conteúdo e tente de novo.`,
+          ...revisao,
         });
         return;
       }
@@ -817,7 +860,7 @@ class TrainingController {
         entityId: training.id,
       });
 
-      res.json({ enrollment, passed: true, passing_score: training.passingScore });
+      res.json({ enrollment, passed: true, passing_score: training.passingScore, ...revisao });
     } catch (err) {
       fail(res, err);
     }

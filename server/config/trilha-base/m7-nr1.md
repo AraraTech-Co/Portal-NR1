@@ -41,7 +41,7 @@ O PGR é formado por:
 - [x] Inventário de riscos e plano de ação
 - Cartões de ponto e holerites
 - Atestados médicos
-Explicação: o PGR reúne o inventário de riscos e o plano de ação.
+Explicação: O PGR reúne o inventário de riscos e o plano de ação.
 
 ## Questão
 Metas abusivas e jornada excessiva são exemplo de:
@@ -49,7 +49,7 @@ Metas abusivas e jornada excessiva são exemplo de:
 - [x] Risco psicossocial
 - Risco de acidente
 - Nenhum risco previsto na NR-1
-Explicação: são fatores de risco psicossociais, que a NR-1 inclui no gerenciamento de riscos.
+Explicação: São fatores de risco psicossociais, que a NR-1 inclui no gerenciamento de riscos.
 
 ## Questão
 Como a pessoa deve ser informada dos riscos da função?
@@ -57,7 +57,7 @@ Como a pessoa deve ser informada dos riscos da função?
 - [x] Por ordem de serviço
 - Pelo contrato de trabalho
 - Não precisa ser informada
-Explicação: a NR-1 pede a informação dos riscos e das medidas de prevenção por ordem de serviço.
+Explicação: A NR-1 pede a informação dos riscos e das medidas de prevenção por ordem de serviço.
 
 ## Questão
 Qual destes dados NÃO precisa constar no certificado de treinamento obrigatório?
@@ -65,4 +65,4 @@ Qual destes dados NÃO precisa constar no certificado de treinamento obrigatóri
 - O conteúdo
 - [x] O salário de quem fez
 - A assinatura do responsável técnico
-Explicação: o certificado traz conteúdo, carga horária, data, instrutor e responsável técnico; salário não.
+Explicação: O certificado traz conteúdo, carga horária, data, instrutor e responsável técnico; salário não.

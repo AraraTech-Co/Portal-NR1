@@ -41,7 +41,7 @@ Ana trabalha 8 horas por dia. Qual é o intervalo mínimo para repouso e aliment
 - 30 minutos
 - [x] 1 hora
 - Não há intervalo mínimo
-Explicação: acima de 6 horas de trabalho, o intervalo mínimo é de 1 hora.
+Explicação: Acima de 6 horas de trabalho, o intervalo mínimo é de 1 hora.
 
 ## Questão
 Entre o fim de uma jornada e o início da seguinte, qual é o descanso mínimo?
@@ -49,7 +49,7 @@ Entre o fim de uma jornada e o início da seguinte, qual é o descanso mínimo?
 - [x] 11 horas
 - 12 horas
 - 24 horas
-Explicação: a lei exige 11 horas seguidas entre duas jornadas.
+Explicação: A lei exige 11 horas seguidas entre duas jornadas.
 
 ## Questão
 A partir de quantos empregados no estabelecimento o registro de ponto é obrigatório?
@@ -57,7 +57,7 @@ A partir de quantos empregados no estabelecimento o registro de ponto é obrigat
 - [x] Mais de 20
 - Mais de 50
 - Sempre, qualquer que seja o número
-Explicação: o registro é obrigatório no estabelecimento com mais de 20 empregados.
+Explicação: O registro é obrigatório no estabelecimento com mais de 20 empregados.
 
 ## Questão
 Um cartão de ponto mostra a entrada às 8h00 e a saída às 17h48 em todos os dias do mês, sem nenhuma variação. Qual é o risco?
@@ -65,4 +65,4 @@ Um cartão de ponto mostra a entrada às 8h00 e a saída às 17h48 em todos os d
 - [x] O registro tende a não ser aceito como prova da jornada
 - Só há risco se houver hora extra
 - O risco é só da pessoa, que assinou o cartão
-Explicação: horários sempre iguais indicam que o ponto não registra a jornada real e costumam não valer como prova.
+Explicação: Horários sempre iguais indicam que o ponto não registra a jornada real e costumam não valer como prova.
