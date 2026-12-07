@@ -7,6 +7,7 @@ const NOME: Record<string, string> = {
   ferramenta_desligamento: "Checklist de desligamento",
   ferramenta_escala: "Gerador de escalas",
   ferramenta_contrato: "Contrato e regimento interno",
+  ferramenta_trilha: "Trilha de prevenção trabalhista",
 };
 
 /**

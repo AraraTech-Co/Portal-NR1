@@ -82,6 +82,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/escalas", label: "Gerador de escalas", moduleId: "ferramenta_escala" },
       /* Contrato e regimento. [F3] */
       { href: "/contratos", label: "Contrato e regimento", moduleId: "ferramenta_contrato" },
+      /* Trilha de prevenção trabalhista. [F4-2] */
+      { href: "/trilha", label: "Trilha de prevenção", moduleId: "ferramenta_trilha" },
     ],
   },
   {

@@ -402,7 +402,7 @@ function dataDoCalendario(s: string | undefined): boolean {
  * ou "APROVADO" com `aprovado_em` (data do calendário) e `parecer`
  * (PJ-AAAA-NNN). Qualquer outra combinação recusa o arquivo. [C1]
  */
-function aprovacaoDoCabecalho(cab: Record<string, string>, arquivo: string): AprovacaoDaBase | null {
+export function aprovacaoDoCabecalho(cab: Record<string, string>, arquivo: string): AprovacaoDaBase | null {
   if (cab.situacao === "A VALIDAR JURIDICAMENTE") {
     if (cab.aprovado_em !== undefined || cab.parecer !== undefined) throw new Error(`${arquivo}: aprovação sem a situação APROVADO`);
     return null;
@@ -413,8 +413,12 @@ function aprovacaoDoCabecalho(cab: Record<string, string>, arquivo: string): Apr
   return { aprovadoEm: cab.aprovado_em, parecer: cab.parecer };
 }
 
-/** Lê um arquivo-base: cabeçalho entre "---" com chave, nome, versão, situação e, no regimento, tipo. */
-export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
+/**
+ * O cabeçalho entre "---" e o corpo de um arquivo-base, como todo leitor os
+ * vê: "\r\n" vira "\n" e o corpo sai aparado, com uma quebra no fim. A trilha
+ * (fase 4) usa a mesma função, e o hash do texto aprovado é deste corpo. [F4-2]
+ */
+export function cabecalhoECorpo(texto: string, arquivo: string): { cab: Record<string, string>; corpo: string } {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(texto.replace(/\r\n?/g, "\n"));
   if (!m) throw new Error(`${arquivo}: sem cabeçalho`);
   const cab = Object.fromEntries(
@@ -423,12 +427,17 @@ export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
       return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
     }),
   );
+  return { cab, corpo: m[2].trim() + "\n" };
+}
+
+/** Lê um arquivo-base: cabeçalho entre "---" com chave, nome, versão, situação e, no regimento, tipo. */
+export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
+  const { cab, corpo } = cabecalhoECorpo(texto, arquivo);
   const versao = Number(cab.versao);
   if (!cab.chave || !cab.nome || !Number.isInteger(versao) || versao < 1) throw new Error(`${arquivo}: cabeçalho incompleto`);
   const aprovacao = aprovacaoDoCabecalho(cab, arquivo);
   const tipo = (cab.tipo ?? "CONTRACT") as TipoDeModelo;
   if (!TIPOS_DE_MODELO.includes(tipo)) throw new Error(`${arquivo}: tipo desconhecido`);
-  const corpo = m[2].trim() + "\n";
   if (tipo === "CONTRACT") return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, aprovacao, preambulo: null, secoes: null };
   const { preambulo, secoes } = dividirEmSecoes(corpo);
   if (secoes.length === 0) throw new Error(`${arquivo}: regimento sem seções`);

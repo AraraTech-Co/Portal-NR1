@@ -2341,6 +2341,10 @@ model Training {
   /// Definido na criação e não muda depois. Só curso online pode ser da
   /// gestão: a turma presencial convoca por lista. [F4-1]
   audience       TrainingAudience @default(ALL)
+  /// O módulo da trilha-base de onde o curso foi copiado, e a versão
+  /// dele. Nulos no curso cadastrado à mão. [F4-2]
+  baseKey        String?
+  baseVersion    Int?
   summary        String?
   durationMinutes Int       @default(30)
   points         Int        @default(100)
@@ -2372,6 +2376,8 @@ model Training {
   sessions     TrainingSession[]
 
   @@index([organizationId, archivedAt])
+  /// Uma cópia por módulo e versão na empresa, arquivada ou não. [F4-2]
+  @@unique([organizationId, baseKey, baseVersion])
 }
 
 model TrainingSlide {

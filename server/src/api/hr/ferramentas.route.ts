@@ -4,6 +4,7 @@ import rescisao from "../../controller/FerramentaRescisaoController";
 import desligamento from "../../controller/FerramentaDesligamentoController";
 import escala from "../../controller/FerramentaEscalaController";
 import contrato from "../../controller/FerramentaContratoController";
+import trilha from "../../controller/FerramentaTrilhaController";
 import { verifyModule } from "../../model/lib/Auth";
 
 /**
@@ -20,6 +21,8 @@ const escLer = verifyModule("ferramenta_escala", "read");
 const escGravar = verifyModule("ferramenta_escala", "write");
 const ctrLer = verifyModule("ferramenta_contrato", "read");
 const ctrGravar = verifyModule("ferramenta_contrato", "write");
+const trlLer = verifyModule("ferramenta_trilha", "read");
+const trlGravar = verifyModule("ferramenta_trilha", "write");
 
 const router = Router();
 
@@ -83,5 +86,10 @@ router.get(`${C}/documentos`, ctrLer, (req, res) => contrato.listarDocumentos(re
 router.post(`${C}/documentos`, ctrGravar, (req, res) => contrato.gerar(req, res));
 router.get(`${C}/documentos/:id`, ctrLer, (req, res) => contrato.verDocumento(req, res));
 router.post(`${C}/documentos/:id/ciencia`, ctrGravar, (req, res) => contrato.enviarParaCiencia(req, res));
+
+/* Trilha de prevenção trabalhista: só os módulos aprovados. [F4-2] */
+const T = "/api/ferramentas/trilha";
+router.get(T, trlLer, (req, res) => trilha.listar(req, res));
+router.post(`${T}/:chave/adicionar`, trlGravar, (req, res) => trilha.adicionar(req, res));
 
 export default router;

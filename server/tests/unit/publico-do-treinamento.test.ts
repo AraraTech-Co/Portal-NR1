@@ -129,6 +129,7 @@ describe("os leitores de Training", () => {
     expect(leitores).toEqual(
       [
         "controller/ComplianceController.ts",
+        "controller/FerramentaTrilhaController.ts",
         "controller/HomeController.ts",
         "controller/InspectionController.ts",
         "controller/ServiceOrderController.ts",

@@ -14,6 +14,8 @@ export const MODULOS_DE_PLANO: ReadonlySet<string> = new Set([
   "ferramenta_desligamento",
   "ferramenta_escala",
   "ferramenta_contrato",
+  /* Trilha de prevenção trabalhista, contratada à parte (decisão do Léo, 07/12/2026). [F4-2] */
+  "ferramenta_trilha",
 ]);
 
 export const NAO_CONTRATADO = "Módulo não contratado pela empresa.";

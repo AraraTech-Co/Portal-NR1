@@ -15,6 +15,7 @@ import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
+import { AprendaComoFazer } from "@/components/AprendaComoFazer";
 import { AVISO_DE_APOIO, descricaoDoPadrao, mesPorExtenso, proximoMes } from "@/lib/escala";
 import { useModuleAccess } from "@/lib/module-access";
 import "@/components/data-table.css";
@@ -43,6 +44,7 @@ export function EscalasPage() {
     <div className="escala-pagina">
       <PageHeader title="Gerador de escalas" description="A escala do mês por filial, com folgas, feriados e afastamentos." />
       <p className="escala-aviso">{AVISO_DE_APOIO}</p>
+      <AprendaComoFazer tela="escalas" />
       <div className="form-actions">
         <Link className="btn btn-secondary" to="/escalas/configuracao">
           Padrões e regras

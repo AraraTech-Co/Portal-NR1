@@ -10,6 +10,7 @@ import {
 } from "@/api/ferramenta-custo";
 import { Button } from "@/components/Button";
 import { PageHeader } from "@/components/PageHeader";
+import { AprendaComoFazer } from "@/components/AprendaComoFazer";
 import { useModuleAccess } from "@/lib/module-access";
 import {
   AVISO_A_VALIDAR,
@@ -91,6 +92,7 @@ export function CustoFuncionarioPage() {
           title="Custo do funcionário"
           description="Estimativa do custo mensal e anual de um colaborador para a empresa."
         />
+        <AprendaComoFazer tela={aba === "rescisao" ? "rescisao" : "custo"} />
         <div className="form-actions" role="tablist">
           <Button type="button" variant={aba === "calculadora" ? undefined : "secondary"} onClick={() => setAba("calculadora")}>
             Calculadora
