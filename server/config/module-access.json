@@ -32,7 +32,8 @@
     "ferramenta_custo": "write",
     "ferramenta_desligamento": "write",
     "ferramenta_escala": "write",
-    "ferramenta_contrato": "write"
+    "ferramenta_contrato": "write",
+    "ferramenta_trilha": "write"
   },
   "owner": {
     "operacao": "write",
@@ -67,7 +68,8 @@
     "ferramenta_custo": "write",
     "ferramenta_desligamento": "write",
     "ferramenta_escala": "write",
-    "ferramenta_contrato": "write"
+    "ferramenta_contrato": "write",
+    "ferramenta_trilha": "write"
   },
   "sst": {
     "operacao": "write",
@@ -102,7 +104,8 @@
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
     "ferramenta_escala": "none",
-    "ferramenta_contrato": "none"
+    "ferramenta_contrato": "none",
+    "ferramenta_trilha": "none"
   },
   "rh": {
     "operacao": "read",
@@ -137,7 +140,8 @@
     "ferramenta_custo": "write",
     "ferramenta_desligamento": "write",
     "ferramenta_escala": "write",
-    "ferramenta_contrato": "write"
+    "ferramenta_contrato": "write",
+    "ferramenta_trilha": "write"
   },
   "supervisor": {
     "operacao": "write",
@@ -172,7 +176,8 @@
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
     "ferramenta_escala": "none",
-    "ferramenta_contrato": "none"
+    "ferramenta_contrato": "none",
+    "ferramenta_trilha": "none"
   },
   "gerente": {
     "operacao": "write",
@@ -207,7 +212,8 @@
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
     "ferramenta_escala": "none",
-    "ferramenta_contrato": "none"
+    "ferramenta_contrato": "none",
+    "ferramenta_trilha": "none"
   },
   "gerente_geral": {
     "operacao": "write",
@@ -242,7 +248,8 @@
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
     "ferramenta_escala": "none",
-    "ferramenta_contrato": "none"
+    "ferramenta_contrato": "none",
+    "ferramenta_trilha": "none"
   },
   "adm_loja": {
     "operacao": "write",
@@ -277,7 +284,8 @@
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
     "ferramenta_escala": "none",
-    "ferramenta_contrato": "none"
+    "ferramenta_contrato": "none",
+    "ferramenta_trilha": "none"
   },
   "colaborador": {
     "operacao": "read",
@@ -312,7 +320,8 @@
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
     "ferramenta_escala": "none",
-    "ferramenta_contrato": "none"
+    "ferramenta_contrato": "none",
+    "ferramenta_trilha": "none"
   },
   "fiscal": {
     "operacao": "read",
@@ -347,6 +356,7 @@
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
     "ferramenta_escala": "none",
-    "ferramenta_contrato": "none"
+    "ferramenta_contrato": "none",
+    "ferramenta_trilha": "none"
   }
 }

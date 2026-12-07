@@ -5,6 +5,7 @@ import { Button } from "@/components/Button";
 import { DocumentoMarkdown } from "@/components/DocumentoMarkdown";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
+import { AprendaComoFazer } from "@/components/AprendaComoFazer";
 import { AVISO_DE_APOIO } from "@/lib/escala";
 import { escaparMarkdown } from "@/lib/markdown";
 import { montarRegimento, nadaTocado } from "@/lib/regimento";
@@ -84,6 +85,7 @@ export function RegimentoAssistentePage() {
         {AVISO_DE_APOIO} O texto-base é um esqueleto A VALIDAR JURIDICAMENTE. Jornada, horários e a forma do ponto entram como campos, preenchidos ao
         gerar.
       </p>
+      <AprendaComoFazer tela="regimento" />
 
       <div className="contrato-editor">
         <div>

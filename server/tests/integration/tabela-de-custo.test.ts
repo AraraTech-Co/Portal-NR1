@@ -19,7 +19,7 @@ const ORG_ID = "aaaaaaaa-0001-4000-8000-000000000001";
 const SENHA = "teste1234";
 const MODULO = "ferramenta_custo";
 /** Os módulos de plano que o router das ferramentas usa: o inventário contrata e descontrata todos. [F1B] */
-const MODULOS = [MODULO, "ferramenta_desligamento", "ferramenta_escala", "ferramenta_contrato"];
+const MODULOS = [MODULO, "ferramenta_desligamento", "ferramenta_escala", "ferramenta_contrato", "ferramenta_trilha"];
 const URL = "/api/ferramentas/custo/tabelas";
 const as = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -128,11 +128,12 @@ function rotas() {
 }
 
 describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]", () => {
-  it("o router tem as rotas das tabelas, das regras de rescisão, do checklist de desligamento, das escalas e do contrato", () => {
+  it("o router tem as rotas das tabelas, das regras de rescisão, do checklist de desligamento, das escalas, do contrato e da trilha", () => {
     const REGRAS = "/api/ferramentas/custo/regras-de-rescisao";
     const D = "/api/ferramentas/desligamento";
     const E = "/api/ferramentas/escala";
     const C = "/api/ferramentas/contrato";
+    const T = "/api/ferramentas/trilha";
     const X = "00000000-0000-4000-8000-000000000000";
     expect(rotas().map((r) => `${r.metodo} ${r.caminho}`)).toEqual([
       `get ${URL}`,
@@ -183,6 +184,8 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `post ${C}/documentos`,
       `get ${C}/documentos/${X}`,
       `post ${C}/documentos/${X}/ciencia`,
+      `get ${T}`,
+      `post ${T}/${X}/adicionar`,
     ]);
   });
 
@@ -220,16 +223,24 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     expect(await prisma.schedule.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
     expect(await prisma.docTemplate.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
     expect(await prisma.generatedDocument.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
+    expect(await prisma.training.findMany({ where: { organizationId: ORG_ID, baseKey: { not: null } } })).toEqual([]);
   });
 
   it("o nível de cada rota: com um papel que só lê, as de leitura abrem e as que gravam dão 403", async () => {
     // Nenhum papel só lê as ferramentas hoje. Enquanto o teste roda, o SST ganha leitura na matriz que a guarda consulta.
     const linha = (matriz as Record<string, Record<string, string>>).sst;
-    expect([linha.ferramenta_custo, linha.ferramenta_desligamento, linha.ferramenta_escala, linha.ferramenta_contrato]).toEqual(["none", "none", "none", "none"]);
+    expect([linha.ferramenta_custo, linha.ferramenta_desligamento, linha.ferramenta_escala, linha.ferramenta_contrato, linha.ferramenta_trilha]).toEqual([
+      "none",
+      "none",
+      "none",
+      "none",
+      "none",
+    ]);
     linha.ferramenta_custo = "read";
     linha.ferramenta_desligamento = "read";
     linha.ferramenta_escala = "read";
     linha.ferramenta_contrato = "read";
+    linha.ferramenta_trilha = "read";
     /* As leituras de documento gerado também exigem ler a folha, que o SST não lê: 403 mesmo com a matriz aberta. [B3] */
     const LEEM_A_FOLHA = /^\/api\/ferramentas\/contrato\/documentos/;
     try {
@@ -248,6 +259,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       linha.ferramenta_desligamento = "none";
       linha.ferramenta_escala = "none";
       linha.ferramenta_contrato = "none";
+      linha.ferramenta_trilha = "none";
     }
     expect(await prisma.checklistTemplate.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);
     expect(await prisma.shiftPattern.findMany({ where: { organizationId: ORG_ID } })).toEqual([]);

@@ -18,6 +18,7 @@ import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
+import { AprendaComoFazer } from "@/components/AprendaComoFazer";
 import { useModuleAccess } from "@/lib/module-access";
 import { dataBr } from "./custo-comum";
 import "@/components/data-table.css";
@@ -50,6 +51,7 @@ export function DesligamentoPage() {
   return (
     <div className="deslig-pagina">
       <PageHeader title="Checklist de desligamento" description="O que fazer depois de registrar o desligamento, com quem fez e quando." />
+      <AprendaComoFazer tela="desligamento" />
       <div className="form-actions" role="tablist">
         <Button type="button" variant={aba === "abertos" ? undefined : "secondary"} onClick={() => setAba("abertos")}>
           Em aberto

@@ -18,6 +18,7 @@ import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
+import { AprendaComoFazer } from "@/components/AprendaComoFazer";
 import { AVISO_DE_APOIO } from "@/lib/escala";
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
@@ -64,6 +65,7 @@ export function ContratosPage() {
       <p className="contrato-aviso">
         {AVISO_DE_APOIO} Os modelos ainda não foram validados juridicamente: todo documento sai como rascunho, com marca d'água.
       </p>
+      <AprendaComoFazer tela="contratos" />
       <div className="contrato-abas" role="tablist">
         <button type="button" role="tab" aria-selected={aba === "modelos"} onClick={() => setParams({})}>
           Modelos

@@ -280,6 +280,9 @@ export const fetchTrainings = () =>
       kind: string;
       /** "MANAGEMENT" é o curso da gestão; só a gestão o recebe. [F4-1] */
       audience: string;
+      /** O módulo da trilha-base de onde o curso foi copiado, e a versão; nulos no curso feito à mão. [F4-2] */
+      baseKey: string | null;
+      baseVersion: number | null;
       durationMinutes: number;
       passingScore: number;
       archivedAt: string | null;
