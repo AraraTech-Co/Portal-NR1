@@ -4,10 +4,10 @@ import prisma from "../model/prisma";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { profileScope, scopeOfRequest } from "../helper/unit-scope";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 class OrgMembersController {

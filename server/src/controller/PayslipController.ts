@@ -36,6 +36,7 @@ import {
   scopeOfRequest,
   type UnitScope,
 } from "../helper/unit-scope";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -44,8 +45,7 @@ function fail(res: Response, err: unknown) {
     });
     return;
   }
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 function isRh(req: AuthRequest): boolean {

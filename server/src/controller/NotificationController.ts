@@ -4,10 +4,10 @@ import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { canReadModule } from "../helper/module-access";
 import { moduloDaRota } from "../helper/rota-do-modulo";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 /** A caixa de avisos da pessoa. Cada um vê só a sua. [S3-A] [S3-G] [S4-G] */

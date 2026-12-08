@@ -31,10 +31,10 @@ import {
   seesAction,
   type UnitScope,
 } from "../helper/unit-scope";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 /** Quem “executou” a ação: assignee se houver, senão quem criou. */

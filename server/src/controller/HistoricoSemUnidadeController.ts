@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 import prisma from "../model/prisma";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 /**
  * Histórico sem unidade: a central classifica, a partir da ficha. [C3-7]
@@ -296,8 +297,7 @@ async function propostas(db: Db, orgId: string, userIds: string[]): Promise<Map<
 }
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 class HistoricoSemUnidadeController {

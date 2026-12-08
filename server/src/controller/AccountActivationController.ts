@@ -12,6 +12,7 @@ import {
 } from "../helper/auth-attempts";
 import type { AuthRequest } from "../types/auth";
 import { scopeOfRequest } from "../helper/unit-scope";
+import { responderFalha } from "../helper/falha";
 
 /**
  * Painel de ativação das contas e as ações sobre ele. [C1-7]
@@ -37,8 +38,7 @@ export type ActivationSituation =
   | "AWAITING";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 /** Master, Dono, RH e Gerente geral — os que cuidam de Conta e usuários. [D1] [GG] */

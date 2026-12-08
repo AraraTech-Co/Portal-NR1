@@ -11,10 +11,10 @@ import { cnpjOrNull } from "../helper/cnpj";
 import type { AuthRequest } from "../types/auth";
 import { chaveDoCargo } from "../helper/chave-do-cargo";
 import { cuidaDaFilial } from "../helper/module-access";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 function httpError(status: number, message: string) {
