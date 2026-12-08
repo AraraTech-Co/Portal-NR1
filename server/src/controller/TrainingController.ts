@@ -24,6 +24,14 @@ function blank(v?: string | null) {
   return v && v.trim() !== "" ? v.trim() : null;
 }
 
+/** Algum texto do corpo tem o caractere nulo, que o Postgres não grava (nem no jsonb). */
+function temCaractereNulo(v: unknown): boolean {
+  if (typeof v === "string") return v.includes("\u0000");
+  if (Array.isArray(v)) return v.some(temCaractereNulo);
+  if (v !== null && typeof v === "object") return Object.values(v).some(temCaractereNulo);
+  return false;
+}
+
 /** Padrão da nota mínima quando o RH não informa. [S4-K] */
 const DEFAULT_PASSING_SCORE = 70;
 
@@ -537,6 +545,10 @@ class TrainingController {
         }>;
       };
 
+      if (temCaractereNulo(req.body)) {
+        res.status(400).json({ message: "O texto não pode ter o caractere nulo." });
+        return;
+      }
       if (!title?.trim()) {
         res.status(400).json({ message: "Informe title." });
         return;
