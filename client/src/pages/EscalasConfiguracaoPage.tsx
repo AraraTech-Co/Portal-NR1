@@ -11,6 +11,7 @@ import {
   type PadraoDeEscala,
   type RegrasDaEscala,
 } from "@/api/ferramenta-escala";
+import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Dialog } from "@/components/Dialog";
@@ -332,6 +333,7 @@ function EditorDePadrao(props: { atual: PadraoDeEscala | null; aoFechar: () => v
   const [observacao, setObservacao] = useState(a?.observacao ?? "");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const ajudaHoras = useAjuda("escala.padrao_horas");
   const primeiro = useRef<HTMLInputElement>(null);
   useEffect(() => primeiro.current?.focus(), []);
 
@@ -376,24 +378,23 @@ function EditorDePadrao(props: { atual: PadraoDeEscala | null; aoFechar: () => v
             <input ref={primeiro} type="text" maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: 6x1 da loja" />
           </label>
           <label className="form-field">
-            Horas por dia (opcional)
+            <RotuloDoCampo ajuda={ajudaHoras}>Horas por dia (opcional)</RotuloDoCampo>
             <input
+              {...ajudaHoras.campo}
               type="text"
               inputMode="numeric"
               maxLength={5}
               value={horario}
               onChange={(e) => setHorario(e.target.value)}
               placeholder="08:00"
-              aria-describedby="padrao-horas-ajuda"
             />
-            <span id="padrao-horas-ajuda" className="padrao-ajuda">
-              Vazio: o padrão não marca horas.
-            </span>
           </label>
         </div>
 
         <fieldset className="padrao-bloco">
-          <legend>Formato</legend>
+          <legend>
+            Formato <AjudaSolta chave="escala.padrao_formato" rotulo="Formato" />
+          </legend>
           <div className="padrao-segmentos" role="radiogroup" aria-label="Formato">
             {(
               [
@@ -511,6 +512,11 @@ function Regras({ podeGravar }: { podeGravar: boolean }) {
   const [form, setForm] = useState({ dias: "", domingos: "", minutos: "" });
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  const ajuda = {
+    dias: useAjuda("escala.regra_dias"),
+    domingos: useAjuda("escala.regra_domingos"),
+    minutos: useAjuda("escala.regra_minutos"),
+  };
 
   useEffect(() => {
     fetchRegrasDaEscala()
@@ -544,12 +550,13 @@ function Regras({ podeGravar }: { podeGravar: boolean }) {
       {regras && (
         <div className="escala-form">
           <label className="form-field">
-            Dias seguidos de trabalho, no máximo
-            <input type="number" min={1} max={10000} value={form.dias} disabled={!podeGravar} onChange={(e) => setForm({ ...form, dias: e.target.value })} />
+            <RotuloDoCampo ajuda={ajuda.dias}>Dias seguidos de trabalho, no máximo</RotuloDoCampo>
+            <input type="number" {...ajuda.dias.campo} min={1} max={10000} value={form.dias} disabled={!podeGravar} onChange={(e) => setForm({ ...form, dias: e.target.value })} />
           </label>
           <label className="form-field">
-            Domingos trabalhados seguidos, no máximo
+            <RotuloDoCampo ajuda={ajuda.domingos}>Domingos trabalhados seguidos, no máximo</RotuloDoCampo>
             <input
+              {...ajuda.domingos.campo}
               type="number"
               min={1}
               max={10000}
@@ -559,8 +566,9 @@ function Regras({ podeGravar }: { podeGravar: boolean }) {
             />
           </label>
           <label className="form-field">
-            Minutos na semana, no máximo
+            <RotuloDoCampo ajuda={ajuda.minutos}>Minutos na semana, no máximo</RotuloDoCampo>
             <input
+              {...ajuda.minutos.campo}
               type="number"
               min={1}
               max={10000}

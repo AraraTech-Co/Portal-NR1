@@ -12,6 +12,7 @@ import {
   type ModeloNaLista,
   type TipoDeModelo,
 } from "@/api/ferramenta-contrato";
+import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Dialog } from "@/components/Dialog";
@@ -169,6 +170,7 @@ function NovoModelo({ onClose }: { onClose: () => void }) {
   const [nome, setNome] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const ajudaBase = useAjuda("contrato.modelo_base");
 
   useEffect(() => {
     fetchModelosBase()
@@ -208,8 +210,8 @@ function NovoModelo({ onClose }: { onClose: () => void }) {
         {!bases && <LoadingState label="Carregando…" />}
         {bases && (
           <label className="form-field">
-            Modelo-base (A VALIDAR JURIDICAMENTE)
-            <select value={base} onChange={(e) => setBase(e.target.value)}>
+            <RotuloDoCampo ajuda={ajudaBase}>Modelo-base (A VALIDAR JURIDICAMENTE)</RotuloDoCampo>
+            <select value={base} {...ajudaBase.campo} onChange={(e) => setBase(e.target.value)}>
               {bases.map((b) => (
                 <option key={b.chave} value={b.chave}>
                   {b.nome} (versão {b.versao})

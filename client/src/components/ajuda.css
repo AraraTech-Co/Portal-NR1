@@ -1,0 +1,102 @@
+/* O "i" de ajuda e o balão. [U3] */
+
+.ajuda-rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* Desenho de 16 px, área de toque de 24 px. */
+.ajuda-i {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--muted-foreground);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: 600 0.65rem/1 Georgia, "Times New Roman", serif;
+  font-style: italic;
+  cursor: help;
+  flex: none;
+}
+
+.ajuda-i::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+.ajuda-i:hover,
+.ajuda-i[aria-expanded="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.ajuda-i:focus-visible {
+  outline: 2px solid var(--ring, var(--primary));
+  outline-offset: 2px;
+}
+
+.ajuda-balao {
+  box-sizing: border-box;
+  max-width: min(20rem, calc(100vw - 16px));
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius);
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  cursor: auto;
+}
+
+/* Popover: o navegador centraliza por padrão; aqui a posição vem do código. */
+.ajuda-balao[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ajuda-balao[popover]:popover-open {
+    animation: ajuda-aparece 120ms ease-out;
+  }
+}
+
+@keyframes ajuda-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+/* Fechado, o popover some (o navegador já faz; aqui fica explícito). */
+.ajuda-balao[popover]:not(:popover-open) {
+  display: none;
+}
+
+/* Sem Popover API: o texto entra no fluxo, abaixo do campo. */
+.ajuda-balao.ajuda-em-linha {
+  display: block;
+  order: 99;
+  max-width: none;
+  background: var(--muted, #f2f2f2);
+  color: var(--foreground);
+}
+
+/* Rótulo em linha (caixa de marcar): o texto quebra para a linha de baixo.
+   No rótulo em coluna não: lá a quebra abriria uma segunda coluna. */
+label:has(> input[type="checkbox"]):has(> .ajuda-em-linha) {
+  flex-wrap: wrap;
+}
+label:has(> input[type="checkbox"]) > .ajuda-em-linha {
+  flex-basis: 100%;
+}

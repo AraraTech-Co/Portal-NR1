@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ROTULO_DO_TIPO, arquivarModelo, atualizarModelo, fetchModelo, type Modelo } from "@/api/ferramenta-contrato";
+import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { DocumentoMarkdown } from "@/components/DocumentoMarkdown";
 import { LoadingState } from "@/components/LoadingState";
@@ -36,6 +37,7 @@ export function ContratoModeloPage() {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const ajudaTexto = useAjuda("contrato.texto");
 
   function carregar(m: Modelo) {
     setModelo(m);
@@ -138,8 +140,8 @@ export function ContratoModeloPage() {
 
       <div className="contrato-editor">
         <label className="form-field">
-          Texto (Markdown)
-          <textarea value={corpo} disabled={!editavel} spellCheck onChange={(e) => setCorpo(e.target.value)} />
+          <RotuloDoCampo ajuda={ajudaTexto}>Texto (Markdown)</RotuloDoCampo>
+          <textarea {...ajudaTexto.campo} value={corpo} disabled={!editavel} spellCheck onChange={(e) => setCorpo(e.target.value)} />
         </label>
         <div>
           <strong>Prévia</strong>

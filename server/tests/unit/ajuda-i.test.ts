@@ -1,0 +1,270 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+/* O React e o react-dom do próprio cliente: o servidor não tem React. */
+import { createElement } from "../../../client/node_modules/react/index.js";
+import { renderToStaticMarkup } from "../../../client/node_modules/react-dom/server.node.js";
+import { AjudaSolta, RotuloDoCampo, useAjuda } from "../../../client/src/components/Ajuda.tsx";
+import { CATALOGO_DE_AJUDA, type ChaveDeAjuda } from "../../../client/src/lib/ajuda";
+import {
+  BALAO_FECHADO,
+  ESPACO_DO_BALAO,
+  MARGEM_DA_TELA,
+  esconderBalao,
+  juntarIds,
+  modoDoBalao,
+  mostrarBalao,
+  posicaoDoBalao,
+  proximoEstado,
+  type EventoDoBalao,
+} from "../../../client/src/lib/ajuda/balao";
+import { EXCECOES_DE_PRAZO, TAMANHO_MAXIMO_DA_AJUDA, problemasDoCatalogo } from "../../../client/src/lib/ajuda/regras";
+
+/**
+ * O "i" de ajuda das Ferramentas de RH (U3-0): o catálogo não traz prazo nem
+ * percentual, o balão abre e fecha certo com mouse, teclado e toque, o campo
+ * é nomeado pelo rótulo e descrito pelo texto, e toda chave está numa tela.
+ */
+
+const CATALOGO = CATALOGO_DE_AJUDA as Record<string, string>;
+
+describe("catálogo do i", () => {
+  it("tem as 58 chaves do inventário e nenhum problema", () => {
+    expect(Object.keys(CATALOGO)).toHaveLength(58);
+    expect(problemasDoCatalogo(CATALOGO, EXCECOES_DE_PRAZO)).toEqual([]);
+  });
+
+  it("recusa prazo em número, por extenso e percentual", () => {
+    for (const texto of ["Vence em 30 dias.", "Conta 12 meses.", "Até 2 anos de casa.", "Multa de 40%.", "Quarenta por cento.", "Em trinta dias.", "Um ano completo."]) {
+      expect(problemasDoCatalogo({ "x.y": texto }, []), texto).toEqual(["x.y: prazo ou percentual no texto"]);
+    }
+  });
+
+  it("aceita texto sem prazo, inclusive com número que não é prazo", () => {
+    expect(problemasDoCatalogo({ "x.y": "Frações como 1/12. Vira a linha 13º salário. Um paga tudo; zero não paga." }, [])).toEqual([]);
+  });
+
+  it("recusa texto vazio e texto longo", () => {
+    expect(problemasDoCatalogo({ "x.y": "  " }, [])).toEqual(["x.y: texto vazio"]);
+    expect(problemasDoCatalogo({ "x.y": "a".repeat(TAMANHO_MAXIMO_DA_AJUDA + 1) }, [])).toEqual([`x.y: ${TAMANHO_MAXIMO_DA_AJUDA + 1} caracteres`]);
+    expect(problemasDoCatalogo({ "x.y": "a".repeat(TAMANHO_MAXIMO_DA_AJUDA) }, [])).toEqual([]);
+  });
+
+  it("exceção cobre só o trecho dela; outro prazo no mesmo texto reprova", () => {
+    const motivo = "limite do próprio sistema";
+    expect(problemasDoCatalogo({ "x.y": "De 2 a 60 dias." }, [{ chave: "x.y", trecho: "2 a 60 dias", motivo }])).toEqual([]);
+    expect(problemasDoCatalogo({ "x.y": "De 2 a 60 dias. Vence em 5 dias." }, [{ chave: "x.y", trecho: "2 a 60 dias", motivo }])).toEqual([
+      "x.y: prazo ou percentual no texto",
+    ]);
+  });
+
+  it("exceção que sobrou, sem motivo ou de chave que não existe reprova", () => {
+    expect(problemasDoCatalogo({ "x.y": "Sem número." }, [{ chave: "x.y", trecho: "60 dias", motivo: "m" }])).toEqual([
+      'x.y: exceção desnecessária, o texto não tem mais "60 dias"',
+    ]);
+    expect(problemasDoCatalogo({ "x.y": "Uma regra." }, [{ chave: "x.y", trecho: "Uma regra", motivo: "m" }])).toEqual([
+      'x.y: exceção desnecessária, "Uma regra" não casa com as regras',
+    ]);
+    expect(problemasDoCatalogo({ "x.y": "Em 60 dias." }, [{ chave: "x.y", trecho: "60 dias", motivo: " " }])).toEqual(["x.y: exceção sem motivo"]);
+    expect(problemasDoCatalogo({}, [{ chave: "x.z", trecho: "60 dias", motivo: "m" }])).toEqual(["x.z: exceção para chave que não existe"]);
+  });
+});
+
+const correr = (...eventos: EventoDoBalao[]) => eventos.reduce(proximoEstado, BALAO_FECHADO);
+
+describe("estado do balão", () => {
+  it("mouse: passar em cima abre e sair fecha", () => {
+    const aberto = correr({ tipo: "ponteiro", ponteiro: "mouse" }, { tipo: "entrar", ponteiro: "mouse" });
+    expect(aberto.aberto).toBe(true);
+    expect(proximoEstado(aberto, { tipo: "sair", ponteiro: "mouse" }).aberto).toBe(false);
+  });
+
+  it("mouse: clique fixa, sair não fecha, segundo clique fecha", () => {
+    const fixo = correr({ tipo: "entrar", ponteiro: "mouse" }, { tipo: "ponteiro", ponteiro: "mouse" }, { tipo: "foco" }, { tipo: "clique" });
+    expect(fixo).toMatchObject({ aberto: true, fixo: true });
+    const saiu = proximoEstado(fixo, { tipo: "sair", ponteiro: "mouse" });
+    expect(saiu.aberto).toBe(true);
+    expect(proximoEstado(saiu, { tipo: "desfoco" }).aberto).toBe(true);
+    expect(proximoEstado(saiu, { tipo: "clique" })).toMatchObject({ aberto: false, fixo: false });
+  });
+
+  it("toque: a sequência real do navegador termina aberta, e o segundo toque fecha", () => {
+    const toque: EventoDoBalao[] = [
+      { tipo: "entrar", ponteiro: "touch" },
+      { tipo: "ponteiro", ponteiro: "touch" },
+      { tipo: "sair", ponteiro: "touch" },
+      { tipo: "entrar" }, // mouseenter de compatibilidade
+      { tipo: "foco" },
+      { tipo: "clique" },
+    ];
+    const aberto = correr(...toque);
+    expect(aberto.aberto).toBe(true);
+    const fechado = toque.slice(1).reduce(proximoEstado, aberto);
+    expect(fechado.aberto).toBe(false);
+  });
+
+  it("toque: aberto pelo toque não fica preso; o foco saindo fecha", () => {
+    const aberto = correr({ tipo: "ponteiro", ponteiro: "touch" }, { tipo: "clique" });
+    expect(aberto).toMatchObject({ aberto: true, fixo: false });
+    expect(proximoEstado(aberto, { tipo: "desfoco" }).aberto).toBe(false);
+  });
+
+  it("toque: entrar sem ponteiro e foco não abrem sozinhos", () => {
+    const depoisDoToque = correr({ tipo: "ponteiro", ponteiro: "touch" });
+    expect(proximoEstado(depoisDoToque, { tipo: "entrar" }).aberto).toBe(false);
+    expect(proximoEstado(depoisDoToque, { tipo: "foco" }).aberto).toBe(false);
+    expect(proximoEstado({ ...depoisDoToque, aberto: true }, { tipo: "sair" }).aberto).toBe(true);
+  });
+
+  it("teclado: Tab abre, sair do campo fecha; tecla depois de toque volta a abrir no foco", () => {
+    const foco = correr({ tipo: "tecla" }, { tipo: "foco" });
+    expect(foco.aberto).toBe(true);
+    expect(proximoEstado(foco, { tipo: "desfoco" }).aberto).toBe(false);
+    expect(correr({ tipo: "ponteiro", ponteiro: "touch" }, { tipo: "tecla" }, { tipo: "foco" }).aberto).toBe(true);
+  });
+
+  it("Esc e clique fora fecham e soltam, mesmo fixo", () => {
+    const fixo = correr({ tipo: "foco" }, { tipo: "clique" });
+    expect(fixo.fixo).toBe(true);
+    expect(proximoEstado(fixo, { tipo: "esc" })).toEqual({ ...fixo, aberto: false, fixo: false });
+    expect(proximoEstado(fixo, { tipo: "fora" })).toEqual({ ...fixo, aberto: false, fixo: false });
+  });
+});
+
+describe("posição do balão", () => {
+  const janela = { width: 400, height: 800 };
+  const balao = { width: 200, height: 60 };
+
+  it("acima do i, centrado", () => {
+    const p = posicaoDoBalao({ top: 300, left: 190, width: 20, height: 20 }, balao, janela);
+    expect(p).toEqual({ top: 300 - ESPACO_DO_BALAO - 60, left: 100, lado: "acima" });
+  });
+
+  it("abaixo quando não cabe acima", () => {
+    const p = posicaoDoBalao({ top: 40, left: 190, width: 20, height: 20 }, balao, janela);
+    expect(p).toEqual({ top: 40 + 20 + ESPACO_DO_BALAO, left: 100, lado: "abaixo" });
+    expect(posicaoDoBalao({ top: MARGEM_DA_TELA + ESPACO_DO_BALAO + 60, left: 190, width: 20, height: 20 }, balao, janela).lado).toBe("acima");
+  });
+
+  it("preso dentro da tela nas duas bordas", () => {
+    expect(posicaoDoBalao({ top: 300, left: 0, width: 20, height: 20 }, balao, janela).left).toBe(MARGEM_DA_TELA);
+    expect(posicaoDoBalao({ top: 300, left: 390, width: 20, height: 20 }, balao, janela).left).toBe(400 - 200 - MARGEM_DA_TELA);
+  });
+});
+
+describe("sem Popover API", () => {
+  it("o modo vem da existência da função", () => {
+    expect(modoDoBalao({ showPopover: () => undefined })).toBe("popover");
+    expect(modoDoBalao({})).toBe("em-linha");
+    expect(modoDoBalao({ showPopover: true })).toBe("em-linha");
+    expect(modoDoBalao(null)).toBe("em-linha");
+  });
+
+  it("mostrar e esconder num elemento sem a API não lançam e não chamam nada", () => {
+    expect(() => mostrarBalao({}, "popover")).not.toThrow();
+    expect(() => esconderBalao({}, "popover")).not.toThrow();
+    const chamadas: string[] = [];
+    const el = { showPopover: () => chamadas.push("mostrar"), hidePopover: () => chamadas.push("esconder") };
+    mostrarBalao(el, "em-linha");
+    esconderBalao(el, "em-linha");
+    expect(chamadas).toEqual([]);
+    mostrarBalao(el, "popover");
+    esconderBalao(el, "popover");
+    expect(chamadas).toEqual(["mostrar", "esconder"]);
+  });
+
+  it("juntarIds tira os vazios", () => {
+    expect(juntarIds("a", false, null, "", "b")).toBe("a b");
+    expect(juntarIds(undefined, false)).toBeUndefined();
+  });
+});
+
+/** Atributos de cada elemento com id, e o texto dentro dele. */
+function porId(html: string) {
+  const mapa = new Map<string, string>();
+  for (const m of html.matchAll(/<(\w+)[^>]*\sid="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)) mapa.set(m[2], m[3].replace(/<[^>]+>/g, ""));
+  return mapa;
+}
+const atributo = (html: string, tag: string, nome: string) => html.match(new RegExp(`<${tag}\\b[^>]*\\s${nome}="([^"]*)"`))?.[1];
+
+function Campo({ chave }: { chave?: ChaveDeAjuda }) {
+  const ajuda = useAjuda(chave);
+  return createElement(
+    "label",
+    null,
+    createElement(RotuloDoCampo, { ajuda }, "Salário bruto mensal"),
+    createElement("input", { ...ajuda.campo }),
+  );
+}
+
+describe("o campo com o i, renderizado", () => {
+  const html = renderToStaticMarkup(createElement(Campo, { chave: "custo.salario" }));
+  const ids = porId(html);
+
+  it("o campo é nomeado só pelo rótulo e descrito pelo texto do catálogo", () => {
+    const rotulo = atributo(html, "input", "aria-labelledby")!;
+    const texto = atributo(html, "input", "aria-describedby")!;
+    expect(ids.get(rotulo)).toBe("Salário bruto mensal");
+    expect(ids.get(texto)).toBe(CATALOGO["custo.salario"]);
+  });
+
+  it("o botão diz Ajuda e o nome do campo, e é descrito pelo mesmo texto", () => {
+    const [proprio, rotulo] = atributo(html, "button", "aria-labelledby")!.split(" ");
+    expect(atributo(html, "button", "aria-label")).toBe("Ajuda:");
+    expect(atributo(html, "button", "id")).toBe(proprio);
+    expect(ids.get(rotulo)).toBe("Salário bruto mensal");
+    expect(atributo(html, "button", "aria-describedby")).toBe(atributo(html, "input", "aria-describedby"));
+    expect(atributo(html, "button", "type")).toBe("button");
+    expect(atributo(html, "button", "aria-expanded")).toBe("false");
+  });
+
+  it("fechado e sem Popover API, o texto aparece uma vez só (no oculto)", () => {
+    expect(html.split(CATALOGO["custo.salario"]).length - 1).toBe(1);
+    expect(html).not.toContain("ajuda-balao");
+  });
+
+  it("sem chave, nada de i nem de aria", () => {
+    const sem = renderToStaticMarkup(createElement(Campo, {}));
+    expect(sem).toBe("<label><span>Salário bruto mensal</span><input/></label>");
+  });
+
+  it("o i solto: o texto e o nome ficam fora do título onde ele mora", () => {
+    const solto = renderToStaticMarkup(createElement("h4", null, "Encargos ", createElement(AjudaSolta, { chave: "custo.encargo", rotulo: "Encargos" })));
+    const idsSolto = porId(solto);
+    const [, rotulo] = atributo(solto, "button", "aria-labelledby")!.split(" ");
+    const texto = atributo(solto, "button", "aria-describedby")!;
+    expect(idsSolto.get(rotulo)).toBe("Encargos");
+    expect(idsSolto.get(texto)).toBe(CATALOGO["custo.encargo"]);
+    expect(solto).toMatch(new RegExp(`id="${texto}" hidden`));
+    expect(solto).toMatch(new RegExp(`id="${rotulo}" hidden`));
+  });
+});
+
+const semComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+const CLIENTE = join(__dirname, "../../../client/src");
+const telas = readdirSync(join(CLIENTE, "pages"))
+  .filter((f) => f.endsWith(".tsx"))
+  .map((f) => ({ f, codigo: semComentarios(readFileSync(join(CLIENTE, "pages", f), "utf8")) }));
+
+describe("fiação nas telas", () => {
+  it("toda chave do catálogo está em alguma tela", () => {
+    const sobrando = Object.keys(CATALOGO).filter((c) => !telas.some((t) => t.codigo.includes(`"${c}"`)));
+    expect(sobrando).toEqual([]);
+  });
+
+  it("só o balao.ts chama showPopover e hidePopover", () => {
+    const arquivos = [
+      ...telas,
+      { f: "components/Ajuda.tsx", codigo: semComentarios(readFileSync(join(CLIENTE, "components/Ajuda.tsx"), "utf8")) },
+    ];
+    expect(arquivos.filter((a) => /\.(show|hide)Popover\(/.test(a.codigo)).map((a) => a.f)).toEqual([]);
+  });
+
+  it("o title da grade virou i e a dica de horas saiu da tela", () => {
+    const escala = telas.find((t) => t.f === "EscalaPage.tsx")!.codigo;
+    expect(escala).not.toContain("title=\"Dias de trabalho sem horário");
+    const configuracao = telas.find((t) => t.f === "EscalasConfiguracaoPage.tsx")!.codigo;
+    expect(configuracao).not.toContain("padrao-horas-ajuda");
+    expect(configuracao).not.toContain("Vazio: o padrão não marca horas.");
+  });
+});

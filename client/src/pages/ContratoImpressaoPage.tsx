@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { enviarParaCiencia, fetchDocumento, type Documento } from "@/api/ferramenta-contrato";
 import { useModuleAccess } from "@/lib/module-access";
+import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { DocumentoMarkdown } from "@/components/DocumentoMarkdown";
 import { LoadingState } from "@/components/LoadingState";
@@ -33,6 +34,7 @@ export function ContratoImpressaoPage() {
   const [enviando, setEnviando] = useState(false);
   const [erroDoEnvio, setErroDoEnvio] = useState<string | null>(null);
   const { canWrite: publicaDocumentos } = useModuleAccess("documentos_rh");
+  const ajudaSalario = useAjuda("contrato.salario_impressao");
 
   useEffect(() => {
     fetchDocumento(id)
@@ -97,8 +99,9 @@ export function ContratoImpressaoPage() {
         </Link>
         {temSalario && (
           <label className="form-field contrato-salario">
-            Salário (só na impressão, não é gravado)
+            <RotuloDoCampo ajuda={ajudaSalario}>Salário (só na impressão, não é gravado)</RotuloDoCampo>
             <input
+              {...ajudaSalario.campo}
               type="text"
               name="salario-na-impressao"
               autoComplete="off"

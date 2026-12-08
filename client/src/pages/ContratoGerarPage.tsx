@@ -12,6 +12,7 @@ import {
 } from "@/api/ferramenta-contrato";
 import { fetchEstablishments, type Establishment } from "@/api/operation";
 import { useAuth } from "@/auth/AuthContext";
+import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { DocumentoMarkdown } from "@/components/DocumentoMarkdown";
 import { LoadingState } from "@/components/LoadingState";
@@ -69,6 +70,8 @@ export function ContratoGerarPage() {
   const [previa, setPrevia] = useState<Previa | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const ajudaAlvo = useAjuda("contrato.alvo_regimento");
+  const ajudaCanal = useAjuda("contrato.canal");
 
   const regimento = modelo?.tipo === "INTERNAL_RULES";
 
@@ -160,8 +163,9 @@ export function ContratoGerarPage() {
           {!filiais && <LoadingState label="Carregando as filiais…" />}
           {filiais && (
             <label className="form-field">
-              Empresa inteira ou uma filial
+              <RotuloDoCampo ajuda={ajudaAlvo}>Empresa inteira ou uma filial</RotuloDoCampo>
               <select
+                {...ajudaAlvo.campo}
                 value={alvo?.tipo === "regimento" ? (alvo.filial ?? "") : "-"}
                 onChange={(e) => void escolher({ tipo: "regimento", filial: e.target.value === "" ? null : e.target.value })}
               >
@@ -222,8 +226,8 @@ export function ContratoGerarPage() {
           {pedidosEditaveis.length === 0 && !pedeCanal && <p>Nada: o cadastro tem tudo o que o modelo usa.</p>}
           {pedeCanal && (
             <label className="form-field">
-              Canal de denúncia (endereço desta empresa)
-              <input value={canal} readOnly />
+              <RotuloDoCampo ajuda={ajudaCanal}>Canal de denúncia (endereço desta empresa)</RotuloDoCampo>
+              <input {...ajudaCanal.campo} value={canal} readOnly />
             </label>
           )}
           {daFicha.length > 0 && (

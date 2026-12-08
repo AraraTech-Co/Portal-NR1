@@ -392,10 +392,6 @@ button.escala-celula:focus-visible {
   width: 2.1rem;
 }
 .padrao-fita-texto,
-.padrao-ajuda {
-  font-size: 0.78rem;
-  color: var(--muted-foreground);
-}
 
 .padrao-interruptor-celula {
   display: flex;
@@ -557,9 +553,6 @@ button.escala-celula:focus-visible {
 .escala-celula.padrao-dia {
   width: 3rem;
   height: 2.2rem;
-}
-.padrao-dias .padrao-ajuda {
-  flex-basis: 100%;
 }
 .padrao-ciclo {
   display: flex;

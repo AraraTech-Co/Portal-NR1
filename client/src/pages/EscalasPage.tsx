@@ -11,6 +11,7 @@ import {
 } from "@/api/ferramenta-escala";
 import { fetchEstablishments, fetchSectors, type Establishment, type Sector } from "@/api/operation";
 import { Button } from "@/components/Button";
+import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
@@ -121,6 +122,13 @@ function NovaEscala() {
   const [defasagem, setDefasagem] = useState<Record<string, string>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const ajuda = {
+    filial: useAjuda("escala.filial"),
+    setor: useAjuda("escala.setor"),
+    padrao: useAjuda("escala.padrao"),
+    cobertura: useAjuda("escala.cobertura"),
+    feriado: useAjuda("escala.trabalha_feriado"),
+  };
 
   useEffect(() => {
     fetchEstablishments()
@@ -197,8 +205,8 @@ function NovaEscala() {
       <h2>Nova escala</h2>
       <div className="escala-form">
         <label className="form-field">
-          Filial
-          <select value={filial} onChange={(e) => setFilial(e.target.value)}>
+          <RotuloDoCampo ajuda={ajuda.filial}>Filial</RotuloDoCampo>
+          <select value={filial} {...ajuda.filial.campo} onChange={(e) => setFilial(e.target.value)}>
             <option value="">— escolha —</option>
             {filiais.map((f) => (
               <option key={f.id} value={f.id}>
@@ -208,8 +216,8 @@ function NovaEscala() {
           </select>
         </label>
         <label className="form-field">
-          Setor (opcional)
-          <select value={setor} onChange={(e) => setSetor(e.target.value)} disabled={!filial}>
+          <RotuloDoCampo ajuda={ajuda.setor}>Setor (opcional)</RotuloDoCampo>
+          <select value={setor} {...ajuda.setor.campo} onChange={(e) => setSetor(e.target.value)} disabled={!filial}>
             <option value="">Filial inteira</option>
             {setores.map((s) => (
               <option key={s.id} value={s.id}>
@@ -223,8 +231,8 @@ function NovaEscala() {
           <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
         </label>
         <label className="form-field">
-          Padrão
-          <select value={padrao} onChange={(e) => setPadrao(e.target.value)}>
+          <RotuloDoCampo ajuda={ajuda.padrao}>Padrão</RotuloDoCampo>
+          <select value={padrao} {...ajuda.padrao.campo} onChange={(e) => setPadrao(e.target.value)}>
             {(padroes ?? []).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.nome}
@@ -234,11 +242,12 @@ function NovaEscala() {
           {escolhido && <span className="muted">{descricaoDoPadrao(escolhido)}</span>}
         </label>
         <label className="form-field">
-          Cobertura mínima por dia (opcional)
-          <input type="number" min={1} max={200} value={cobertura} onChange={(e) => setCobertura(e.target.value)} placeholder="sem alerta" />
+          <RotuloDoCampo ajuda={ajuda.cobertura}>Cobertura mínima por dia (opcional)</RotuloDoCampo>
+          <input type="number" {...ajuda.cobertura.campo} min={1} max={200} value={cobertura} onChange={(e) => setCobertura(e.target.value)} placeholder="sem alerta" />
         </label>
         <label className="escala-check">
-          <input type="checkbox" checked={trabalhaFeriado} onChange={(e) => setTrabalhaFeriado(e.target.checked)} />A filial trabalha em feriado
+          <input type="checkbox" {...ajuda.feriado.campo} checked={trabalhaFeriado} onChange={(e) => setTrabalhaFeriado(e.target.checked)} />
+          <RotuloDoCampo ajuda={ajuda.feriado}>A filial trabalha em feriado</RotuloDoCampo>
         </label>
       </div>
 

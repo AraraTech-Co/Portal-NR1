@@ -14,6 +14,7 @@ import {
   type PessoaCandidata,
   type TipoDeDia,
 } from "@/api/ferramenta-escala";
+import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Dialog } from "@/components/Dialog";
@@ -265,10 +266,10 @@ export function EscalaPage() {
                   <td>
                     {r && r.minutos > 0 ? horas(r.minutos) : "—"}
                     {r && r.dias_sem_horas > 0 && (
-                      <span className="muted" title="Dias de trabalho sem horário nem horas no padrão">
+                      <span className="muted">
                         {" "}
                         {r.minutos > 0 ? "+ " : ""}
-                        {r.dias_sem_horas} dia(s) sem horas
+                        {r.dias_sem_horas} dia(s) sem horas <AjudaSolta chave="escala.sem_horas" rotulo="Dias sem horas" />
                       </span>
                     )}
                   </td>
@@ -535,6 +536,7 @@ function DuplicarEscala(props: { escala: Escala; aoFechar: () => void }) {
   const [marcadas, setMarcadas] = useState<Record<string, boolean>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const ajudaMes = useAjuda("escala.duplicar_mes");
   const defasagemDe = useMemo(() => new Map(e.pessoas.map((p) => [p.id, p.defasagem])), [e]);
 
   useEffect(() => {
@@ -598,8 +600,8 @@ function DuplicarEscala(props: { escala: Escala; aoFechar: () => void }) {
       </dl>
       <div className="escala-form">
         <label className="form-field">
-          Mês
-          <input type="month" value={mes} onChange={(x) => setMes(x.target.value)} />
+          <RotuloDoCampo ajuda={ajudaMes}>Mês</RotuloDoCampo>
+          <input type="month" {...ajudaMes.campo} value={mes} onChange={(x) => setMes(x.target.value)} />
         </label>
         <label className="form-field">
           Cobertura mínima por dia (opcional)
