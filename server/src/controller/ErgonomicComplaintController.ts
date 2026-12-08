@@ -8,10 +8,10 @@ import { canHandleErgonomicComplaint } from "../helper/module-access";
 import { usersWhoHandleErgonomicComplaints } from "../helper/module-managers";
 import { AEP_METHOD_DEFAULT, AEP_STATUSES, BODY_PART_MAX } from "../constants";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 function blank(v?: string | null): string | null {

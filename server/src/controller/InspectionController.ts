@@ -20,6 +20,7 @@ import {
   PARTICIPATION_TYPE_LABEL,
 } from "../helper/rotulos";
 import { empregadorDe } from "../helper/empregador";
+import { responderFalha } from "../helper/falha";
 
 /**
  * Quem vê o painel nome por nome: quem responde pelo PGR e a fiscalização.
@@ -35,8 +36,7 @@ function detalhaPessoas(req: AuthRequest): boolean {
 }
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 /**
