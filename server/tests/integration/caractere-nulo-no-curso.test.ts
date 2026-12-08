@@ -87,6 +87,20 @@ describe("o que não tem nulo segue como antes", () => {
     await limpar();
   });
 
+  it("corpo aninhado em 100 mil níveis, num campo que o cadastro ignora: cria o curso como antes; com o nulo no fundo, 400", async () => {
+    const fundo = (folha: string) => `${"[".repeat(100_000)}${JSON.stringify(folha)}${"]".repeat(100_000)}`;
+    const cru = (folha: string) => JSON.stringify({ ...corpo(), extra: "<fundo>" }).replace('"<fundo>"', fundo(folha));
+    const enviar = (texto: string) =>
+      request(app).post("/api/trainings").set({ Authorization: `Bearer ${token}` }).set("Content-Type", "application/json").send(texto);
+    const ok = await enviar(cru("x"));
+    expect(ok.status, JSON.stringify(ok.body).slice(0, 300)).toBe(201);
+    await limpar();
+    const nulo = await enviar(cru(`x${NULO}`));
+    expect(nulo.status, JSON.stringify(nulo.body).slice(0, 300)).toBe(400);
+    expect(nulo.body).toEqual({ message: "O texto não pode ter o caractere nulo." });
+    expect(await prisma.training.count({ where: { title: { startsWith: marca } } })).toBe(0);
+  });
+
   it("título vazio continua com a mensagem de antes", async () => {
     const res = await criar({ ...corpo(), title: "  " });
     expect(res.status).toBe(400);

@@ -24,11 +24,23 @@ function blank(v?: string | null) {
   return v && v.trim() !== "" ? v.trim() : null;
 }
 
-/** Algum texto do corpo tem o caractere nulo, que o Postgres não grava (nem no jsonb). */
-function temCaractereNulo(v: unknown): boolean {
-  if (typeof v === "string") return v.includes("\u0000");
-  if (Array.isArray(v)) return v.some(temCaractereNulo);
-  if (v !== null && typeof v === "object") return Object.values(v).some(temCaractereNulo);
+/**
+ * Algum texto do corpo tem o caractere nulo, que o Postgres não grava (nem no
+ * jsonb). Percorre com uma pilha, sem recursão: corpo muito aninhado não
+ * estoura a pilha do processo.
+ */
+function temCaractereNulo(corpo: unknown): boolean {
+  const pendentes: unknown[] = [corpo];
+  while (pendentes.length > 0) {
+    const v = pendentes.pop();
+    if (typeof v === "string") {
+      if (v.includes("\u0000")) return true;
+    } else if (Array.isArray(v)) {
+      for (const x of v) pendentes.push(x);
+    } else if (v !== null && typeof v === "object") {
+      for (const x of Object.values(v)) pendentes.push(x);
+    }
+  }
   return false;
 }
 
