@@ -104,7 +104,9 @@ const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(
 
 export const fetchPadroesDeEscala = () => request<{ padroes: PadraoDeEscala[] }>(`${E}/padroes`);
 export const criarPadraoDeEscala = (p: CorpoDoPadrao) => request<{ padrao: PadraoDeEscala }>(`${E}/padroes`, json("POST", p));
-export const criarPadroesIniciais = () => request<{ padroes: PadraoDeEscala[] }>(`${E}/padroes/iniciais`, json("POST", {}));
+/** Sem `nomes`, o servidor cria os quatro; com `nomes`, só os escolhidos. [U1] */
+export const criarPadroesIniciais = (nomes?: string[]) =>
+  request<{ padroes: PadraoDeEscala[] }>(`${E}/padroes/iniciais`, json("POST", nomes ? { nomes } : {}));
 export const atualizarPadraoDeEscala = (padrao: string, p: Partial<CorpoDoPadrao>) =>
   request<{ padrao: PadraoDeEscala }>(`${E}/padroes/${id(padrao)}`, json("PATCH", p));
 

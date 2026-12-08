@@ -6,7 +6,6 @@ import { Recusa, diaDoDesligamento } from "../helper/checklist-de-desligamento";
 import { holidayCalendarFor } from "../helper/ethics-deadline";
 import {
   NOME_DAS_REGRAS,
-  PADROES_INICIAIS,
   avaliarGrade,
   chaveDaCelula,
   corpoDoAviso,
@@ -16,6 +15,7 @@ import {
   feriadosDoMes,
   foraDaEscala,
   gerarGrade,
+  iniciaisEscolhidos,
   lerMes,
   tamanhoDoCiclo,
   tituloDoAviso,
@@ -226,7 +226,11 @@ class FerramentaEscalaController {
   async listarPadroes(req: Request, res: Response) {
     try {
       const a = ator(req);
-      const padroes = await prisma.shiftPattern.findMany({ where: { organizationId: a.organizationId }, orderBy: { createdAt: "asc" } });
+      /* Desempate pelo id: os iniciais nasciam na mesma transação, com o mesmo createdAt, e a ordem mudava a cada gravação. [U1] */
+      const padroes = await prisma.shiftPattern.findMany({
+        where: { organizationId: a.organizationId },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
       res.json({ padroes: padroes.map(padraoParaSaida) });
     } catch (err) {
       fail(res, err);
@@ -265,15 +269,19 @@ class FerramentaEscalaController {
     }
   }
 
-  /** Os quatro formatos iniciais, sem horas. */
+  /** Os formatos iniciais, sem horas: os quatro, ou só os escolhidos em `nomes`. [U1] */
   async criarPadroesIniciais(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const escolhidos = iniciaisEscolhidos(req.body);
+      /* Um milissegundo entre eles: na mesma transação o createdAt seria igual, e a lista sairia fora da ordem dos modelos. [U1] */
+      const agora = Date.now();
       const criados = await prisma.$transaction(
-        PADROES_INICIAIS.map((p) =>
+        escolhidos.map((p, i) =>
           prisma.shiftPattern.create({
             data: {
               organizationId: a.organizationId,
+              createdAt: new Date(agora + i),
               name: p.nome,
               kind: p.tipo,
               weekDays: p.diasDaSemana,
