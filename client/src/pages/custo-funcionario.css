@@ -35,3 +35,217 @@
   align-items: center;
   gap: 0.4rem;
 }
+
+/* Calculadora: dados à esquerda, resumo fixo à direita; no celular, o total preso ao rodapé. [U2] */
+.custo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: 1rem;
+  align-items: start;
+}
+.custo-entrada {
+  margin: 0;
+}
+.custo-subtitulo {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+.custo-regime {
+  margin-top: 0.75rem;
+  max-width: 24rem;
+}
+.custo-reais {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding-left: 0.6rem;
+  gap: 0.35rem;
+  color: var(--muted-foreground);
+}
+.custo-reais:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.form-field .custo-reais input {
+  border: 0;
+  padding-left: 0;
+  outline: none;
+  background: transparent;
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+.custo-reais-invalido {
+  border-color: var(--sem-danger-fg, #b42318);
+}
+.form-field.custo-campo-destaque .custo-reais input {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.custo-outros {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.custo-outro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.custo-outro-remover {
+  margin-bottom: 0.35rem;
+}
+.custo-adicionais {
+  margin-top: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.8rem;
+}
+.custo-adicionais summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.custo-adicionais[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+.custo-resumo {
+  position: sticky;
+  top: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 1rem 1.1rem;
+}
+.custo-resumo-rotulo {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+.custo-resumo-total {
+  margin: 0.15rem 0 0.5rem;
+  font-size: 1.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.custo-resumo-numeros {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+.custo-resumo-numeros dt {
+  font-size: 0.78rem;
+  color: var(--muted-foreground);
+}
+.custo-resumo-numeros dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.custo-resumo-grupos {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.custo-resumo-grupos > li {
+  border-bottom: 1px solid var(--border);
+}
+.custo-resumo-grupos summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.custo-resumo-grupos summary > span:last-child {
+  font-weight: 600;
+}
+.custo-resumo-grupos details ul {
+  list-style: none;
+  padding: 0 0 0.5rem 0.9rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.custo-resumo-grupos details li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.15rem 0;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.custo-resumo-aviso {
+  margin: 0.75rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.custo-sem-tabela {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.custo-sem-tabela p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .custo-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .custo-resumo {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: 2;
+    max-height: 60dvh;
+    overflow: auto;
+    box-shadow: 0 -4px 16px rgb(0 0 0 / 0.08);
+  }
+  .custo-resumo-total {
+    font-size: 1.5rem;
+  }
+  .custo-outro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .custo-outro-remover {
+    justify-self: start;
+  }
+}
+.custo-resumo-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.custo-resumo-alternar {
+  display: none;
+}
+@media (max-width: 900px) {
+  .custo-resumo {
+    padding: 0.6rem 0.9rem;
+  }
+  .custo-resumo-total {
+    margin-bottom: 0;
+  }
+  .custo-resumo-alternar {
+    display: inline-flex;
+  }
+  .custo-resumo:not(.custo-resumo-aberto) .custo-resumo-mais {
+    display: none;
+  }
+}

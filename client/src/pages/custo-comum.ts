@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { EmployeeRow } from "@/api/people";
-import type { Entradas } from "@/lib/custo-funcionario";
+import { centavosDoTexto, type Entradas, type OutroBeneficio } from "../lib/custo-funcionario";
 
 /**
  * O que a calculadora de custo e a simulação de rescisão dividem: a pessoa,
@@ -10,6 +10,9 @@ export const REGIME: Record<string, string> = { SIMPLES: "Simples Nacional", PRE
 
 export type TextoDasEntradas = Record<keyof Entradas, string>;
 
+/** Benefício acrescentado na tela; o id é só da tela, para dois com o mesmo nome. [U2] */
+export type BeneficioNaTela = { id: number; nome: string; valor: string };
+
 export type Comum = {
   pessoas: EmployeeRow[];
   pessoaId: string;
@@ -18,6 +21,9 @@ export type Comum = {
   setRegime: (r: string) => void;
   texto: TextoDasEntradas;
   setTexto: Dispatch<SetStateAction<TextoDasEntradas>>;
+  /* Mora no pai, como o texto: trocar de aba não perde os benefícios. [U2] */
+  outros: BeneficioNaTela[];
+  setOutros: Dispatch<SetStateAction<BeneficioNaTela[]>>;
 };
 
 /** "2026-12-04" → "04/12/2026". */
@@ -33,3 +39,42 @@ export function numeroDoTexto(t: string): number | null | undefined {
   return Number(v.replace(",", "."));
 }
 export const numeroParaTexto = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
+
+/** O que está inválido: os campos pela chave e os benefícios acrescentados pelo id, nunca pelo nome. [U2] */
+export type Invalidos = { campos: (keyof Entradas)[]; outros: number[]; rotulos: string[] };
+export type Leitura =
+  | { valores: Entradas; outros: OutroBeneficio[]; invalidos: Invalidos }
+  | { valores: null; outros: null; invalidos: Invalidos };
+
+/**
+ * Lê o que foi digitado. Qualquer valor inválido, nos campos ou nos
+ * benefícios acrescentados, deixa a conta sem valores: a tela não mostra um
+ * total como se estivesse certo. [U2]
+ */
+export function lerEntradas(
+  texto: TextoDasEntradas,
+  outros: BeneficioNaTela[],
+  campos: { chave: keyof Entradas; rotulo: string }[],
+): Leitura {
+  const valores: Partial<Entradas> = {};
+  const invalidos: Invalidos = { campos: [], outros: [], rotulos: [] };
+  for (const c of campos) {
+    const v = centavosDoTexto(texto[c.chave]);
+    if (v === null) {
+      invalidos.campos.push(c.chave);
+      invalidos.rotulos.push(c.rotulo);
+    }
+    valores[c.chave] = v ?? 0;
+  }
+  const lista: OutroBeneficio[] = [];
+  outros.forEach((o, i) => {
+    const v = centavosDoTexto(o.valor);
+    if (v === null) {
+      invalidos.outros.push(o.id);
+      invalidos.rotulos.push(o.nome.trim() || `benefício ${i + 1}`);
+    }
+    lista.push({ nome: o.nome, centavos: v ?? 0 });
+  });
+  if (invalidos.rotulos.length) return { valores: null, outros: null, invalidos };
+  return { valores: valores as Entradas, outros: lista, invalidos };
+}

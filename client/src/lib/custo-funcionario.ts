@@ -73,8 +73,19 @@ function conferirEntradas(e: Entradas) {
   }
 }
 
-export function calcularCusto(e: Entradas, a: Aliquotas): Resultado {
+/** Benefício que a empresa acrescenta na tela, com o nome que ela der. [U2] */
+export type OutroBeneficio = { nome: string; centavos: number };
+export const NOME_DO_OUTRO_BENEFICIO = "Outro benefício";
+
+function conferirOutros(outros: OutroBeneficio[]) {
+  outros.forEach((o, i) => {
+    if (!Number.isInteger(o.centavos) || o.centavos < 0) throw new Error(`Valor inválido no benefício ${i + 1}.`);
+  });
+}
+
+export function calcularCusto(e: Entradas, a: Aliquotas, outros: OutroBeneficio[] = []): Resultado {
   conferirEntradas(e);
+  conferirOutros(outros);
   const falta = faltaNaTabela(a);
   if (falta.length) throw new Error(`Tabela incompleta: ${falta.join(", ")}.`);
   const p = a.provisoes;
@@ -110,6 +121,7 @@ export function calcularCusto(e: Entradas, a: Aliquotas): Resultado {
   if (e.valeRefeicao) add("beneficios", "Vale-refeição / alimentação", e.valeRefeicao);
   if (e.planoDeSaude) add("beneficios", "Plano de saúde", e.planoDeSaude);
   if (e.outrosBeneficios) add("beneficios", "Outros benefícios", e.outrosBeneficios);
+  for (const o of outros) if (o.centavos) add("beneficios", o.nome.trim() || NOME_DO_OUTRO_BENEFICIO, o.centavos);
 
   const porGrupo: Record<Grupo, number> = { remuneracao: 0, encargos: 0, provisoes: 0, beneficios: 0 };
   for (const l of linhas) porGrupo[l.grupo] += l.centavos;
@@ -137,4 +149,30 @@ export function reais(centavos: number): string {
   const abs = Math.abs(centavos);
   const inteiro = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return `${sinal}R$ ${inteiro},${String(abs % 100).padStart(2, "0")}`;
+}
+
+/** O que sobra no campo ao sair dele: "2500" → "2.500,00". Vazio e inválido ficam como estão. [U2] */
+export function reaisNoCampo(texto: string): string {
+  const c = centavosDoTexto(texto);
+  if (c === null || texto.trim() === "") return texto;
+  return reais(c).replace(/^R\$ /, "");
+}
+
+/** Os regimes com tabela vigente, na ordem em que aparecem. [U2] */
+export function regimesVigentes(tabelas: { regime: string; vigente: boolean }[]): string[] {
+  const out: string[] = [];
+  for (const t of tabelas) if (t.vigente && !out.includes(t.regime)) out.push(t.regime);
+  return out;
+}
+
+/**
+ * O regime da conta, decidido pelas tabelas: com uma só vigente, o dela;
+ * com várias, fica o atual se ele tem tabela, senão o primeiro vigente; sem
+ * nenhuma, não mexe. [U2]
+ */
+export function regimeAutomatico(tabelas: { regime: string; vigente: boolean }[], atual: string): string {
+  const vigentes = regimesVigentes(tabelas);
+  if (vigentes.length === 0) return atual;
+  /* Com uma só vigente, o atual só fica se for ela; senão vira ela. */
+  return vigentes.includes(atual) ? atual : vigentes[0];
 }
