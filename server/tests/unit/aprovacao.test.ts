@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { montarRegimento, nadaTocado } from "../../../client/src/lib/regimento.ts";
 import { validadoEm } from "../../../client/src/lib/validacao.ts";
 import { WHOLE_ORG_PERMISSIONS, temEmpresaInteira } from "../../src/helper/alcance-dos-papeis";
-import { aprovacaoDoModelo, baseAtual, lerModeloBase, modelosBase, situacaoJuridica, type ModeloBase } from "../../src/helper/contrato";
+import { aprovacaoDoModelo, baseAtual, hashDoArquivo, lerModeloBase, modelosBase, situacaoJuridica, type ModeloBase } from "../../src/helper/contrato";
 
 /**
  * A aprovação jurídica (fatia 3-3): o cabeçalho do texto-base, a regra única
@@ -14,6 +14,8 @@ import { aprovacaoDoModelo, baseAtual, lerModeloBase, modelosBase, situacaoJurid
 
 const CAB = (extra: string) => `---\nchave: r\nnome: R\nversao: 1\ntipo: INTERNAL_RULES\n${extra}\n---\n# R\n\n## Seção\n\nTexto.\n`;
 const ler = (extra: string) => lerModeloBase(CAB(extra), "r.md");
+/* O aprovado leva o hash do corpo; o corpo da fixture não depende do cabeçalho. [F3-4] */
+const HASH = `\nhash_do_texto: ${hashDoArquivo(CAB("situacao: A VALIDAR JURIDICAMENTE"), "r.md")}`;
 const recusa = (extra: string) => {
   try {
     ler(extra);
@@ -29,7 +31,7 @@ describe("o cabeçalho do texto-base [C1]", () => {
   });
 
   it("APROVADO com data do calendário e parecer PJ-AAAA-NNN: a aprovação vem com os dois", () => {
-    expect(ler("situacao: APROVADO\naprovado_em: 2026-12-01\nparecer: PJ-2026-001").aprovacao).toEqual({ aprovadoEm: "2026-12-01", parecer: "PJ-2026-001" });
+    expect(ler(`situacao: APROVADO\naprovado_em: 2026-12-01\nparecer: PJ-2026-001${HASH}`).aprovacao).toEqual({ aprovadoEm: "2026-12-01", parecer: "PJ-2026-001" });
   });
 
   it("toda outra combinação recusa o arquivo", () => {
@@ -62,7 +64,7 @@ describe("o cabeçalho do texto-base [C1]", () => {
   });
 });
 
-const BASE = lerModeloBase(CAB("situacao: APROVADO\naprovado_em: 2026-12-01\nparecer: PJ-2026-001"), "r.md");
+const BASE = lerModeloBase(CAB(`situacao: APROVADO\naprovado_em: 2026-12-01\nparecer: PJ-2026-001${HASH}`), "r.md");
 const PENDENTE: ModeloBase = { ...BASE, aprovacao: null };
 const V2: ModeloBase = { ...BASE, versao: 2 };
 

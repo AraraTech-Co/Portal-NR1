@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Recusa } from "./checklist-de-desligamento";
@@ -430,12 +431,45 @@ export function cabecalhoECorpo(texto: string, arquivo: string): { cab: Record<s
   return { cab, corpo: m[2].trim() + "\n" };
 }
 
-/** Lê um arquivo-base: cabeçalho entre "---" com chave, nome, versão, situação e, no regimento, tipo. */
+/** O sha256, em hexadecimal minúsculo, do corpo como o leitor o produz. [F4-2] [F3-4] */
+export function hashDoCorpo(corpo: string): string {
+  return createHash("sha256").update(corpo, "utf8").digest("hex");
+}
+
+/** O hash que vai no cabeçalho do texto aprovado. É o que o script imprime. [F4-2] [F3-4] */
+export function hashDoArquivo(texto: string, arquivo: string): string {
+  return hashDoCorpo(cabecalhoECorpo(texto, arquivo).corpo);
+}
+
+/**
+ * A aprovação de um arquivo-base (modelo da 3-3 ou módulo da trilha), amarrada
+ * ao texto que o advogado leu: além do cabeçalho, o aprovado leva o hash do
+ * corpo e não tem `[confirmar]`; o pendente não leva hash. É a única regra dos
+ * dois leitores. [F4-2] [F3-4]
+ */
+export function aprovacaoDoTexto(cab: Record<string, string>, corpo: string, arquivo: string): AprovacaoDaBase | null {
+  const aprovacao = aprovacaoDoCabecalho(cab, arquivo);
+  if (aprovacao === null) {
+    if (cab.hash_do_texto !== undefined) throw new Error(`${arquivo}: hash do texto sem a situação APROVADO`);
+    return null;
+  }
+  if (!cab.hash_do_texto) throw new Error(`${arquivo}: aprovado sem o hash do texto`);
+  if (cab.hash_do_texto !== hashDoCorpo(corpo)) throw new Error(`${arquivo}: o texto mudou depois da aprovação`);
+  if (/\[confirmar\]/i.test(corpo)) throw new Error(`${arquivo}: aprovado com [confirmar] no texto`);
+  return aprovacao;
+}
+
+/** Os campos do cabeçalho do modelo-base. Fora desta lista, o arquivo é recusado. [F3-4] */
+const CAMPOS_DO_MODELO = new Set(["chave", "nome", "versao", "tipo", "situacao", "aprovado_em", "parecer", "hash_do_texto"]);
+
+/** Lê um arquivo-base: cabeçalho entre "---" com chave, nome, versão, situação e, no regimento, tipo; o aprovado leva o hash do corpo. [F3-4] */
 export function lerModeloBase(texto: string, arquivo: string): ModeloBase {
   const { cab, corpo } = cabecalhoECorpo(texto, arquivo);
+  const desconhecido = Object.keys(cab).find((k) => !CAMPOS_DO_MODELO.has(k));
+  if (desconhecido !== undefined) throw new Error(`${arquivo}: campo desconhecido no cabeçalho: ${desconhecido}`);
   const versao = Number(cab.versao);
   if (!cab.chave || !cab.nome || !Number.isInteger(versao) || versao < 1) throw new Error(`${arquivo}: cabeçalho incompleto`);
-  const aprovacao = aprovacaoDoCabecalho(cab, arquivo);
+  const aprovacao = aprovacaoDoTexto(cab, corpo, arquivo);
   const tipo = (cab.tipo ?? "CONTRACT") as TipoDeModelo;
   if (!TIPOS_DE_MODELO.includes(tipo)) throw new Error(`${arquivo}: tipo desconhecido`);
   if (tipo === "CONTRACT") return { chave: cab.chave, nome: cab.nome, versao, tipo, corpo, aprovacao, preambulo: null, secoes: null };

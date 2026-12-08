@@ -1,7 +1,9 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { aprovacaoDoCabecalho, cabecalhoECorpo, type AprovacaoDaBase } from "./contrato";
+import { aprovacaoDoTexto, cabecalhoECorpo, type AprovacaoDaBase } from "./contrato";
+
+/* O hash mora com o leitor do cabeçalho; a trilha reexporta para o script e os testes. [F3-4] */
+export { hashDoArquivo, hashDoCorpo } from "./contrato";
 
 /*
   A trilha de prevenção trabalhista (fase 4): os módulos do curso da gestão
@@ -45,16 +47,6 @@ const CAMPOS = new Set([
 ]);
 
 const PASTA_DA_TRILHA = path.resolve(__dirname, "../../config/trilha-base");
-
-/** O sha256, em hexadecimal minúsculo, do corpo como o leitor o produz. */
-export function hashDoCorpo(corpo: string): string {
-  return createHash("sha256").update(corpo, "utf8").digest("hex");
-}
-
-/** O hash que vai no cabeçalho do módulo aprovado. É o que o script imprime. */
-export function hashDoArquivo(texto: string, arquivo: string): string {
-  return hashDoCorpo(cabecalhoECorpo(texto, arquivo).corpo);
-}
 
 function inteiro(v: string | undefined, min: number, max = Number.MAX_SAFE_INTEGER): number | null {
   if (v === undefined || !/^\d+$/.test(v)) return null;
@@ -106,14 +98,7 @@ export function lerModuloDaTrilha(texto: string, arquivo: string): ModuloDaTrilh
   if (!cab.chave || !cab.nome || ordem === null || versao === null || duracaoMinutos === null || notaMinima === null) {
     throw new Error(`${arquivo}: cabeçalho incompleto`);
   }
-  const aprovacao = aprovacaoDoCabecalho(cab, arquivo);
-  if (aprovacao === null) {
-    if (cab.hash_do_texto !== undefined) throw new Error(`${arquivo}: hash do texto sem a situação APROVADO`);
-  } else {
-    if (!cab.hash_do_texto) throw new Error(`${arquivo}: aprovado sem o hash do texto`);
-    if (cab.hash_do_texto !== hashDoCorpo(corpo)) throw new Error(`${arquivo}: o texto mudou depois da aprovação`);
-    if (/\[confirmar\]/i.test(corpo)) throw new Error(`${arquivo}: aprovado com [confirmar] no texto`);
-  }
+  const aprovacao = aprovacaoDoTexto(cab, corpo, arquivo);
 
   const partes = corpo.split(/^(?=## )/m);
   if (!partes[0].startsWith("## ")) {
