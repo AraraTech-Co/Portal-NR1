@@ -6,7 +6,7 @@ import type { Express } from "express";
 import request from "supertest";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
-import { AVISO_DE_APOIO, modelosBase } from "../../src/helper/contrato";
+import { AVISO_DE_APOIO, hashDoArquivo, modelosBase } from "../../src/helper/contrato";
 import { extractPdfPages } from "../../src/helper/pdf-text";
 import { uploadsRoot } from "../../src/helper/uploads";
 import { montarRegimento } from "../../../client/src/lib/regimento.ts";
@@ -92,6 +92,8 @@ const api = {
 };
 
 const APROVAR = "situacao: APROVADO\naprovado_em: 2026-12-01\nparecer: PJ-2026-001";
+/* Aprova o texto como ele ficou, com o hash do corpo final. [F3-4] */
+const aprovar = (t: string) => t.replace("situacao: A VALIDAR JURIDICAMENTE", `${APROVAR}\nhash_do_texto: ${hashDoArquivo(t, "regimento-interno.md")}`);
 
 /** Uma pasta com as cópias dos textos reais, o do regimento mudado. */
 function pastaCom(mudar: (texto: string) => string) {
@@ -197,8 +199,8 @@ beforeAll(async () => {
     create: { organizationId: ORG_ID, moduleId: MODULO, enabledById: uidMaster },
     update: {},
   });
-  pastas.aprovada = pastaCom((t) => t.replace("situacao: A VALIDAR JURIDICAMENTE", APROVAR));
-  pastas.v2 = pastaCom((t) => `${t.replace("situacao: A VALIDAR JURIDICAMENTE", APROVAR).replace("versao: 1", "versao: 2").trimEnd()}\n\nTexto acrescentado na versão 2.\n`);
+  pastas.aprovada = pastaCom(aprovar);
+  pastas.v2 = pastaCom((t) => aprovar(`${t.replace("versao: 1", "versao: 2").trimEnd()}\n\nTexto acrescentado na versão 2.\n`));
 });
 
 beforeEach(async () => {
