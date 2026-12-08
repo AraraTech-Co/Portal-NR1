@@ -44,10 +44,10 @@ import {
   severityForCategory,
 } from "../constants";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 function blank(v?: string | null) {

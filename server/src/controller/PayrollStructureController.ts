@@ -4,6 +4,7 @@ import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { writeAudit } from "../helper/audit";
 import { chaveDoCargo } from "../helper/chave-do-cargo";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 /**
  * Criar as funções que faltam a partir da prévia da planilha da folha
@@ -325,8 +326,7 @@ class PayrollStructureController {
         res.status(err.status).json({ message: err.message });
         return;
       }
-      const e = err as { status?: number; message?: string };
-      res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+      responderFalha(res, err);
     }
   }
 
@@ -353,8 +353,7 @@ class PayrollStructureController {
       });
       res.status(204).end();
     } catch (err) {
-      const e = err as { status?: number; message?: string };
-      res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+      responderFalha(res, err);
     }
   }
 }

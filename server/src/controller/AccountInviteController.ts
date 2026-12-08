@@ -26,6 +26,7 @@ import { isValidCpf, mascararCpf, normalizeCpf } from "../helper/cpf";
 import { parseBirthDate } from "../helper/birth-date";
 import { FALTA_CPF, FALTA_MATRICULA, faltaNaIdentidade } from "../helper/identidade";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -34,10 +35,7 @@ function fail(res: Response, err: unknown) {
     });
     return;
   }
-  const e = err as { status?: number; message?: string; code?: string };
-  res
-    .status(e.status || 500)
-    .json({ message: e.message || "Erro interno.", ...(e.code ? { code: e.code } : {}) });
+  responderFalha(res, err, { comCode: true });
 }
 
 function blank(v?: string | null) {

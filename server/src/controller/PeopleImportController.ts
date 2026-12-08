@@ -26,6 +26,10 @@ import {
   soPreenchidos,
   type DadosDaFolha,
 } from "../helper/dados-da-folha";
+import { mensagemParaAPessoa, registrarErroInesperado, responderFalha } from "../helper/falha";
+
+/** Erro de uma linha da planilha com texto para a pessoa: vai para o relatório. */
+class ErroDaLinha extends Error {}
 
 /**
  * De onde veio o cadastro, na trilha. A planilha grava "import", como nas
@@ -34,8 +38,7 @@ import {
 type Via = "import" | "formulario";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 /** Uma leva por vez: a tela mostra o resultado linha a linha. */
@@ -338,11 +341,11 @@ class PeopleImportController {
     const rescisao = (daFolha.terminationDate as Date | null | undefined) ?? null;
     if (campos.has("rescisao")) {
       if (jaExiste.userId === actorId) {
-        throw new Error("A planilha traz a sua rescisão: outra pessoa do RH registra o seu desligamento.");
+        throw new ErroDaLinha("A planilha traz a sua rescisão: outra pessoa do RH registra o seu desligamento.");
       }
       const admissao = campos.has("admitted_at") ? linha.admittedAt : jaExiste.admittedAt;
       if (rescisao && admissao && rescisao < admissao) {
-        throw new Error("A rescisão da planilha é anterior à admissão: confira. Nada mudou.");
+        throw new ErroDaLinha("A rescisão da planilha é anterior à admissão: confira. Nada mudou.");
       }
     }
     if (simulacao) return [...campos];
@@ -391,7 +394,7 @@ class PeopleImportController {
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-        throw new Error(
+        throw new ErroDaLinha(
           "Na filial da nova função já existe outra pessoa com esta matrícula: confira. Nada mudou.",
         );
       }
@@ -561,7 +564,7 @@ class PeopleImportController {
         };
 
         try {
-          if (!nome) throw new Error("Informe o nome.");
+          if (!nome) throw new ErroDaLinha("Informe o nome.");
           /*
             Linha colada sem separador caía inteira no nome, e entrava uma
             pessoa chamada "Paulo Ribeiro 10 444.444.444-44 paulo@… Torneiro
@@ -574,13 +577,13 @@ class PeopleImportController {
             problema por outro.
           */
           if (pareceLinhaInteira(nome)) {
-            throw new Error(
+            throw new ErroDaLinha(
               "O nome parece uma linha inteira caída na coluna do nome: tem arroba, CPF ou data dentro.",
             );
           }
 
           const matricula = texto(linha.registration);
-          if (matricula && !matriculaNoPadrao(matricula)) throw new Error(MATRICULA_FORA_DO_PADRAO);
+          if (matricula && !matriculaNoPadrao(matricula)) throw new ErroDaLinha(MATRICULA_FORA_DO_PADRAO);
           const email = texto(linha.email)?.toLowerCase() ?? null;
           const jobRoleId = texto(linha.job_role_id);
           const admittedAt = dataDeCalendario(linha.admitted_at, "Data de admissão");
@@ -591,18 +594,18 @@ class PeopleImportController {
           const cbo2002 = texto(linha.job_role_cbo2002);
           const cbo94 = texto(linha.job_role_cbo94);
           for (const [rotulo, cbo] of [["CBO 2002", cbo2002], ["CBO 94", cbo94]] as const) {
-            if (cbo && !CBO.test(cbo)) throw new Error(`${rotulo} inválido: use os números do código, como 5211-25.`);
+            if (cbo && !CBO.test(cbo)) throw new ErroDaLinha(`${rotulo} inválido: use os números do código, como 5211-25.`);
           }
 
           let taxId: string | null = null;
           const cpfBruto = texto(linha.tax_id);
           if (cpfBruto) {
             taxId = normalizeCpf(cpfBruto);
-            if (!isValidCpf(taxId)) throw new Error("CPF inválido — confira os números.");
+            if (!isValidCpf(taxId)) throw new ErroDaLinha("CPF inválido — confira os números.");
           }
 
           if (jobRoleId && !funcaoValida.has(jobRoleId)) {
-            throw new Error("Função não existe nesta empresa.");
+            throw new ErroDaLinha("Função não existe nesta empresa.");
           }
           /*
             Filial da linha: a da função; sem função, a informada; sem as
@@ -615,13 +618,13 @@ class PeopleImportController {
           */
           const filialInformada = texto(linha.establishment_id);
           if (!filialInformada && !jobRoleId && filiaisAtivas.length > 1) {
-            throw new Error("Informe a filial da linha: a empresa tem mais de uma.");
+            throw new ErroDaLinha("Informe a filial da linha: a empresa tem mais de uma.");
           }
           if (filialInformada && !filialValida.has(filialInformada)) {
-            throw new Error("Filial não existe nesta empresa.");
+            throw new ErroDaLinha("Filial não existe nesta empresa.");
           }
           if (jobRoleId && filialInformada && filialDaFuncao.get(jobRoleId) !== filialInformada) {
-            throw new Error("A função escolhida é de outra filial.");
+            throw new ErroDaLinha("A função escolhida é de outra filial.");
           }
           const filial = jobRoleId
             ? filialDaFuncao.get(jobRoleId) ?? null
@@ -633,22 +636,22 @@ class PeopleImportController {
 
           const bond = (texto(linha.bond) ?? WorkerBond.EMPLOYEE) as WorkerBond;
           if (!Object.values(WorkerBond).includes(bond)) {
-            throw new Error("Vínculo inválido.");
+            throw new ErroDaLinha("Vínculo inválido.");
           }
           const contractorId = texto(linha.contractor_id);
           if (contractorId && !contratadaValida.has(contractorId)) {
-            throw new Error("Empresa contratada não existe nesta empresa.");
+            throw new ErroDaLinha("Empresa contratada não existe nesta empresa.");
           }
           if (contractorId && bond === WorkerBond.EMPLOYEE) {
-            throw new Error("Empregado não pertence a empresa contratada.");
+            throw new ErroDaLinha("Empregado não pertence a empresa contratada.");
           }
 
           const orgRole = (texto(linha.org_role) ?? Role.COLABORADOR) as Role;
           if (!Object.values(Role).includes(orgRole)) {
-            throw new Error("Papel inválido.");
+            throw new ErroDaLinha("Papel inválido.");
           }
           if (!canAssignOrgRole(actor, orgRole)) {
-            throw new Error("Você não pode dar este papel.");
+            throw new ErroDaLinha("Você não pode dar este papel.");
           }
           /*
             O acesso do fiscal cai sozinho na data marcada, e a planilha não
@@ -657,17 +660,17 @@ class PeopleImportController {
             onde se informa "Acesso até". [S7-A] [B2-1-D]
           */
           if (orgRole === Role.FISCAL) {
-            throw new Error(
+            throw new ErroDaLinha(
               "Fiscal não entra por planilha: o acesso dele tem prazo, definido ao aprovar o pedido de entrada.",
             );
           }
 
           // Repetido dentro da própria planilha.
-          if (taxId && cpfsDaLeva.has(taxId)) throw new Error("CPF repetido na planilha.");
+          if (taxId && cpfsDaLeva.has(taxId)) throw new ErroDaLinha("CPF repetido na planilha.");
           if (chave && matriculasDaLeva.has(`${filial ?? "-"}:${chave}`)) {
-            throw new Error("Matrícula repetida na planilha.");
+            throw new ErroDaLinha("Matrícula repetida na planilha.");
           }
-          if (email && emailsDaLeva.has(email)) throw new Error("E-mail repetido na planilha.");
+          if (email && emailsDaLeva.has(email)) throw new ErroDaLinha("E-mail repetido na planilha.");
 
           // Já cadastrado: pular é o certo, não é erro de quem montou a planilha.
           const campos = {
@@ -732,13 +735,13 @@ class PeopleImportController {
             nada muda. [PF-3]
           */
           if (porCpf && porMatricula && porCpf.id !== porMatricula.id) {
-            throw new Error(
+            throw new ErroDaLinha(
               `O CPF é de ${porCpf.user.name} e a matrícula é de ${porMatricula.user.name}: confira os dados. Nada mudou.`,
             );
           }
           const jaExiste = porCpf ?? porMatricula ?? porEmail;
           if (jaExiste && taxId && jaExiste.taxId && jaExiste.taxId !== taxId) {
-            throw new Error(
+            throw new ErroDaLinha(
               `${jaExiste.user.name} tem outro CPF no portal: confira os dados. Nada mudou.`,
             );
           }
@@ -748,7 +751,7 @@ class PeopleImportController {
             jaExiste.registration &&
             canonicalRegistration(jaExiste.registration) !== canonicalRegistration(matricula)
           ) {
-            throw new Error(
+            throw new ErroDaLinha(
               `${jaExiste.user.name} tem a matrícula ${jaExiste.registration} no portal, e a planilha diz ${matricula}: confira. Nada mudou.`,
             );
           }
@@ -855,7 +858,7 @@ class PeopleImportController {
           */
           const rescisaoDeQuemChega = (daFolha.terminationDate as Date | null | undefined) ?? null;
           if (rescisaoDeQuemChega) {
-            throw new Error(
+            throw new ErroDaLinha(
               `A planilha traz rescisão em ${dia(rescisaoDeQuemChega)}: quem já saiu e não está no portal não é cadastrado.`,
             );
           }
@@ -867,7 +870,7 @@ class PeopleImportController {
             segue preenchendo só o que falta. (decisão do Léo, 23/11)
           */
           const faltaNaNova = faltaNaIdentidade({ nascimento: birthDate, cpf: taxId, matricula });
-          if (faltaNaNova) throw new Error(faltaNaNova);
+          if (faltaNaNova) throw new ErroDaLinha(faltaNaNova);
 
           if (taxId) cpfsDaLeva.add(taxId);
           if (chave) matriculasDaLeva.add(`${filial ?? "-"}:${chave}`);
@@ -962,11 +965,12 @@ class PeopleImportController {
           ) {
             registro.status = "skipped";
             registro.message = "Já existe alguém com este login, CPF, matrícula ou e-mail.";
+          } else if (err instanceof ErroDaLinha || err instanceof DadoDaFolhaInvalido) {
+            registro.message = err.message;
           } else {
-            registro.message =
-              err instanceof DadoDaFolhaInvalido || err instanceof Error
-                ? err.message
-                : "Não foi possível importar esta linha.";
+            const paraAPessoa = mensagemParaAPessoa(err);
+            if (paraAPessoa === null) registrarErroInesperado(err, "importação de pessoas, linha");
+            registro.message = paraAPessoa ?? "Não foi possível importar esta linha.";
           }
           resultados.push(registro);
         }

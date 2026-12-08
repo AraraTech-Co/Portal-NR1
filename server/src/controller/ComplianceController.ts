@@ -30,6 +30,7 @@ import {
   personRecordScope,
   scopeOfRequest,
 } from "../helper/unit-scope";
+import { responderFalha } from "../helper/falha";
 
 /** A pessoa é desta empresa e está ao alcance de quem registra. [C2-13] */
 async function pessoaAlcancavel(auth: AuthRequest, orgId: string, userId: string): Promise<boolean> {
@@ -41,8 +42,7 @@ async function pessoaAlcancavel(auth: AuthRequest, orgId: string, userId: string
 }
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 function blank(v?: string | null) {
