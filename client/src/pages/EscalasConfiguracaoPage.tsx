@@ -391,7 +391,7 @@ function EditorDePadrao(props: { atual: PadraoDeEscala | null; aoFechar: () => v
           </label>
         </div>
 
-        <fieldset className="padrao-bloco">
+        <fieldset className="padrao-bloco" aria-label="Formato">
           <legend>
             Formato <AjudaSolta chave="escala.padrao_formato" rotulo="Formato" />
           </legend>

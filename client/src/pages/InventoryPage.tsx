@@ -14,6 +14,7 @@ import "./inventory.css";
 import { LoadingState } from "@/components/LoadingState";
 import { useModuleAccess } from "@/lib/module-access";
 import { RiskHistoryPanel } from "./RiskHistoryPanel";
+import { AjudaSolta } from "@/components/Ajuda";
 
 type RiskTone =
   | "risk-trivial"
@@ -230,11 +231,17 @@ export function InventoryPage() {
               <tr>
                 <th>Perigo</th>
                 <th>Risco</th>
-                <th>Nível</th>
-                <th>Situação</th>
+                <th aria-label="Nível">
+                  Nível <AjudaSolta chave="inventario.nivel" rotulo="Nível" />
+                </th>
+                <th aria-label="Situação">
+                  Situação <AjudaSolta chave="inventario.situacao" rotulo="Situação" />
+                </th>
                 {/* De onde vem e quanta gente pega. [S2-H] */}
                 <th>Atividade</th>
-                <th>Expostos</th>
+                <th aria-label="Expostos">
+                  Expostos <AjudaSolta chave="inventario.expostos" rotulo="Expostos" />
+                </th>
                 <th>Local</th>
                 <th aria-label="Histórico" />
               </tr>
@@ -341,7 +348,7 @@ export function InventoryPage() {
             Quanto mais alto, mais cedo a medida precisa sair do papel.
           </p>
           <p>
-            <strong>Status</strong> fala das medidas de prevenção, não do
+            <strong>Situação</strong> fala das medidas de prevenção, não do
             nível. <em>Sem controle</em>: nenhuma medida registrada.{" "}
             <em>Em andamento</em>: há medida planejada, ainda não implantada.{" "}
             <em>Controles ok</em>: todas as medidas registradas estão

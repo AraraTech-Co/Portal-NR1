@@ -51,15 +51,15 @@ describe("a ação do achado do simulado [B4-C]", () => {
 
   it("o diálogo tem os dois campos, obrigatórios, separados do critério", () => {
     const dialogo = trecho('title="Abrir ação para o achado do simulado"', "</Dialog>");
-    const providencia = dialogo.indexOf("O que será feito <input value={oQueSeraFeito}");
+    const providencia = dialogo.indexOf("O que será feito</RotuloDoCampo> <input {...aj.campo} value={oQueSeraFeito}");
     const criterio = dialogo.indexOf("{CRITERIO_LABEL}");
     expect(providencia, "campo da providência").toBeGreaterThan(0);
     expect(criterio).toBeGreaterThan(providencia);
     expect(dialogo.slice(providencia, dialogo.indexOf("</label>", providencia))).toContain("required");
 
     const prioridade = dialogo.slice(
-      dialogo.indexOf("Prioridade <select value={prioridadeDaAcao}"),
-      dialogo.indexOf("</select>", dialogo.indexOf("Prioridade <select")),
+      dialogo.indexOf("Prioridade</RotuloDoCampo> <select {...aj.campo} value={prioridadeDaAcao}"),
+      dialogo.indexOf("</select>", dialogo.indexOf("Prioridade</RotuloDoCampo> <select")),
     );
     expect(prioridade).toContain("required");
     expect(prioridade).toContain('<option value="">Escolha</option>');

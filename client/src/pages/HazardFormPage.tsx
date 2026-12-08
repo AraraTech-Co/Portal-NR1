@@ -31,6 +31,7 @@ import { HAZARD_CATEGORY_LABEL, HAZARD_ORIGIN_LABEL, RISK_LEVEL_LABEL } from "@/
 import { useModuleAccess } from "@/lib/module-access";
 import "@/components/form.css";
 import "./hazard-form.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const EMPTY: HazardInput = {
   description: "",
@@ -421,17 +422,21 @@ export function HazardFormPage() {
               ))}
             </select>
           </label>
-          <label className="form-field">
-            Atividade
-            <select value={activityId} onChange={(e) => setActivityId(e.target.value)} disabled={!sectorId}>
-              <option value="">Escolha…</option>
-              {visibleActivities.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ComAjuda chave="perigo.atividade">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Atividade</RotuloDoCampo>
+                <select {...aj.campo} value={activityId} onChange={(e) => setActivityId(e.target.value)} disabled={!sectorId}>
+                  <option value="">Escolha…</option>
+                  {visibleActivities.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </ComAjuda>
         </div>
         {sectorId && visibleActivities.length === 0 && (
           <p className="muted">
@@ -487,16 +492,20 @@ export function HazardFormPage() {
                   />
                 </label>
                 <div className="form-grid cols-2">
-                  <label className="form-field">
-                    Natureza
-                    <select value={form.category} onChange={(e) => set("category", e.target.value)}>
-                      {Object.entries(HAZARD_CATEGORY_LABEL).map(([id, label]) => (
-                        <option key={id} value={id}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <ComAjuda chave="perigo.natureza">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Natureza</RotuloDoCampo>
+                        <select {...aj.campo} value={form.category} onChange={(e) => set("category", e.target.value)}>
+                          {Object.entries(HAZARD_CATEGORY_LABEL).map(([id, label]) => (
+                            <option key={id} value={id}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </ComAjuda>
                   <label className="form-field">
                     Como foi identificado
                     <select value={form.origin} onChange={(e) => set("origin", e.target.value)}>
@@ -509,87 +518,119 @@ export function HazardFormPage() {
                   </label>
                 </div>
                 <div className="form-grid cols-2">
-                  <label className="form-field">
-                    Fonte ou circunstância
-                    <input
-                      value={form.source ?? ""}
-                      onChange={(e) => set("source", e.target.value)}
-                      placeholder="Ex.: escada sem corrimão"
-                    />
-                  </label>
-                  <label className="form-field">
-                    Possíveis lesões ou agravos
-                    <input
-                      value={form.consequences ?? ""}
-                      onChange={(e) => set("consequences", e.target.value)}
-                      placeholder="Ex.: fratura, contusão"
-                    />
-                  </label>
+                  <ComAjuda chave="perigo.fonte">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Fonte ou circunstância</RotuloDoCampo>
+                        <input {...aj.campo}
+                          value={form.source ?? ""}
+                          onChange={(e) => set("source", e.target.value)}
+                          placeholder="Ex.: escada sem corrimão"
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
+                  <ComAjuda chave="perigo.lesoes">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Possíveis lesões ou agravos</RotuloDoCampo>
+                        <input {...aj.campo}
+                          value={form.consequences ?? ""}
+                          onChange={(e) => set("consequences", e.target.value)}
+                          placeholder="Ex.: fratura, contusão"
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
                 </div>
                 <div className="form-grid cols-2">
-                  <label className="form-field">
-                    Quem fica exposto
-                    <input
-                      value={form.exposed_group ?? ""}
-                      onChange={(e) => set("exposed_group", e.target.value)}
-                      /* O exemplo era de varejo numa tela usada por indústria
-                         também. [CB-22] */
-                      placeholder="Ex.: operadores do torno no turno da tarde"
-                    />
-                  </label>
-                  <label className="form-field">
-                    Quantas pessoas
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      value={form.exposed_workers_count ?? ""}
-                      onChange={(e) =>
-                        set("exposed_workers_count", e.target.value === "" ? null : Number(e.target.value))
-                      }
-                    />
-                    {/* O número era digitado, e o portal já sabia quantas
-                        pessoas estão nas funções da atividade. [CB-22] */}
-                    <span className="form-hint">
-                      {activity
-                        ? `${activity.people_count} pessoa(s) nas funções desta atividade. Corrija se houver gente de outra área exposta.`
-                        : "Quanto mais gente exposta, mais urgente é a ação."}
-                    </span>
-                  </label>
+                  <ComAjuda chave="perigo.quem_exposto">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Quem fica exposto</RotuloDoCampo>
+                        <input {...aj.campo}
+                          value={form.exposed_group ?? ""}
+                          onChange={(e) => set("exposed_group", e.target.value)}
+                          /* O exemplo era de varejo numa tela usada por indústria
+                             também. [CB-22] */
+                          placeholder="Ex.: operadores do torno no turno da tarde"
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
+                  <ComAjuda chave="perigo.quantas_pessoas">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Quantas pessoas</RotuloDoCampo>
+                        <input {...aj.campo}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          value={form.exposed_workers_count ?? ""}
+                          onChange={(e) =>
+                            set("exposed_workers_count", e.target.value === "" ? null : Number(e.target.value))
+                          }
+                        />
+                        {/* O número era digitado, e o portal já sabia quantas
+                            pessoas estão nas funções da atividade. [CB-22] */}
+                        <span className="form-hint">
+                          {activity
+                            ? `${activity.people_count} pessoa(s) nas funções desta atividade. Corrija se houver gente de outra área exposta.`
+                            : "Quanto mais gente exposta, mais urgente é a ação."}
+                        </span>
+                      </label>
+                    )}
+                  </ComAjuda>
                 </div>
                 <div className="form-grid cols-2">
-                  <label className="form-field">
-                    Tempo de exposição
-                    <input
-                      value={form.exposure_time ?? ""}
-                      onChange={(e) => set("exposure_time", e.target.value)}
-                      placeholder="Ex.: 2 h por turno"
-                    />
-                  </label>
-                  <label className="form-field">
-                    Com que frequência
-                    <input
-                      value={form.exposure_frequency ?? ""}
-                      onChange={(e) => set("exposure_frequency", e.target.value)}
-                      placeholder="Ex.: todos os dias"
-                    />
-                  </label>
-                  <label className="form-field">
-                    Intensidade
-                    <input
-                      value={form.exposure_intensity ?? ""}
-                      onChange={(e) => set("exposure_intensity", e.target.value)}
-                      placeholder="Ex.: 85 dB"
-                    />
-                  </label>
-                  <label className="form-field">
-                    Medições e laudos
-                    <input
-                      value={form.monitoring_data ?? ""}
-                      onChange={(e) => set("monitoring_data", e.target.value)}
-                      placeholder="Ex.: dosimetria de 03/2026"
-                    />
-                  </label>
+                  <ComAjuda chave="perigo.tempo">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Tempo de exposição</RotuloDoCampo>
+                        <input {...aj.campo}
+                          value={form.exposure_time ?? ""}
+                          onChange={(e) => set("exposure_time", e.target.value)}
+                          placeholder="Ex.: 2 h por turno"
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
+                  <ComAjuda chave="perigo.frequencia">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Com que frequência</RotuloDoCampo>
+                        <input {...aj.campo}
+                          value={form.exposure_frequency ?? ""}
+                          onChange={(e) => set("exposure_frequency", e.target.value)}
+                          placeholder="Ex.: todos os dias"
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
+                  <ComAjuda chave="perigo.intensidade">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Intensidade</RotuloDoCampo>
+                        <input {...aj.campo}
+                          value={form.exposure_intensity ?? ""}
+                          onChange={(e) => set("exposure_intensity", e.target.value)}
+                          placeholder="Ex.: 85 dB"
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
+                  <ComAjuda chave="perigo.medicoes">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Medições e laudos</RotuloDoCampo>
+                        <input {...aj.campo}
+                          value={form.monitoring_data ?? ""}
+                          onChange={(e) => set("monitoring_data", e.target.value)}
+                          placeholder="Ex.: dosimetria de 03/2026"
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
                 </div>
                 {formError && (
                   <p className="form-error" role="alert">

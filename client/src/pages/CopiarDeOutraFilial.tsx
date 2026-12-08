@@ -13,6 +13,7 @@ import {
 import type { Establishment } from "@/api/operation";
 import { Button } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function valor(v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
@@ -132,24 +133,29 @@ export function CopiarDeOutraFilial({
           onClose={fechar}
         >
           <div className="form-grid">
-            <label className="form-field">
-              Copiar de
-              <select
-                value={origem}
-                onChange={(e) => {
-                  setOrigem(e.target.value);
-                  if (e.target.value) void verPrevia(e.target.value);
-                  else setPrevia(null);
-                }}
-              >
-                <option value="">Escolha a filial de origem</option>
-                {origens.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="operacao.copiar_de">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Copiar de</RotuloDoCampo>
+                  <select
+                    {...aj.campo}
+                    value={origem}
+                    onChange={(e) => {
+                      setOrigem(e.target.value);
+                      if (e.target.value) void verPrevia(e.target.value);
+                      else setPrevia(null);
+                    }}
+                  >
+                    <option value="">Escolha a filial de origem</option>
+                    {origens.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
 
             {busy && !previa && !resultado && <p className="muted">Conferindo…</p>}
 

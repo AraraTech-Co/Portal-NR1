@@ -1,9 +1,13 @@
 /* O "i" de ajuda e o balão. [U3] */
 
+/* Em linha, não flex: quando o rótulo quebra, o "i" segue a última palavra
+   em vez de ir para a borda direita. */
 .ajuda-rotulo {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
+  display: inline;
+}
+.ajuda-rotulo > .ajuda-i {
+  margin-left: 0.3rem;
+  vertical-align: -0.15em;
 }
 
 /* Desenho de 16 px, área de toque de 24 px. */
@@ -52,6 +56,10 @@
   font-weight: 400;
   line-height: 1.4;
   text-align: left;
+  /* No cabeçalho de tabela e em títulos, o balão não herda a caixa alta nem o espaçamento. */
+  text-transform: none;
+  letter-spacing: normal;
+  font-style: normal;
   white-space: normal;
   cursor: auto;
 }

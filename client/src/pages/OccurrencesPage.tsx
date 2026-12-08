@@ -18,6 +18,7 @@ import { useModuleAccess } from "@/lib/module-access";
 import "@/components/data-table.css";
 import "@/components/form.css";
 import { LoadingState } from "@/components/LoadingState";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const TYPE_HINT: Record<string, string> = {
   ACCIDENT: "Alguém se machucou durante o trabalho, com ou sem afastamento.",
@@ -197,21 +198,25 @@ export function OccurrencesPage() {
           </p>
           <form className="form-grid" onSubmit={onSubmit}>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                O que foi
-                <select
-                  value={formType}
-                  onChange={(e) => setFormType(e.target.value)}
-                  disabled={saving}
-                >
-                  {Object.entries(OCCURRENCE_TYPE_LABEL).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <span className="form-hint">{TYPE_HINT[formType]}</span>
-              </label>
+              <ComAjuda chave="ocorrencia.tipo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>O que foi</RotuloDoCampo>
+                    <select {...aj.campo}
+                      value={formType}
+                      onChange={(e) => setFormType(e.target.value)}
+                      disabled={saving}
+                    >
+                      {Object.entries(OCCURRENCE_TYPE_LABEL).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="form-hint">{TYPE_HINT[formType]}</span>
+                  </label>
+                )}
+              </ComAjuda>
               <label className="form-field">
                 Quando aconteceu
                 <input
@@ -234,38 +239,46 @@ export function OccurrencesPage() {
               />
             </label>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Estabelecimento
-                <select
-                  value={establishmentId}
-                  onChange={(e) => setEstablishmentId(e.target.value)}
-                  disabled={saving}
-                  required
-                >
-                  <option value="">Escolha onde aconteceu</option>
-                  {establishments.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-field">
-                Risco relacionado (opcional)
-                <select
-                  value={riskId}
-                  onChange={(e) => setRiskId(e.target.value)}
-                  disabled={saving}
-                >
-                  <option value="">—</option>
-                  {risksDaUnidade.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.description}
-                      {r.establishment ? ` — ${r.establishment.name}` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ComAjuda chave="ocorrencia.estabelecimento">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Estabelecimento</RotuloDoCampo>
+                    <select {...aj.campo}
+                      value={establishmentId}
+                      onChange={(e) => setEstablishmentId(e.target.value)}
+                      disabled={saving}
+                      required
+                    >
+                      <option value="">Escolha onde aconteceu</option>
+                      {establishments.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="ocorrencia.risco">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Risco relacionado (opcional)</RotuloDoCampo>
+                    <select {...aj.campo}
+                      value={riskId}
+                      onChange={(e) => setRiskId(e.target.value)}
+                      disabled={saving}
+                    >
+                      <option value="">—</option>
+                      {risksDaUnidade.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.description}
+                          {r.establishment ? ` — ${r.establishment.name}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
             </div>
             {formError && <p className="form-error">{formError}</p>}
             <div className="form-actions">
