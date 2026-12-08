@@ -8,6 +8,7 @@ import { AjudaSolta, RotuloDoCampo, useAjuda } from "../../../client/src/compone
 import { CATALOGO_DE_AJUDA, type ChaveDeAjuda } from "../../../client/src/lib/ajuda";
 import { AJUDA_FERRAMENTAS } from "../../../client/src/lib/ajuda/ferramentas";
 import { AJUDA_RISCOS } from "../../../client/src/lib/ajuda/riscos";
+import { AJUDA_PESSOAS } from "../../../client/src/lib/ajuda/pessoas";
 import {
   BALAO_FECHADO,
   ESPACO_DO_BALAO,
@@ -34,7 +35,8 @@ describe("catálogo do i", () => {
   it("tem as chaves de cada inventário, sem repetir entre áreas, e nenhum problema", () => {
     expect(Object.keys(AJUDA_FERRAMENTAS)).toHaveLength(58);
     expect(Object.keys(AJUDA_RISCOS)).toHaveLength(79);
-    expect(Object.keys(CATALOGO)).toHaveLength(58 + 79);
+    expect(Object.keys(AJUDA_PESSOAS)).toHaveLength(72);
+    expect(Object.keys(CATALOGO)).toHaveLength(58 + 79 + 72);
     expect(problemasDoCatalogo(CATALOGO, EXCECOES_DE_PRAZO)).toEqual([]);
   });
 
@@ -276,6 +278,16 @@ describe("fiação nas telas", () => {
       "acao.responsavel": 3,
       "acao.prioridade": 3,
       "acao.justificativa_prazo": 2,
+      "pessoa.matricula": 2,
+      "pessoa.cpf": 2,
+      "pessoa.nascimento": 2,
+      "pessoa.funcao": 2,
+      "pessoa.admissao": 2,
+      "pessoa.vinculo": 2,
+      "pessoa.empresa_contratada": 2,
+      "holerite.competencia": 2,
+      "holerite.tipo": 2,
+      "holerite.situacao": 2,
     });
   });
 
@@ -296,7 +308,7 @@ describe("fiação nas telas", () => {
         if (!codigo.includes(`{...${m[1]}.campo}`) && !codigo.includes(`campo={${m[1]}.campo}`)) soltos.push(`${f}: ${m[1]}`);
       }
     }
-    expect(blocos).toBe(85);
+    expect(blocos).toBe(141);
     expect(soltos).toEqual([]);
   });
 
@@ -319,9 +331,11 @@ describe("fiação nas telas", () => {
     const achados: string[] = [];
     const semNome: string[] = [];
     for (const { f, codigo } of telas) {
-      for (const m of codigo.matchAll(/<AjudaSolta\b/g)) {
+      // O i do rótulo do campo também conta quando o rótulo mora num título.
+      for (const m of codigo.matchAll(/<(?:AjudaSolta|RotuloDoCampo)\b/g)) {
         const antes = codigo.slice(0, m.index);
-        const abre = [...antes.matchAll(/<(th|legend|summary|h[1-6])\b([^>]*)>/g)].pop();
+        // Tag fechada nela mesma (<th … />) não contém nada.
+        const abre = [...antes.matchAll(/<(th|legend|summary|h[1-6])\b([^>]*)>/g)].filter((t) => !t[2].trim().endsWith("/")).pop();
         if (!abre || antes.lastIndexOf(`</${abre[1]}>`) > abre.index!) continue;
         let atributos = abre[2];
         if (abre[1] === "legend") atributos = [...antes.matchAll(/<fieldset\b([^>]*)>/g)].pop()![1];
@@ -329,7 +343,7 @@ describe("fiação nas telas", () => {
         if (!/aria-label=/.test(atributos)) semNome.push(`${f}:${abre[1]}`);
       }
     }
-    expect(achados.length).toBe(11);
+    expect(achados.length).toBe(26);
     expect(semNome).toEqual([]);
   });
 

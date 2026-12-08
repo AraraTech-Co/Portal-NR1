@@ -12,6 +12,7 @@ import { NewRecordSection } from "@/components/NewRecordSection";
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 import "./onboarding.css";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 /**
  * Onboarding: o roteiro de quem chega.
@@ -50,13 +51,12 @@ export function OnboardingPage() {
       error={error}
       empty={rows.length === 0}
       emptyTitle="Nenhum passo"
-      emptyDescription="O RH define os passos de onboarding da organização."
+      emptyDescription="Quem cuida da integração cadastra os passos aqui, para a empresa inteira."
       before={
         <NewRecordSection
           canWrite={canWrite}
           openLabel="Novo passo"
           title="Novo passo da integração"
-          description="A ordem é a da lista: o passo novo entra no fim."
           submitLabel="Adicionar passo"
           disabled={!title.trim()}
           onSubmit={async () => {
@@ -71,14 +71,22 @@ export function OnboardingPage() {
             return "Passo adicionado ao roteiro.";
           }}
         >
-          <label className="form-field">
-            O que a pessoa faz neste passo
-            <input value={title} onChange={(e) => setTitle(e.target.value)} required />
-          </label>
-          <label className="form-field">
-            Detalhe (opcional)
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
+          <ComAjuda chave="onboarding.passo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>O que a pessoa faz neste passo</RotuloDoCampo>
+                <input {...aj.campo} value={title} onChange={(e) => setTitle(e.target.value)} required />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="onboarding.detalhe">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Detalhe (opcional)</RotuloDoCampo>
+                <textarea {...aj.campo} value={description} onChange={(e) => setDescription(e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
         </NewRecordSection>
       }
     >
@@ -97,7 +105,9 @@ export function OnboardingPage() {
                   <th className="onboarding-col-descricao">Descrição</th>
                   {/* A situação é a de quem está olhando, não a da turma
                       inteira: o servidor guarda o progresso por pessoa. */}
-                  <th>Meu passo</th>
+                  <th aria-label="Meu passo">
+                  Meu passo <AjudaSolta chave="onboarding.meu_passo" rotulo="Meu passo" />
+                </th>
                   <th />
               </tr>
             </thead>

@@ -23,6 +23,7 @@ import { formatDay, PAYSLIP_KIND_LABEL, PAYSLIP_KIND_VALUES } from "@/lib/labels
 import { useModuleAccess } from "@/lib/module-access";
 import "@/components/data-table.css";
 import "@/components/form.css";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const MONTHS = [
   "Janeiro",
@@ -303,41 +304,53 @@ export function PayslipsPage() {
           </p>
           <form className="form-grid" onSubmit={onPublish}>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Colaborador
-                <PeoplePicker
-                  value={userId}
-                  required
-                  disabled={publishing}
-                  onChange={(id) => setUserId(id)}
-                />
-              </label>
-              <label className="form-field">
-                Arquivo (PDF ou imagem)
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                  disabled={publishing}
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                  required
-                />
-              </label>
+              <ComAjuda chave="holerite.colaborador">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Colaborador</RotuloDoCampo>
+                    <PeoplePicker campo={aj.campo}
+                      value={userId}
+                      required
+                      disabled={publishing}
+                      onChange={(id) => setUserId(id)}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="holerite.arquivo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Arquivo (PDF ou imagem)</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png,image/webp"
+                      disabled={publishing}
+                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             </div>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Mês
-                <select
-                  value={month}
-                  onChange={(e) => setMonth(e.target.value)}
-                  disabled={publishing}
-                >
-                  {MONTHS.map((label, i) => (
-                    <option key={label} value={String(i + 1)}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ComAjuda chave="holerite.competencia">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Mês</RotuloDoCampo>
+                    <select {...aj.campo}
+                      value={month}
+                      onChange={(e) => setMonth(e.target.value)}
+                      disabled={publishing}
+                    >
+                      {MONTHS.map((label, i) => (
+                        <option key={label} value={String(i + 1)}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
               <label className="form-field">
                 Ano
                 <input
@@ -351,20 +364,24 @@ export function PayslipsPage() {
                 />
               </label>
             </div>
-            <label className="form-field">
-              Tipo
-              <select
-                value={kind}
-                onChange={(e) => setKind(e.target.value)}
-                disabled={publishing}
-              >
-                {PAYSLIP_KIND_VALUES.map((k) => (
-                  <option key={k} value={k}>
-                    {PAYSLIP_KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="holerite.tipo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value)}
+                    disabled={publishing}
+                  >
+                    {PAYSLIP_KIND_VALUES.map((k) => (
+                      <option key={k} value={k}>
+                        {PAYSLIP_KIND_LABEL[k]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
             {formError && <p className="form-error">{formError}</p>}
             {/* O servidor sempre soube qual campo não bateu; a tela mostrava
                 só "não confere". [B2-3-B] */}
@@ -383,18 +400,19 @@ export function PayslipsPage() {
                 exceção vale só aí: documento de outra pessoa ou de outra
                 competência é recusado sem saída. [B3-3-A] */}
             {aceitaMotivo && (
-              <label className="form-field">
-                Publicar assim mesmo — por quê?
-                <input
-                  value={motivoForaDoPadrao}
-                  onChange={(e) => setMotivoForaDoPadrao(e.target.value)}
-                  disabled={publishing}
-                  placeholder="Ex.: holerite da contabilidade nova, layout diferente"
-                />
-                <span className="form-hint">
-                  Fica registrado com o seu nome, junto do holerite.
-                </span>
-              </label>
+              <ComAjuda chave="holerite.motivo_fora_do_padrao">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Publicar assim mesmo — por quê?</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={motivoForaDoPadrao}
+                      onChange={(e) => setMotivoForaDoPadrao(e.target.value)}
+                      disabled={publishing}
+                      placeholder="Ex.: holerite da contabilidade nova, layout diferente"
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             )}
             {formOk && <p className="muted">{formOk}</p>}
             <div className="form-actions">
@@ -443,19 +461,23 @@ export function PayslipsPage() {
                 </p>
                 <p>{q.body}</p>
                 <div className="form-grid">
-                  <label className="form-field">
-                    Resposta
-                    <textarea
-                      value={answers[q.id] ?? ""}
-                      onChange={(e) =>
-                        setAnswers((prev) => ({
-                          ...prev,
-                          [q.id]: e.target.value,
-                        }))
-                      }
-                      disabled={busyQ === q.id}
-                    />
-                  </label>
+                  <ComAjuda chave="holerite.resposta">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Resposta</RotuloDoCampo>
+                        <textarea {...aj.campo}
+                          value={answers[q.id] ?? ""}
+                          onChange={(e) =>
+                            setAnswers((prev) => ({
+                              ...prev,
+                              [q.id]: e.target.value,
+                            }))
+                          }
+                          disabled={busyQ === q.id}
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
                   <div className="form-actions">
                     <Button
                       type="button"
@@ -499,7 +521,9 @@ export function PayslipsPage() {
                 <tr>
                   <th>Competência</th>
                   <th>Arquivo</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                    Situação <AjudaSolta chave="holerite.situacao" rotulo="Situação" />
+                  </th>
                   <th>Publicado</th>
                   <th></th>
                 </tr>
@@ -523,7 +547,9 @@ export function PayslipsPage() {
                   <th>Colaborador</th>
                   <th>Competência</th>
                   <th>Arquivo</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                    Situação <AjudaSolta chave="holerite.situacao" rotulo="Situação" />
+                  </th>
                   <th>Publicado</th>
                   <th></th>
                 </tr>

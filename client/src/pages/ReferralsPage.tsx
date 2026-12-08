@@ -11,6 +11,7 @@ import { Chip } from "@/components/Chip";
 import { NewRecordSection } from "@/components/NewRecordSection";
 import { formatDay, REFERRAL_STATUS_LABEL } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 /** Para onde a indicação pode andar, a partir de onde ela está. */
 const ANDAMENTO: Array<{ status: string; label: string }> = [
@@ -91,27 +92,43 @@ export function ReferralsPage() {
           }}
         >
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Nome do candidato
-              <input value={nome} onChange={(e) => setNome(e.target.value)} required />
-            </label>
-            <label className="form-field">
-              Para qual vaga ou função
-              <input value={vaga} onChange={(e) => setVaga(e.target.value)} required />
-            </label>
+            <ComAjuda chave="talento.nome">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Nome do candidato</RotuloDoCampo>
+                  <input {...aj.campo} value={nome} onChange={(e) => setNome(e.target.value)} required />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="talento.vaga">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Para qual vaga ou função</RotuloDoCampo>
+                  <input {...aj.campo} value={vaga} onChange={(e) => setVaga(e.target.value)} required />
+                </label>
+              )}
+            </ComAjuda>
           </div>
-          <label className="form-field">
-            E-mail ou telefone (opcional)
-            <input
-              value={contato}
-              onChange={(e) => setContato(e.target.value)}
-              placeholder="nome@exemplo.com ou (19) 90000-0000"
-            />
-          </label>
-          <label className="form-field">
-            Por que você indica (opcional)
-            <textarea value={nota} onChange={(e) => setNota(e.target.value)} />
-          </label>
+          <ComAjuda chave="talento.contato">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>E-mail ou telefone (opcional)</RotuloDoCampo>
+                <input {...aj.campo}
+                  value={contato}
+                  onChange={(e) => setContato(e.target.value)}
+                  placeholder="nome@exemplo.com ou (19) 90000-0000"
+                />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="talento.motivo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Por que você indica (opcional)</RotuloDoCampo>
+                <textarea {...aj.campo} value={nota} onChange={(e) => setNota(e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
         </NewRecordSection>
       }
     >
@@ -127,7 +144,9 @@ export function ReferralsPage() {
               <tr>
                   <th>Candidato</th>
                   <th>Vaga</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                  Situação <AjudaSolta chave="talento.situacao" rotulo="Situação" />
+                </th>
                   <th>Criado em</th>
                   {canManage && <th />}
               </tr>

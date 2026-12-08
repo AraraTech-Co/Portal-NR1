@@ -33,6 +33,7 @@ import "./people.css";
 import { DadosDaFolhaSection } from "./DadosDaFolhaSection";
 import { ChecklistsNaFicha } from "./ChecklistsNaFicha";
 import { avisoDeIdade } from "@/lib/idade";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function hojeIso(): string {
   return new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
@@ -112,25 +113,33 @@ function DismissForm({
         guardados.
       </p>
       <div className="form-grid cols-2">
-        <label className="form-field">
-          Último dia de trabalho
-          <input
-            type="date"
-            value={data}
-            max={hojeIso()}
-            onChange={(e) => setData(e.target.value)}
-            required
-          />
-        </label>
-        <label className="form-field">
-          Motivo (opcional)
-          <input
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-            maxLength={300}
-            placeholder="Ex.: pedido de demissão"
-          />
-        </label>
+        <ComAjuda chave="pessoa.desligamento_data">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Último dia de trabalho</RotuloDoCampo>
+              <input {...aj.campo}
+                type="date"
+                value={data}
+                max={hojeIso()}
+                onChange={(e) => setData(e.target.value)}
+                required
+              />
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="pessoa.desligamento_motivo">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Motivo (opcional)</RotuloDoCampo>
+              <input {...aj.campo}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                maxLength={300}
+                placeholder="Ex.: pedido de demissão"
+              />
+            </label>
+          )}
+        </ComAjuda>
       </div>
       {erro && (
         <p className="form-error" role="alert">
@@ -244,101 +253,117 @@ function CadastroEditor({
   return (
     <form className="form-grid people-dismiss" onSubmit={salvar}>
       <div className="form-grid cols-2">
-        <label className="form-field">
-          Matrícula
-          <input
-            value={registration}
-            onChange={(e) => setRegistration(e.target.value)}
-            maxLength={40}
-            disabled={!cuidaDoQuadro}
-          />
-          {!cuidaDoQuadro && (
-            <span className="form-hint">Só o RH altera a matrícula.</span>
+        <ComAjuda chave="pessoa.matricula">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Matrícula</RotuloDoCampo>
+              <input {...aj.campo}
+                value={registration}
+                onChange={(e) => setRegistration(e.target.value)}
+                maxLength={40}
+                disabled={!cuidaDoQuadro}
+              />
+              {!cuidaDoQuadro && (
+                <span className="form-hint">Só o RH altera a matrícula.</span>
+              )}
+            </label>
           )}
-        </label>
-        <label className="form-field">
-          CPF
-          <input
-            value={taxId}
-            onChange={(e) => setTaxId(e.target.value)}
-            placeholder="000.000.000-00"
-            disabled={!cuidaDoQuadro}
-          />
-          <span className="form-hint">
-            {cuidaDoQuadro
-              ? "Obrigatório no ASO (NR-7 7.5.19.1 b). Deixe em branco se ainda não tiver."
-              : "Só o RH altera o CPF."}
-          </span>
-        </label>
+        </ComAjuda>
+        <ComAjuda chave="pessoa.cpf">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>CPF</RotuloDoCampo>
+              <input {...aj.campo}
+                value={taxId}
+                onChange={(e) => setTaxId(e.target.value)}
+                placeholder="000.000.000-00"
+                disabled={!cuidaDoQuadro}
+              />
+              <span className="form-hint">
+                {cuidaDoQuadro
+                  ? "Obrigatório no ASO (NR-7 7.5.19.1 b). Deixe em branco se ainda não tiver."
+                  : "Só o RH altera o CPF."}
+              </span>
+            </label>
+          )}
+        </ComAjuda>
       </div>
       {/* Um dos três dados do primeiro acesso; só o RH altera. [C1-7] */}
-      <label className="form-field">
-        Data de nascimento
-        <input
-          type="date"
-          value={birthDate}
-          onChange={(e) => setBirthDate(e.target.value)}
-          disabled={!cuidaDoQuadro}
-        />
-        <span className="form-hint">
-          {cuidaDoQuadro
-            ? "Com matrícula e CPF, é o que a pessoa usa no primeiro acesso."
-            : "Só o RH altera o nascimento."}
-        </span>
-        {avisoDeIdade(birthDate) && (
-          <span className="form-warning" role="status">
-            {avisoDeIdade(birthDate)}
-          </span>
+      <ComAjuda chave="pessoa.nascimento">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Data de nascimento</RotuloDoCampo>
+            <input {...aj.campo}
+              type="date"
+              value={birthDate}
+              onChange={(e) => setBirthDate(e.target.value)}
+              disabled={!cuidaDoQuadro}
+            />
+            {!cuidaDoQuadro && <span className="form-hint">Só o RH altera o nascimento.</span>}
+            {avisoDeIdade(birthDate) && (
+              <span className="form-warning" role="status">
+                {avisoDeIdade(birthDate)}
+              </span>
+            )}
+          </label>
         )}
-      </label>
+      </ComAjuda>
       <div className="form-grid cols-2">
-        <label className="form-field">
-          Função
-          <select value={jobRoleId} onChange={(e) => setJobRoleId(e.target.value)}>
-            <option value="">Sem função</option>
-            {funcoes.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-          <span className="form-hint">
-            É da função que saem os perigos e a ordem de serviço da pessoa.
-          </span>
-        </label>
-        <label className="form-field">
-          Filial
-          {jobRoleId ? (
-            <input value={filialDaFuncao?.name ?? ""} disabled readOnly />
-          ) : (
-            <select value={filialId} onChange={(e) => setFilialId(e.target.value)}>
-              <option value="">Escolha a filial</option>
-              {filiais.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+        <ComAjuda chave="pessoa.funcao">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Função</RotuloDoCampo>
+              <select {...aj.campo} value={jobRoleId} onChange={(e) => setJobRoleId(e.target.value)}>
+                <option value="">Sem função</option>
+                {funcoes.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-          <span className="form-hint">
-            {jobRoleId
-              ? "Com função, a filial é a da função."
-              : "A matrícula é única dentro da filial."}
-          </span>
-        </label>
-        <label className="form-field">
-          Admissão
-          <input
-            type="date"
-            value={admittedAt}
-            onChange={(e) => setAdmittedAt(e.target.value)}
-          />
-        </label>
+        </ComAjuda>
+        <ComAjuda chave="pessoa.filial">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Filial</RotuloDoCampo>
+              {jobRoleId ? (
+                <input {...aj.campo} value={filialDaFuncao?.name ?? ""} disabled readOnly />
+              ) : (
+                <select value={filialId} onChange={(e) => setFilialId(e.target.value)}>
+                  <option value="">Escolha a filial</option>
+                  {filiais.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="pessoa.admissao">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Admissão</RotuloDoCampo>
+              <input {...aj.campo}
+                type="date"
+                value={admittedAt}
+                onChange={(e) => setAdmittedAt(e.target.value)}
+              />
+            </label>
+          )}
+        </ComAjuda>
       </div>
-      <label className="form-field">
-        Telefone
-        <input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
-      </label>
+      <ComAjuda chave="pessoa.telefone">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Telefone</RotuloDoCampo>
+            <input {...aj.campo} value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} />
+          </label>
+        )}
+      </ComAjuda>
       {erro && (
         <p className="form-error" role="alert">
           {erro}
@@ -422,31 +447,39 @@ function BondEditor({
 
   return (
     <form className="form-grid people-dismiss" onSubmit={salvar}>
-      <label className="form-field">
-        Vínculo
-        <select value={vinculo} onChange={(e) => setVinculo(e.target.value)}>
-          {Object.entries(WORKER_BOND_LABEL).map(([codigo, rotulo]) => (
-            <option key={codigo} value={codigo}>
-              {rotulo}
-            </option>
-          ))}
-        </select>
-      </label>
+      <ComAjuda chave="pessoa.vinculo">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Vínculo</RotuloDoCampo>
+            <select {...aj.campo} value={vinculo} onChange={(e) => setVinculo(e.target.value)}>
+              {Object.entries(WORKER_BOND_LABEL).map(([codigo, rotulo]) => (
+                <option key={codigo} value={codigo}>
+                  {rotulo}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </ComAjuda>
       {vinculo !== "EMPLOYEE" && (
-        <label className="form-field">
-          Empresa contratada
-          <select value={empresa} onChange={(e) => setEmpresa(e.target.value)}>
-            <option value="">Não informada</option>
-            {empresas.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <span className="form-hint">
-            Cadastre a empresa em Terceiros para ligar a pessoa a ela.
-          </span>
-        </label>
+        <ComAjuda chave="pessoa.empresa_contratada">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Empresa contratada</RotuloDoCampo>
+              <select {...aj.campo} value={empresa} onChange={(e) => setEmpresa(e.target.value)}>
+                <option value="">Não informada</option>
+                {empresas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <span className="form-hint">
+                Cadastre a empresa em Terceiros para ligar a pessoa a ela.
+              </span>
+            </label>
+          )}
+        </ComAjuda>
       )}
       {erro && (
         <p className="form-error" role="alert">
@@ -643,7 +676,9 @@ export function EmployeeFilePage() {
                 <dd>{ORG_ROLE_LABEL[membership.role] ?? membership.role}</dd>
               </div>
               <div>
-                <dt>Situação</dt>
+                <dt>
+                  Situação <AjudaSolta chave="pessoa.acesso_situacao" rotulo="Situação do acesso" />
+                </dt>
                 <dd>
                   {membership.access_active ? (
                     <Chip tone="success">Entra no portal</Chip>
@@ -670,7 +705,9 @@ export function EmployeeFilePage() {
         </section>
 
         <section className="form-section">
-          <h2>O que a função exige</h2>
+          <h2 aria-label="O que a função exige">
+            O que a função exige <AjudaSolta chave="pessoa.exigencias" rotulo="O que a função exige" />
+          </h2>
           {data.requirements.length === 0 ? (
             <p className="muted">
               Nenhuma exigência cadastrada para esta função.

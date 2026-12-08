@@ -4,6 +4,7 @@ import { fetchSectors, type JobRole, type Sector } from "@/api/operation";
 import { Button } from "@/components/Button";
 import { chaveDoCargo } from "@/lib/chave-do-cargo";
 import type { CargoSemFuncao } from "@/lib/planilha";
+import { AjudaSolta } from "@/components/Ajuda";
 
 /**
  * O bloco "Cargos sem função" da prévia (Correção 6, C6-2 e C6-3).
@@ -164,7 +165,7 @@ export function CargosSemFuncaoBloco({
         As pessoas destes cargos ficam de fora até a função existir. Nada foi gravado ainda.
       </p>
       {!podeCriar && (
-        <p className="import-warning">Quem cuida da Operação (Master ou Dono) cria estas funções.</p>
+        <p className="import-warning">Quem cuida da Operação (Master, Dono ou Gerente geral) cria estas funções.</p>
       )}
       <div className="data-table-wrap">
         <table className="data-table">
@@ -172,11 +173,19 @@ export function CargosSemFuncaoBloco({
             <tr>
               <th>Filial</th>
               <th>Cargo</th>
-              <th>Variações</th>
-              <th>CBO 2002</th>
+              <th aria-label="Variações">
+                  Variações <AjudaSolta chave="importacao.cargo_variacoes" rotulo="Variações" />
+                </th>
+              <th aria-label="CBO 2002">
+                  CBO 2002 <AjudaSolta chave="importacao.cargo_cbo" rotulo="CBO 2002" />
+                </th>
               <th>Pessoas</th>
-              <th>Sugestão</th>
-              {podeCriar && <th>O que fazer</th>}
+              <th aria-label="Sugestão">
+                  Sugestão <AjudaSolta chave="importacao.cargo_sugestao" rotulo="Sugestão" />
+                </th>
+              {podeCriar && <th aria-label="O que fazer">
+                  O que fazer <AjudaSolta chave="importacao.cargo_o_que_fazer" rotulo="O que fazer" />
+                </th>}
             </tr>
           </thead>
           <tbody>
