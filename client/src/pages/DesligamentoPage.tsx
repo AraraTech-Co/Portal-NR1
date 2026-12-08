@@ -13,6 +13,7 @@ import {
   type ModeloDeChecklist,
 } from "@/api/ferramenta-desligamento";
 import { fetchEmployees, type EmployeeRow } from "@/api/people";
+import { ComAjuda, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
@@ -157,6 +158,8 @@ function AbrirChecklist({ modelos }: { modelos: ModeloDeChecklist[] | null }) {
   const [modelo, setModelo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const ajudaPessoa = useAjuda("deslig.pessoa");
+  const ajudaModelo = useAjuda("deslig.modelo");
   const ativos = (modelos ?? []).filter((m) => m.ativo);
 
   useEffect(() => {
@@ -192,8 +195,8 @@ function AbrirChecklist({ modelos }: { modelos: ModeloDeChecklist[] | null }) {
       <p className="muted">Só para quem já teve o desligamento registrado na ficha.</p>
       <div className="deslig-grid">
         <label className="form-field">
-          Pessoa desligada
-          <select value={pessoa} onChange={(e) => setPessoa(e.target.value)}>
+          <RotuloDoCampo ajuda={ajudaPessoa}>Pessoa desligada</RotuloDoCampo>
+          <select value={pessoa} {...ajudaPessoa.campo} onChange={(e) => setPessoa(e.target.value)}>
             <option value="">— escolha —</option>
             {pessoas.map((p) => (
               <option key={p.id} value={p.id}>
@@ -203,8 +206,8 @@ function AbrirChecklist({ modelos }: { modelos: ModeloDeChecklist[] | null }) {
           </select>
         </label>
         <label className="form-field">
-          Modelo
-          <select value={modelo} onChange={(e) => setModelo(e.target.value)} disabled={ativos.length === 0}>
+          <RotuloDoCampo ajuda={ajudaModelo}>Modelo</RotuloDoCampo>
+          <select value={modelo} {...ajudaModelo.campo} onChange={(e) => setModelo(e.target.value)} disabled={ativos.length === 0}>
             {ativos.length === 0 && <option value="">— nenhum modelo ativo —</option>}
             {ativos.map((m) => (
               <option key={m.id} value={m.id}>
@@ -330,6 +333,7 @@ function EditorDeModelo({
   const [prazos, setPrazos] = useState<string[]>(() => inicial.itens.map((i) => (i.prazo_dias === null ? "" : String(i.prazo_dias))));
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const ajudaAtivo = useAjuda("deslig.modelo_ativo");
 
   const mudarItem = (n: number, parte: Partial<ItemDoModelo>) =>
     setR((x) => ({ ...x, itens: x.itens.map((i, k) => (k === n ? { ...i, ...parte } : i)) }));
@@ -386,8 +390,8 @@ function EditorDeModelo({
           <input value={r.nome} maxLength={120} onChange={(e) => setR((x) => ({ ...x, nome: e.target.value }))} />
         </label>
         <label className="form-field deslig-marcar">
-          <input type="checkbox" checked={r.ativo} onChange={(e) => setR((x) => ({ ...x, ativo: e.target.checked }))} />
-          <span>Ativo (aparece para abrir checklist)</span>
+          <input type="checkbox" {...ajudaAtivo.campo} checked={r.ativo} onChange={(e) => setR((x) => ({ ...x, ativo: e.target.checked }))} />
+          <RotuloDoCampo ajuda={ajudaAtivo}>Ativo (aparece para abrir checklist)</RotuloDoCampo>
         </label>
       </div>
       <ol className="deslig-itens-editor">
@@ -398,23 +402,41 @@ function EditorDeModelo({
                 Título
                 <input value={i.titulo} maxLength={200} onChange={(e) => mudarItem(n, { titulo: e.target.value })} />
               </label>
-              <label className="form-field">
-                Prazo em dias corridos depois do desligamento
-                <input inputMode="numeric" placeholder="sem prazo" value={prazos[n]} onChange={(e) => setPrazos((p) => p.map((x, k) => (k === n ? e.target.value : x)))} />
-              </label>
-              <label className="form-field deslig-marcar">
-                <input type="checkbox" checked={i.obrigatorio} onChange={(e) => mudarItem(n, { obrigatorio: e.target.checked })} />
-                <span>Obrigatório para concluir</span>
-              </label>
+              <ComAjuda chave="deslig.item_prazo">
+                {(a) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={a}>Prazo em dias corridos depois do desligamento</RotuloDoCampo>
+                    <input
+                      {...a.campo}
+                      inputMode="numeric"
+                      placeholder="sem prazo"
+                      value={prazos[n]}
+                      onChange={(e) => setPrazos((p) => p.map((x, k) => (k === n ? e.target.value : x)))}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="deslig.item_obrigatorio">
+                {(a) => (
+                  <label className="form-field deslig-marcar">
+                    <input type="checkbox" {...a.campo} checked={i.obrigatorio} onChange={(e) => mudarItem(n, { obrigatorio: e.target.checked })} />
+                    <RotuloDoCampo ajuda={a}>Obrigatório para concluir</RotuloDoCampo>
+                  </label>
+                )}
+              </ComAjuda>
             </div>
             <label className="form-field">
               Descrição
               <textarea rows={2} maxLength={2000} value={i.descricao ?? ""} onChange={(e) => mudarItem(n, { descricao: e.target.value })} />
             </label>
-            <label className="form-field">
-              Fundamentação (A VALIDAR JURIDICAMENTE)
-              <textarea rows={2} maxLength={2000} value={i.fundamentacao ?? ""} onChange={(e) => mudarItem(n, { fundamentacao: e.target.value })} />
-            </label>
+            <ComAjuda chave="deslig.item_fundamentacao">
+              {(a) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={a}>Fundamentação (A VALIDAR JURIDICAMENTE)</RotuloDoCampo>
+                  <textarea {...a.campo} rows={2} maxLength={2000} value={i.fundamentacao ?? ""} onChange={(e) => mudarItem(n, { fundamentacao: e.target.value })} />
+                </label>
+              )}
+            </ComAjuda>
             <div className="form-actions">
               <Button type="button" variant="secondary" disabled={n === 0} onClick={() => mover(n, -1)}>
                 Subir

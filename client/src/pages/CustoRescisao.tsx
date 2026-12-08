@@ -7,6 +7,9 @@ import {
   type TabelaDeCusto,
 } from "@/api/ferramenta-custo";
 import { Button } from "@/components/Button";
+import { RotuloDoCampo, useAjuda, type Ajuda } from "@/components/Ajuda";
+import type { ChaveDeAjuda } from "@/lib/ajuda";
+import { juntarIds } from "@/lib/ajuda/balao";
 import { useModuleAccess } from "@/lib/module-access";
 import { AVISO_DE_APOIO, centavosDoTexto, reais } from "@/lib/custo-funcionario";
 import {
@@ -52,6 +55,17 @@ export function Rescisao({
   const [periodos, setPeriodos] = useState(0);
   const [saldoTexto, setSaldoTexto] = useState("");
   const [estimar, setEstimar] = useState(false);
+  const ajuda = {
+    colaborador: useAjuda("rescisao.colaborador"),
+    salario: useAjuda("rescisao.salario"),
+    admissao: useAjuda("rescisao.admissao"),
+    desligamento: useAjuda("rescisao.desligamento"),
+    tipo: useAjuda("rescisao.tipo"),
+    ferias: useAjuda("rescisao.ferias_vencidas"),
+    saldo: useAjuda("rescisao.saldo_fgts"),
+    aviso: useAjuda("rescisao.aviso_indenizado"),
+    estimar: useAjuda("rescisao.estimar_fgts"),
+  };
 
   useEffect(() => {
     setAdmissao(pessoa?.admittedAt ? pessoa.admittedAt.slice(0, 10) : "");
@@ -94,8 +108,8 @@ export function Rescisao({
         <h2>Dados do desligamento</h2>
         <div className="custo-grid">
           <label className="form-field">
-            Colaborador (opcional)
-            <select value={pessoaId} onChange={(e) => setPessoaId(e.target.value)}>
+            <RotuloDoCampo ajuda={ajuda.colaborador}>Colaborador (opcional)</RotuloDoCampo>
+            <select value={pessoaId} {...ajuda.colaborador.campo} onChange={(e) => setPessoaId(e.target.value)}>
               <option value="">— sem colaborador —</option>
               {pessoas.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -116,8 +130,9 @@ export function Rescisao({
             </select>
           </label>
           <label className="form-field">
-            Salário bruto mensal
+            <RotuloDoCampo ajuda={ajuda.salario}>Salário bruto mensal</RotuloDoCampo>
             <input
+              {...ajuda.salario.campo}
               inputMode="decimal"
               autoComplete="off"
               placeholder="0,00"
@@ -126,16 +141,16 @@ export function Rescisao({
             />
           </label>
           <label className="form-field">
-            Admissão
-            <input type="date" value={admissao} onChange={(e) => setAdmissao(e.target.value)} />
+            <RotuloDoCampo ajuda={ajuda.admissao}>Admissão</RotuloDoCampo>
+            <input type="date" {...ajuda.admissao.campo} value={admissao} onChange={(e) => setAdmissao(e.target.value)} />
           </label>
           <label className="form-field">
-            Desligamento
-            <input type="date" value={desligamento} onChange={(e) => setDesligamento(e.target.value)} />
+            <RotuloDoCampo ajuda={ajuda.desligamento}>Desligamento</RotuloDoCampo>
+            <input type="date" {...ajuda.desligamento.campo} value={desligamento} onChange={(e) => setDesligamento(e.target.value)} />
           </label>
           <label className="form-field">
-            Tipo de desligamento
-            <select value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={tipos.length === 0}>
+            <RotuloDoCampo ajuda={ajuda.tipo}>Tipo de desligamento</RotuloDoCampo>
+            <select value={tipo} {...ajuda.tipo.campo} onChange={(e) => setTipo(e.target.value)} disabled={tipos.length === 0}>
               {tipos.length === 0 && <option value="">— nenhum tipo cadastrado —</option>}
               {tipos.map((t) => (
                 <option key={t.chave} value={t.chave}>
@@ -145,11 +160,12 @@ export function Rescisao({
             </select>
           </label>
           <label className="form-field">
-            Férias vencidas não gozadas (períodos)
+            <RotuloDoCampo ajuda={ajuda.ferias}>Férias vencidas não gozadas (períodos)</RotuloDoCampo>
             <select
               value={periodos}
               onChange={(e) => setPeriodos(Number(e.target.value))}
-              aria-describedby={periodoCompleto ? "rescisao-periodo-completo" : undefined}
+              aria-labelledby={ajuda.ferias.idDoRotulo}
+              aria-describedby={juntarIds(ajuda.ferias.idDoTexto, periodoCompleto && "rescisao-periodo-completo")}
             >
               {Array.from({ length: MAX_PERIODOS_VENCIDOS + 1 }, (_, i) => (
                 <option key={i} value={i}>
@@ -164,8 +180,9 @@ export function Rescisao({
             )}
           </label>
           <label className="form-field">
-            Saldo do FGTS para fins rescisórios
+            <RotuloDoCampo ajuda={ajuda.saldo}>Saldo do FGTS para fins rescisórios</RotuloDoCampo>
             <input
+              {...ajuda.saldo.campo}
               inputMode="decimal"
               autoComplete="off"
               placeholder="0,00"
@@ -175,12 +192,17 @@ export function Rescisao({
             />
           </label>
           <label className="form-field custo-marcar">
-            <input type="checkbox" checked={avisoIndenizado} onChange={(e) => setAvisoIndenizado(e.target.checked)} />
-            <span>Aviso prévio indenizado</span>
+            <input
+              type="checkbox"
+              {...ajuda.aviso.campo}
+              checked={avisoIndenizado}
+              onChange={(e) => setAvisoIndenizado(e.target.checked)}
+            />
+            <RotuloDoCampo ajuda={ajuda.aviso}>Aviso prévio indenizado</RotuloDoCampo>
           </label>
           <label className="form-field custo-marcar">
-            <input type="checkbox" checked={estimar} onChange={(e) => setEstimar(e.target.checked)} />
-            <span>Estimar o saldo do FGTS pela tabela</span>
+            <input type="checkbox" {...ajuda.estimar.campo} checked={estimar} onChange={(e) => setEstimar(e.target.checked)} />
+            <RotuloDoCampo ajuda={ajuda.estimar}>Estimar o saldo do FGTS pela tabela</RotuloDoCampo>
           </label>
         </div>
         {salario === null && (
@@ -459,17 +481,8 @@ function EditorDeRegras({ conjunto, aoSalvar }: { conjunto: ConjuntoDeRegras; ao
     }
   }
 
-  const campo = (rotulo: string, valor: string, mudarValor: (v: string) => void) => (
-    <label className="form-field">
-      {rotulo}
-      <input inputMode="numeric" value={valor} onChange={(e) => mudarValor(e.target.value)} />
-    </label>
-  );
-  const marca = (i: number, chave: keyof TipoEmTexto, rotulo: string) => (
-    <label className="form-field custo-marcar">
-      <input type="checkbox" checked={Boolean(tipos[i][chave])} onChange={(e) => mudar(i, { [chave]: e.target.checked })} />
-      <span>{rotulo}</span>
-    </label>
+  const marca = (i: number, chave: keyof TipoEmTexto, rotulo: string, ajuda?: ChaveDeAjuda) => (
+    <Marca rotulo={rotulo} ajuda={ajuda} marcado={Boolean(tipos[i][chave])} aoMudar={(v) => mudar(i, { [chave]: v })} />
   );
 
   return (
@@ -477,11 +490,11 @@ function EditorDeRegras({ conjunto, aoSalvar }: { conjunto: ConjuntoDeRegras; ao
       <h3>Regras: {conjunto.nome}</h3>
       <p className="muted">Campo vazio é "não preenchido" e impede a simulação; 0 é "não paga".</p>
       <div className="custo-grid">
-        {campo("Dias do mês (divisor do salário)", diasDoMes, setDiasDoMes)}
-        {campo("Dias mínimos no mês para contar o avo", minimo, setMinimo)}
-        {campo("Aviso prévio: dias base", base, setBase)}
-        {campo("Aviso prévio: dias por ano completo", porAno, setPorAno)}
-        {campo("Aviso prévio: máximo de dias", maximo, setMaximo)}
+        <CampoInteiro rotulo="Dias do mês (divisor do salário)" ajuda="rescisao.dias_do_mes" valor={diasDoMes} aoMudar={setDiasDoMes} />
+        <CampoInteiro rotulo="Dias mínimos no mês para contar o avo" ajuda="rescisao.dias_para_avo" valor={minimo} aoMudar={setMinimo} />
+        <CampoInteiro rotulo="Aviso prévio: dias base" ajuda="rescisao.aviso_base" valor={base} aoMudar={setBase} />
+        <CampoInteiro rotulo="Aviso prévio: dias por ano completo" ajuda="rescisao.aviso_por_ano" valor={porAno} aoMudar={setPorAno} />
+        <CampoInteiro rotulo="Aviso prévio: máximo de dias" ajuda="rescisao.aviso_maximo" valor={maximo} aoMudar={setMaximo} />
       </div>
       <h4>Tipos de desligamento</h4>
       {tipos.map((t, i) => (
@@ -491,19 +504,27 @@ function EditorDeRegras({ conjunto, aoSalvar }: { conjunto: ConjuntoDeRegras; ao
               Nome
               <input value={t.nome} maxLength={80} onChange={(e) => mudar(i, { nome: e.target.value })} />
             </label>
-            <label className="form-field">
-              Chave (minúsculas, números e _)
-              <input value={t.chave} maxLength={40} onChange={(e) => mudar(i, { chave: e.target.value })} />
-            </label>
-            <label className="form-field">
-              Parte do aviso indenizado paga pela empresa (0 a 1)
-              <input value={t.fracao} onChange={(e) => mudar(i, { fracao: e.target.value })} />
-            </label>
-            <label className="form-field">
-              Multa do FGTS (%)
-              <input inputMode="decimal" value={t.multa} onChange={(e) => mudar(i, { multa: e.target.value })} />
-            </label>
-            {marca(i, "avisoProjetaTempo", "O aviso indenizado conta como tempo")}
+            <CampoDeTexto
+              rotulo="Chave (minúsculas, números e _)"
+              ajuda="rescisao.tipo_chave"
+              valor={t.chave}
+              maxLength={40}
+              aoMudar={(v) => mudar(i, { chave: v })}
+            />
+            <CampoDeTexto
+              rotulo="Parte do aviso indenizado paga pela empresa (0 a 1)"
+              ajuda="rescisao.tipo_fracao"
+              valor={t.fracao}
+              aoMudar={(v) => mudar(i, { fracao: v })}
+            />
+            <CampoDeTexto
+              rotulo="Multa do FGTS (%)"
+              ajuda="rescisao.tipo_multa"
+              valor={t.multa}
+              inputMode="decimal"
+              aoMudar={(v) => mudar(i, { multa: v })}
+            />
+            {marca(i, "avisoProjetaTempo", "O aviso indenizado conta como tempo", "rescisao.tipo_projeta")}
             {marca(i, "decimoTerceiroProporcional", "Paga 13º proporcional")}
             {marca(i, "feriasProporcionais", "Paga férias proporcionais")}
             {marca(i, "feriasVencidas", "Paga férias vencidas")}
@@ -546,5 +567,53 @@ function EditorDeRegras({ conjunto, aoSalvar }: { conjunto: ConjuntoDeRegras; ao
         </Button>
       </div>
     </div>
+  );
+}
+
+function CampoInteiro(props: { rotulo: string; ajuda: ChaveDeAjuda; valor: string; aoMudar: (v: string) => void }) {
+  return <CampoDeTexto {...props} inputMode="numeric" />;
+}
+
+function CampoDeTexto({
+  rotulo,
+  ajuda: chave,
+  valor,
+  aoMudar,
+  maxLength,
+  inputMode,
+}: {
+  rotulo: string;
+  ajuda: ChaveDeAjuda;
+  valor: string;
+  aoMudar: (v: string) => void;
+  maxLength?: number;
+  inputMode?: "numeric" | "decimal";
+}) {
+  const ajuda = useAjuda(chave);
+  return (
+    <label className="form-field">
+      <RotuloDoCampo ajuda={ajuda}>{rotulo}</RotuloDoCampo>
+      <input {...ajuda.campo} inputMode={inputMode} maxLength={maxLength} value={valor} onChange={(e) => aoMudar(e.target.value)} />
+    </label>
+  );
+}
+
+function Marca({
+  rotulo,
+  ajuda: chave,
+  marcado,
+  aoMudar,
+}: {
+  rotulo: string;
+  ajuda?: ChaveDeAjuda;
+  marcado: boolean;
+  aoMudar: (v: boolean) => void;
+}) {
+  const ajuda: Ajuda = useAjuda(chave);
+  return (
+    <label className="form-field custo-marcar">
+      <input type="checkbox" {...ajuda.campo} checked={marcado} onChange={(e) => aoMudar(e.target.checked)} />
+      <RotuloDoCampo ajuda={ajuda}>{rotulo}</RotuloDoCampo>
+    </label>
   );
 }

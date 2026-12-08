@@ -11,6 +11,8 @@ import {
 import { Button } from "@/components/Button";
 import { PageHeader } from "@/components/PageHeader";
 import { AprendaComoFazer } from "@/components/AprendaComoFazer";
+import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
+import type { ChaveDeAjuda } from "@/lib/ajuda";
 import { useModuleAccess } from "@/lib/module-access";
 import {
   AVISO_A_VALIDAR,
@@ -67,6 +69,12 @@ const CAMPOS: Campo[] = [
 ];
 const ADICIONAIS: (keyof Entradas)[] = ["horaExtra", "adicionalNoturno", "insalubridadePericulosidade"];
 const BENEFICIOS: (keyof Entradas)[] = ["valeTransporte", "valeRefeicao", "planoDeSaude"];
+const AJUDA_DO_CAMPO: Partial<Record<keyof Entradas, ChaveDeAjuda>> = {
+  salario: "custo.salario",
+  valeTransporte: "custo.vale_transporte",
+  valeRefeicao: "custo.vale_refeicao",
+  planoDeSaude: "custo.plano_de_saude",
+};
 const campo = (chave: keyof Entradas) => CAMPOS.find((c) => c.chave === chave) as Campo;
 
 export function CustoFuncionarioPage() {
@@ -146,10 +154,18 @@ export function CustoFuncionarioPage() {
 }
 
 /** Campo em reais: aceita "2500" ou "2.500,00" e, ao sair, mostra "2.500,00". */
-function CampoReais(props: { rotulo: string; valor: string; aoMudar: (v: string) => void; destaque?: boolean; invalido?: boolean }) {
+function CampoReais(props: {
+  rotulo: string;
+  valor: string;
+  aoMudar: (v: string) => void;
+  destaque?: boolean;
+  invalido?: boolean;
+  ajuda?: ChaveDeAjuda;
+}) {
+  const ajuda = useAjuda(props.ajuda);
   return (
     <label className={`form-field${props.destaque ? " custo-campo-destaque" : ""}`}>
-      {props.rotulo}
+      <RotuloDoCampo ajuda={ajuda}>{props.rotulo}</RotuloDoCampo>
       <span className={`custo-reais${props.invalido ? " custo-reais-invalido" : ""}`}>
         <span aria-hidden="true">R$</span>
         <input
@@ -157,6 +173,7 @@ function CampoReais(props: { rotulo: string; valor: string; aoMudar: (v: string)
           autoComplete="off"
           placeholder="0,00"
           value={props.valor}
+          {...ajuda.campo}
           aria-invalid={props.invalido || undefined}
           onChange={(e) => props.aoMudar(e.target.value)}
           onBlur={(e) => props.aoMudar(reaisNoCampo(e.target.value))}
@@ -166,8 +183,20 @@ function CampoReais(props: { rotulo: string; valor: string; aoMudar: (v: string)
   );
 }
 
+function NomeDoBeneficio({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+  const ajuda = useAjuda("custo.outro_beneficio");
+  return (
+    <label className="form-field">
+      <RotuloDoCampo ajuda={ajuda}>Nome do benefício</RotuloDoCampo>
+      <input value={valor} maxLength={60} placeholder="Ex.: auxílio-creche" {...ajuda.campo} onChange={(e) => aoMudar(e.target.value)} />
+    </label>
+  );
+}
+
 function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto[]; comum: Comum; irParaTabelas: () => void }) {
   const { pessoas, pessoaId, setPessoaId, regime, setRegime, texto, setTexto, outros, setOutros } = comum;
+  const ajudaColaborador = useAjuda("custo.colaborador");
+  const ajudaRegime = useAjuda("custo.regime");
   const [dependentes, setDependentes] = useState<number | null>(null);
   /* Na tela estreita, o resumo preso ao rodapé mostra só o total até abrir. */
   const [detalhes, setDetalhes] = useState(false);
@@ -209,8 +238,8 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
           <h2>Dados</h2>
           <div className="custo-grid">
             <label className="form-field">
-              Colaborador (opcional)
-              <select value={pessoaId} onChange={(e) => setPessoaId(e.target.value)}>
+              <RotuloDoCampo ajuda={ajudaColaborador}>Colaborador (opcional)</RotuloDoCampo>
+              <select value={pessoaId} {...ajudaColaborador.campo} onChange={(e) => setPessoaId(e.target.value)}>
                 <option value="">— sem colaborador —</option>
                 {pessoas.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -220,7 +249,14 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
                 ))}
               </select>
             </label>
-            <CampoReais rotulo={campo("salario").rotulo} valor={texto.salario} aoMudar={mudar("salario")} destaque invalido={invalido("salario")} />
+            <CampoReais
+              rotulo={campo("salario").rotulo}
+              valor={texto.salario}
+              aoMudar={mudar("salario")}
+              destaque
+              invalido={invalido("salario")}
+              ajuda={AJUDA_DO_CAMPO.salario}
+            />
           </div>
           {pessoa && (
             <p className="muted">
@@ -231,8 +267,8 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
           )}
           {vigentes.length > 1 ? (
             <label className="form-field custo-regime">
-              Regime tributário da empresa
-              <select value={regime} onChange={(e) => setRegime(e.target.value)}>
+              <RotuloDoCampo ajuda={ajudaRegime}>Regime tributário da empresa</RotuloDoCampo>
+              <select value={regime} {...ajudaRegime.campo} onChange={(e) => setRegime(e.target.value)}>
                 {vigentes.map((v) => (
                   <option key={v} value={v}>
                     {REGIME[v] ?? v}
@@ -251,22 +287,17 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
           <h3 className="custo-subtitulo">Benefícios</h3>
           <div className="custo-grid">
             {BENEFICIOS.map((k) => (
-              <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(k)} />
+              <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(k)} ajuda={AJUDA_DO_CAMPO[k]} />
             ))}
           </div>
           {outros.length > 0 && (
             <ul className="custo-outros">
               {outros.map((o, i) => (
                 <li key={o.id} className="custo-outro">
-                  <label className="form-field">
-                    Nome do benefício
-                    <input
-                      value={o.nome}
-                      maxLength={60}
-                      placeholder="Ex.: auxílio-creche"
-                      onChange={(e) => setOutros((xs) => xs.map((x) => (x.id === o.id ? { ...x, nome: e.target.value } : x)))}
-                    />
-                  </label>
+                  <NomeDoBeneficio
+                    valor={o.nome}
+                    aoMudar={(v) => setOutros((xs) => xs.map((x) => (x.id === o.id ? { ...x, nome: v } : x)))}
+                  />
                   <CampoReais
                     rotulo="Valor mensal"
                     valor={o.valor}
@@ -295,7 +326,7 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
 
           <details className="custo-adicionais">
             <summary>
-              Adicionais de remuneração
+              Adicionais de remuneração <AjudaSolta chave="custo.adicionais" rotulo="Adicionais de remuneração" />
               <span className="muted">
                 {" "}
                 (hora extra, noturno, insalubridade){adicionaisPreenchidos ? ` · ${adicionaisPreenchidos} preenchido(s)` : ""}
@@ -491,6 +522,8 @@ function Tabelas({
   aoMudar: () => Promise<void>;
 }) {
   const { canWrite } = useModuleAccess("ferramenta_custo");
+  const ajudaRegime = useAjuda("custo.tabela_regime");
+  const ajudaValeDesde = useAjuda("custo.tabela_vale_desde");
   const [nova, setNova] = useState({ nome: "", regime: "SIMPLES", vale_desde: dados.hoje });
   const [editando, setEditando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -537,8 +570,8 @@ function Tabelas({
             <input value={nova.nome} onChange={(e) => setNova({ ...nova, nome: e.target.value })} maxLength={120} />
           </label>
           <label className="form-field">
-            Regime
-            <select value={nova.regime} onChange={(e) => setNova({ ...nova, regime: e.target.value })}>
+            <RotuloDoCampo ajuda={ajudaRegime}>Regime</RotuloDoCampo>
+            <select value={nova.regime} {...ajudaRegime.campo} onChange={(e) => setNova({ ...nova, regime: e.target.value })}>
               {Object.entries(REGIME).map(([v, r]) => (
                 <option key={v} value={v}>
                   {r}
@@ -547,8 +580,13 @@ function Tabelas({
             </select>
           </label>
           <label className="form-field">
-            Vale a partir de
-            <input type="date" value={nova.vale_desde} onChange={(e) => setNova({ ...nova, vale_desde: e.target.value })} />
+            <RotuloDoCampo ajuda={ajudaValeDesde}>Vale a partir de</RotuloDoCampo>
+            <input
+              type="date"
+              value={nova.vale_desde}
+              {...ajudaValeDesde.campo}
+              onChange={(e) => setNova({ ...nova, vale_desde: e.target.value })}
+            />
           </label>
           <div className="form-actions">
             <Button type="button" disabled={!nova.nome.trim()} onClick={criar}>
@@ -622,6 +660,12 @@ function EditorDeAliquotas({ tabela, aoSalvar }: { tabela: TabelaDeCusto; aoSalv
   const [sobreProvisoes, setSobreProvisoes] = useState(a.provisoes.encargosSobreProvisoes);
   const [vt, setVt] = useState(texto(a.valeTransporteDescontoPercentual));
   const [mensagem, setMensagem] = useState<string | null>(null);
+  const ajudaFgts = useAjuda("custo.fgts");
+  const ajudaDecimo = useAjuda("custo.decimo_terceiro");
+  const ajudaFerias = useAjuda("custo.ferias");
+  const ajudaTerco = useAjuda("custo.terco_ferias");
+  const ajudaVt = useAjuda("custo.desconto_vt");
+  const ajudaSobre = useAjuda("custo.sobre_provisoes");
 
   async function salvar() {
     setMensagem(null);
@@ -664,7 +708,9 @@ function EditorDeAliquotas({ tabela, aoSalvar }: { tabela: TabelaDeCusto; aoSalv
     <div className="form-section">
       <h3>Alíquotas de {tabela.nome}</h3>
       <p className="muted">Percentuais de 0 a 100. Frações de 0 a 1, como 0,0833 ou 1/12.</p>
-      <h4>Encargos sobre a remuneração</h4>
+      <h4>
+        Encargos sobre a remuneração <AjudaSolta chave="custo.encargo" rotulo="Encargos sobre a remuneração" />
+      </h4>
       {encargos.map((e, i) => (
         <div key={i} className="custo-grid">
           <label className="form-field">
@@ -702,28 +748,28 @@ function EditorDeAliquotas({ tabela, aoSalvar }: { tabela: TabelaDeCusto; aoSalv
       </div>
       <div className="custo-grid">
         <label className="form-field">
-          FGTS (%)
-          <input inputMode="decimal" value={fgts} onChange={(e) => setFgts(e.target.value)} />
+          <RotuloDoCampo ajuda={ajudaFgts}>FGTS (%)</RotuloDoCampo>
+          <input inputMode="decimal" value={fgts} {...ajudaFgts.campo} onChange={(e) => setFgts(e.target.value)} />
         </label>
         <label className="form-field">
-          Fração do 13º por mês
-          <input value={decimo} onChange={(e) => setDecimo(e.target.value)} />
+          <RotuloDoCampo ajuda={ajudaDecimo}>Fração do 13º por mês</RotuloDoCampo>
+          <input value={decimo} {...ajudaDecimo.campo} onChange={(e) => setDecimo(e.target.value)} />
         </label>
         <label className="form-field">
-          Fração de férias por mês
-          <input value={ferias} onChange={(e) => setFerias(e.target.value)} />
+          <RotuloDoCampo ajuda={ajudaFerias}>Fração de férias por mês</RotuloDoCampo>
+          <input value={ferias} {...ajudaFerias.campo} onChange={(e) => setFerias(e.target.value)} />
         </label>
         <label className="form-field">
-          Fração do terço sobre as férias
-          <input value={terco} onChange={(e) => setTerco(e.target.value)} />
+          <RotuloDoCampo ajuda={ajudaTerco}>Fração do terço sobre as férias</RotuloDoCampo>
+          <input value={terco} {...ajudaTerco.campo} onChange={(e) => setTerco(e.target.value)} />
         </label>
         <label className="form-field">
-          Desconto do vale-transporte (% do salário)
-          <input inputMode="decimal" value={vt} onChange={(e) => setVt(e.target.value)} />
+          <RotuloDoCampo ajuda={ajudaVt}>Desconto do vale-transporte (% do salário)</RotuloDoCampo>
+          <input inputMode="decimal" value={vt} {...ajudaVt.campo} onChange={(e) => setVt(e.target.value)} />
         </label>
         <label className="form-field" style={{ flexDirection: "row", alignItems: "center", gap: "0.4rem" }}>
-          <input type="checkbox" checked={sobreProvisoes} onChange={(e) => setSobreProvisoes(e.target.checked)} />
-          <span>Encargos e FGTS também sobre as provisões</span>
+          <input type="checkbox" checked={sobreProvisoes} {...ajudaSobre.campo} onChange={(e) => setSobreProvisoes(e.target.checked)} />
+          <RotuloDoCampo ajuda={ajudaSobre}>Encargos e FGTS também sobre as provisões</RotuloDoCampo>
         </label>
       </div>
       {mensagem && <p role="status">{mensagem}</p>}
