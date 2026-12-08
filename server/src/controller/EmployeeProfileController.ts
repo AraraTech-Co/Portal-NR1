@@ -697,7 +697,8 @@ class EmployeeProfileController {
         Gerente e ADM loja não levam a pessoa para fora das unidades geridas:
         a nova função fica numa delas, e tirar a função não é com eles. [C2-13]
       */
-      if (!escopo.wholeOrg && body.job_role_id !== undefined && !body.job_role_id) {
+      // Ficha que já está sem função: o vazio que a tela manda não muda nada.
+      if (!escopo.wholeOrg && body.job_role_id !== undefined && !body.job_role_id && current.jobRoleId) {
         res.status(400).json({ message: "Função (job_role) inválida." });
         return;
       }
