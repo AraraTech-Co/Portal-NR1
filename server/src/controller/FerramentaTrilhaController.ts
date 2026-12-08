@@ -5,6 +5,7 @@ import { writeAudit } from "../helper/audit";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { modulosDaTrilha, type ModuloDaTrilha } from "../helper/trilha";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 /*
   Trilha de prevenção trabalhista (fase 4). A empresa que contratou o módulo
@@ -18,8 +19,7 @@ const NAO_ENCONTRADO = "Módulo não encontrado.";
 const JA_ADICIONADO = "Este módulo já foi adicionado à empresa.";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 /** Lê a pasta. Arquivo inválido vira 500, nunca um módulo meio lido. */

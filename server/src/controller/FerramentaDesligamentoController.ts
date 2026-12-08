@@ -16,6 +16,7 @@ import {
 } from "../helper/checklist-de-desligamento";
 import { hojeEmSaoPaulo } from "../helper/vigencia-de-tabela";
 import type { AuthRequest } from "../types/auth";
+import { responderErroInesperado } from "../helper/falha";
 
 /**
  * Checklist de desligamento (ferramentas de RH, fase 1B). A empresa é sempre
@@ -54,7 +55,7 @@ function fail(res: Response, err: unknown) {
     res.status(409).json({ message: "Já existe um checklist aberto para esta pessoa." });
     return;
   }
-  res.status(500).json({ message: "Erro interno." });
+  responderErroInesperado(res, err);
 }
 
 const ator = (req: Request) => (req as AuthRequest).actor!;

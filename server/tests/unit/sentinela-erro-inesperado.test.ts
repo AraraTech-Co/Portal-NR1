@@ -53,18 +53,22 @@ describe("sentinela do erro inesperado", () => {
     expect(Object.fromEntries(contar(/status\s*\|\|\s*500/))).toEqual({});
   });
 
-  it("todo `fail()` passa por responderFalha", () => {
+  it("todo `fail()` passa por responderFalha ou responderErroInesperado", () => {
     const semResponder: string[] = [];
     let total = 0;
     for (const [arquivo, codigo] of CODIGO) {
       for (const m of codigo.matchAll(/function fail\([^)]*\)[^{]*\{([\s\S]*?)\n\}/g)) {
         total += 1;
-        if (!m[1]!.includes("responderFalha(")) semResponder.push(arquivo);
+        const corpo = m[1]!;
+        if (!corpo.includes("responderFalha(") && !corpo.includes("responderErroInesperado(")) {
+          semResponder.push(arquivo);
+        }
       }
     }
     expect(semResponder).toEqual([]);
-    // O número de `fail()` do master: se cair, um deles sumiu da busca.
-    expect(total).toBeGreaterThanOrEqual(44);
+    // O número de `fail()` (44 do master e 6 das ferramentas): se cair, um
+    // deles sumiu da busca.
+    expect(total).toBeGreaterThanOrEqual(50);
   });
 
   it("a mensagem de erro capturado só sai das classes tipadas", () => {
@@ -73,6 +77,12 @@ describe("sentinela do erro inesperado", () => {
       sempre com 4xx: PapelInvalido (duas rotas), DadoDaFolhaInvalido (duas,
       uma delas embrulha a data inválida), ErroDoLote, ErroDaEscolha e a
       ErroDaLinha do import. O `falha.ts` é a própria regra.
+
+      Ferramentas de RH: `Erro` e `Recusa` (4xx) em Contrato, Desligamento e
+      Escala, mais o 400/403 do helper de publicação no Contrato; os helpers
+      de rescisão, alíquotas e checklist devolvem a `Recusa` como resultado,
+      não como resposta. Na Trilha é o log da leitura da pasta de módulos,
+      que é arquivo do repositório, não dado de pessoa.
     */
     const PERMITIDOS = {
       "helper/falha.ts": 5,
@@ -83,18 +93,31 @@ describe("sentinela do erro inesperado", () => {
       "controller/PayslipController.ts": 1,
       "controller/PayrollStructureController.ts": 1,
       "controller/PeopleImportController.ts": 1,
+      "controller/FerramentaContratoController.ts": 3,
+      "controller/FerramentaDesligamentoController.ts": 2,
+      "controller/FerramentaEscalaController.ts": 2,
+      "controller/FerramentaTrilhaController.ts": 1,
+      "helper/checklist-de-desligamento.ts": 1,
+      "helper/regras-de-rescisao.ts": 1,
+      "helper/tabela-de-aliquotas.ts": 1,
     };
     expect(
       Object.fromEntries(contar(/(\b(?:err|e|error|erro|ex)|\))\.message\b/)),
     ).toEqual(PERMITIDOS);
   });
 
-  it("throw com status 5xx: só o texto fixo do protocolo da Ética", () => {
-    const PERMITIDOS = { "controller/EthicsController.ts": 1 };
+  it("throw com status 5xx: só os textos fixos da Ética e da Trilha", () => {
+    const PERMITIDOS = {
+      "controller/EthicsController.ts": 1,
+      "controller/FerramentaTrilhaController.ts": 1,
+    };
     const achados = contar(/\bstatus\s*[:=]\s*5\d\d\b|\b(?:httpError|erro)\(\s*[^)]*\b5\d\d\s*\)/);
     expect(Object.fromEntries(achados)).toEqual(PERMITIDOS);
     expect(CODIGO.get("controller/EthicsController.ts")).toContain(
       '"Não foi possível gerar protocolo único."',
+    );
+    expect(CODIGO.get("controller/FerramentaTrilhaController.ts")).toContain(
+      '"Não foi possível ler a trilha agora."',
     );
   });
 });
