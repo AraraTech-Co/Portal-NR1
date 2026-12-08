@@ -144,6 +144,35 @@ describe("o log", () => {
     expect((r.pilha as string[]).every((l) => l.startsWith("at "))).toBe(true);
   });
 
+  /*
+    Mensagem curta: o CPF e o salário cabem nos 300 primeiros caracteres,
+    fora da primeira linha. Se o erro do Prisma caísse no ramo comum, o corte
+    em 300 levaria os dois para o log.
+  */
+  const CURTA =
+    '\nInvalid `prisma.user.create()` invocation:\n\n{ data: { taxId: "52998224725", salario: 9876.54 } }';
+
+  it("erro de validação do Prisma com os dados nos 300 primeiros caracteres", () => {
+    expect(CURTA.slice(0, 300), "contraste: o corte comum levaria o CPF").toContain("52998224725");
+    expect(CURTA.slice(0, 300), "e o salário").toContain("9876.54");
+    const err = new Prisma.PrismaClientValidationError(CURTA, { clientVersion: "6.0.0" });
+    const texto = JSON.stringify(resumoDoErro(err));
+    expect(texto).toContain('"erro":"PrismaClientValidationError"');
+    expect(texto).not.toContain("52998224725");
+    expect(texto).not.toContain("9876.54");
+  });
+
+  it("erro com nome de erro do Prisma que não é instância da classe: mesmo resumo", () => {
+    const err = new Error(CURTA);
+    err.name = "PrismaClientKnownRequestError";
+    expect(err instanceof Prisma.PrismaClientKnownRequestError).toBe(false);
+    const r = resumoDoErro(err);
+    expect(r.erro).toBe("PrismaClientKnownRequestError");
+    const texto = JSON.stringify(r);
+    expect(texto).not.toContain("52998224725");
+    expect(texto).not.toContain("9876.54");
+  });
+
   it("o meta com valor que não é lista de nomes não entra, só as chaves", () => {
     const err = new Prisma.PrismaClientKnownRequestError("x", {
       code: "P2025",
