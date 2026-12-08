@@ -25,7 +25,6 @@ import {
   type Aliquotas,
   type Entradas,
   type Grupo,
-  type OutroBeneficio,
 } from "@/lib/custo-funcionario";
 import "@/components/data-table.css";
 import "@/components/form.css";
@@ -33,6 +32,7 @@ import {
   REGIME,
   numeroDoTexto,
   numeroParaTexto as texto,
+  lerEntradas,
   type BeneficioNaTela,
   type Comum,
   type TextoDasEntradas,
@@ -189,30 +189,13 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
   const vigentes = regimesVigentes(tabelas);
   const tabela = tabelas.find((t) => t.regime === regime && t.vigente) ?? null;
   const falta = tabela ? faltaNaTabela(tabela.aliquotas) : [];
-  const entradas = useMemo(():
-    | { valores: Entradas; outros: OutroBeneficio[]; invalidos: string[] }
-    | { valores: null; outros: null; invalidos: string[] } => {
-    const e: Partial<Entradas> = {};
-    const invalidos: string[] = [];
-    for (const c of CAMPOS) {
-      const v = centavosDoTexto(texto[c.chave]);
-      if (v === null) invalidos.push(c.rotulo);
-      e[c.chave] = v ?? 0;
-    }
-    const lista: OutroBeneficio[] = [];
-    outros.forEach((o, i) => {
-      const v = centavosDoTexto(o.valor);
-      if (v === null) invalidos.push(o.nome.trim() || `benefício ${i + 1}`);
-      lista.push({ nome: o.nome, centavos: v ?? 0 });
-    });
-    return invalidos.length ? { valores: null, outros: null, invalidos } : { valores: e as Entradas, outros: lista, invalidos };
-  }, [texto, outros]);
+  const entradas = useMemo(() => lerEntradas(texto, outros, CAMPOS), [texto, outros]);
   const resultado =
     tabela && falta.length === 0 && entradas.valores && entradas.valores.salario > 0
       ? calcularCusto(entradas.valores, tabela.aliquotas, entradas.outros)
       : null;
   const adicionaisPreenchidos = ADICIONAIS.filter((k) => (centavosDoTexto(texto[k]) ?? 1) > 0).length;
-  const invalido = (rotulo: string) => entradas.invalidos.includes(rotulo);
+  const invalido = (chave: keyof Entradas) => entradas.invalidos.campos.includes(chave);
   const mudar = (chave: keyof Entradas) => (v: string) => setTexto((t) => ({ ...t, [chave]: v }));
 
   function acrescentar() {
@@ -237,7 +220,7 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
                 ))}
               </select>
             </label>
-            <CampoReais rotulo={campo("salario").rotulo} valor={texto.salario} aoMudar={mudar("salario")} destaque invalido={invalido(campo("salario").rotulo)} />
+            <CampoReais rotulo={campo("salario").rotulo} valor={texto.salario} aoMudar={mudar("salario")} destaque invalido={invalido("salario")} />
           </div>
           {pessoa && (
             <p className="muted">
@@ -268,7 +251,7 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
           <h3 className="custo-subtitulo">Benefícios</h3>
           <div className="custo-grid">
             {BENEFICIOS.map((k) => (
-              <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(campo(k).rotulo)} />
+              <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(k)} />
             ))}
           </div>
           {outros.length > 0 && (
@@ -287,7 +270,7 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
                   <CampoReais
                     rotulo="Valor mensal"
                     valor={o.valor}
-                    invalido={invalido(o.nome.trim() || `benefício ${i + 1}`)}
+                    invalido={entradas.invalidos.outros.includes(o.id)}
                     aoMudar={(v) => setOutros((xs) => xs.map((x) => (x.id === o.id ? { ...x, valor: v } : x)))}
                   />
                   <Button
@@ -321,14 +304,14 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
             <p className="muted">Entram na base dos encargos e das provisões.</p>
             <div className="custo-grid">
               {ADICIONAIS.map((k) => (
-                <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(campo(k).rotulo)} />
+                <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(k)} />
               ))}
             </div>
           </details>
 
-          {entradas.invalidos.length > 0 && (
+          {entradas.invalidos.rotulos.length > 0 && (
             <p className="form-error" role="alert">
-              Valor inválido em {entradas.invalidos.join(", ")}. Use o formato 1.234,56.
+              Valor inválido em {entradas.invalidos.rotulos.join(", ")}. Use o formato 1.234,56.
             </p>
           )}
         </section>
@@ -374,7 +357,13 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
                   </Button>
                 )}
               </div>
-              {!resultado && <p className="muted">Digite o salário para ver o custo.</p>}
+              {!resultado && (
+                <p className="muted">
+                  {entradas.invalidos.rotulos.length > 0
+                    ? "Corrija o valor marcado para ver o custo."
+                    : "Digite o salário para ver o custo."}
+                </p>
+              )}
               {resultado && (
                 <div className="custo-resumo-mais">
                   <dl className="custo-resumo-numeros">

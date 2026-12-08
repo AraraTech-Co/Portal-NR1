@@ -10,6 +10,7 @@ import {
   type Aliquotas,
   type Entradas,
 } from "../../../client/src/lib/custo-funcionario";
+import { lerEntradas, type TextoDasEntradas } from "../../../client/src/pages/custo-comum";
 
 /**
  * A calculadora de custo mais simples: benefícios acrescentados com nome, o
@@ -121,6 +122,50 @@ describe("regime decidido pelas tabelas [U2]", () => {
   });
 });
 
+const CAMPOS = [
+  { chave: "salario", rotulo: "Salário bruto mensal" },
+  { chave: "planoDeSaude", rotulo: "Plano de saúde" },
+] as const;
+const TEXTO = { salario: "2.500,00", horaExtra: "", adicionalNoturno: "", insalubridadePericulosidade: "", valeTransporte: "", valeRefeicao: "", planoDeSaude: "", outrosBeneficios: "" } as TextoDasEntradas;
+
+describe("ler o que foi digitado [U2]", () => {
+  it("tudo válido: valores e a lista com o nome dado", () => {
+    const r = lerEntradas(TEXTO, [{ id: 1, nome: "Creche", valor: "350" }], [...CAMPOS]);
+    expect(r.valores).toEqual({ salario: 250000, planoDeSaude: 0 });
+    expect(r.outros).toEqual([{ nome: "Creche", centavos: 35000 }]);
+    expect(r.invalidos).toEqual({ campos: [], outros: [], rotulos: [] });
+  });
+
+  it("um benefício acrescentado com valor inválido deixa a conta sem valores e entra no aviso", () => {
+    const r = lerEntradas(TEXTO, [{ id: 7, nome: "Creche", valor: "12.34" }], [...CAMPOS]);
+    expect(r.valores).toBeNull();
+    expect(r.outros).toBeNull();
+    expect(r.invalidos).toEqual({ campos: [], outros: [7], rotulos: ["Creche"] });
+  });
+
+  it("o inválido é marcado pelo id: o mesmo nome de um campo fixo ou de outro benefício não acende junto", () => {
+    const r = lerEntradas(
+      { ...TEXTO, planoDeSaude: "100" },
+      [
+        { id: 3, nome: "Plano de saúde", valor: "abc" },
+        { id: 4, nome: "Bônus", valor: "10" },
+        { id: 5, nome: "Bônus", valor: "1,234" },
+        { id: 6, nome: "", valor: "x" },
+      ],
+      [...CAMPOS],
+    );
+    expect(r.invalidos.campos).toEqual([]);
+    expect(r.invalidos.outros).toEqual([3, 5, 6]);
+    expect(r.invalidos.rotulos).toEqual(["Plano de saúde", "Bônus", "benefício 4"]);
+  });
+
+  it("campo fixo inválido é marcado pela chave", () => {
+    const r = lerEntradas({ ...TEXTO, salario: "2,500.00" }, [], [...CAMPOS]);
+    expect(r.valores).toBeNull();
+    expect(r.invalidos).toEqual({ campos: ["salario"], outros: [], rotulos: ["Salário bruto mensal"] });
+  });
+});
+
 const semComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const TELA = semComentarios(readFileSync(join(__dirname, "../../../client/src/pages/CustoFuncionarioPage.tsx"), "utf8"));
 const ocorrencias = (trecho: string) => TELA.split(trecho).length - 1;
@@ -143,9 +188,20 @@ describe("fiação da calculadora [U2]", () => {
 
   it("a conta recebe a lista; as linhas usam id ou índice como chave, nunca o nome", () => {
     expect(ocorrencias("calcularCusto(entradas.valores, tabela.aliquotas, entradas.outros)")).toBe(1);
+    expect(ocorrencias("const entradas = useMemo(() => lerEntradas(texto, outros, CAMPOS), [texto, outros]);")).toBe(1);
+    expect(ocorrencias("invalido={entradas.invalidos.outros.includes(o.id)}")).toBe(1);
+    expect(ocorrencias("entradas.invalidos.campos.includes(chave)")).toBe(1);
     expect(ocorrencias("key={o.id}")).toBe(1);
     expect(TELA).not.toMatch(/key=\{[^}]*nome[^}]*\}/);
     expect(TELA).not.toMatch(/key=\{`\$\{[^}]*\}-\$\{l\.nome\}`\}/);
+  });
+
+  it("com valor inválido, o resumo pede a correção em vez do salário", () => {
+    const resumo = corpoDe("Calculadora", "GrupoDeLinhas");
+    expect(resumo).toContain(`{entradas.invalidos.rotulos.length > 0
+                    ? "Corrija o valor marcado para ver o custo."
+                    : "Digite o salário para ver o custo."}`);
+    expect(ocorrencias("Digite o salário para ver o custo.")).toBe(1);
   });
 
   it("o resumo leva a Tabelas e regras quando falta tabela", () => {

@@ -173,6 +173,6 @@ export function regimesVigentes(tabelas: { regime: string; vigente: boolean }[])
 export function regimeAutomatico(tabelas: { regime: string; vigente: boolean }[], atual: string): string {
   const vigentes = regimesVigentes(tabelas);
   if (vigentes.length === 0) return atual;
-  if (vigentes.length === 1) return vigentes[0];
+  /* Com uma só vigente, o atual só fica se for ela; senão vira ela. */
   return vigentes.includes(atual) ? atual : vigentes[0];
 }
