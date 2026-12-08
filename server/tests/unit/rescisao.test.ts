@@ -188,7 +188,7 @@ describe("rescisão: calendário [F1A-2]", () => {
     const exigente = calcularRescisao(e, comRegras({ diasMinimosParaAvo: 23 }), ALIQ);
     expect(exigente.linhas.filter((l) => l.nome.startsWith("13º"))).toEqual([
       { nome: "13º proporcional 2026 (12/12)", centavos: 300000 },
-      { nome: "13º proporcional 2027 (0/12)", centavos: 0 },
+      { nome: "13º proporcional 2027 (0/12)", centavos: 0, nota: "a projeção do aviso não completa o mínimo de dias no mês" },
     ]);
   });
 
@@ -200,6 +200,7 @@ describe("rescisão: calendário [F1A-2]", () => {
     );
     expect(linha(r, "Saldo")).toEqual({ nome: "Saldo de salário (11 dias)", centavos: 110000 });
     expect(linha(r, "13º")?.nome).toBe("13º proporcional 2026 (0/12)");
+    expect(linha(r, "13º")?.nota, "o ano do desligamento com 0 avos não leva a nota da projeção").toBeUndefined();
   });
 
   it("admissão no mesmo ano: os avos do 13º começam no mês da admissão, com o dia mínimo exato [R3]", () => {

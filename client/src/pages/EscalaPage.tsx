@@ -26,6 +26,7 @@ import {
   TIPOS,
   descricaoDoPadrao,
   horas,
+  mensagemDePublicada,
   mesPorExtenso,
   mesSeguinte,
   rotuloDaCelula,
@@ -457,8 +458,8 @@ function Publicacao({ escala }: { escala: Escala }) {
             <Link to={`/mural?open=${encodeURIComponent(a.id)}`}>Abrir no mural</Link>
           </p>
           <p className="muted">
-            "Lido" é a leitura do mural: abrir o aviso, tocar nele no sino ou marcar tudo como lido. Quem mudou de filial depois de gerada a escala
-            não recebe o aviso e aparece como não lido.
+            "Lido" é a leitura do mural: abrir o aviso, tocar nele no sino ou marcar tudo como lido. Aqui contam só as pessoas da escala; o mural
+            conta todos que receberam o aviso. Quem mudou de filial depois de gerada a escala não recebe o aviso e aparece como não lido.
             {a.corrigido ? " O texto do aviso foi corrigido no mural e pode não ser mais o gerado pela escala." : ""}
           </p>
         </>
@@ -480,7 +481,7 @@ function PublicarEscala(props: { escala: Escala; aoFechar: () => void; aoPublica
     try {
       const r = await publicarEscala(props.escala.id, mural);
       await props.aoPublicar(
-        r.aviso ? `Escala publicada. ${r.avisados} ${r.avisados === 1 ? "pessoa avisada" : "pessoas avisadas"} no mural.` : "Escala publicada sem aviso no mural.",
+        r.aviso ? mensagemDePublicada(r.avisados) : "Escala publicada sem aviso no mural.",
       );
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível publicar.");

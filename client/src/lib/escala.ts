@@ -152,3 +152,9 @@ export function descricaoDoPadrao(p: { tipo: "WEEKLY" | "CYCLE"; dias_da_semana?
   const dias = p.dias_da_semana ?? p.diasDaSemana ?? [];
   return `toda semana: ${dias.map((d) => DIAS_DA_SEMANA[d]).join(", ")}`;
 }
+
+/** Quem recebe o aviso é a filial inteira e quem atende todas as filiais, não só as pessoas da escala. */
+export function mensagemDePublicada(avisados: number): string {
+  const quantos = avisados === 1 ? "1 pessoa" : `${avisados} pessoas`;
+  return `Escala publicada. O aviso foi para ${quantos} no mural: a filial inteira e quem atende todas as filiais.`;
+}

@@ -8,11 +8,13 @@ import {
 } from "@/api/ferramenta-custo";
 import { Button } from "@/components/Button";
 import { useModuleAccess } from "@/lib/module-access";
-import { AVISO_A_VALIDAR, AVISO_DE_APOIO, centavosDoTexto, reais } from "@/lib/custo-funcionario";
+import { AVISO_DE_APOIO, centavosDoTexto, reais } from "@/lib/custo-funcionario";
 import {
   AVISO_CALENDARIO,
   AVISO_FGTS_ESTIMADO,
+  AVISO_REGRAS_A_VALIDAR,
   AVISO_RESCISAO,
+  AVISO_RESULTADO_A_VALIDAR,
   MAX_PERIODOS_VENCIDOS,
   calcularRescisao,
   faltaNaTabelaParaRescisao,
@@ -223,7 +225,7 @@ export function Rescisao({
           </div>
           <h2>Resultado</h2>
           <p className="custo-aviso" role="note">
-            {AVISO_DE_APOIO} {AVISO_A_VALIDAR} {AVISO_RESCISAO}
+            {AVISO_DE_APOIO} {AVISO_RESULTADO_A_VALIDAR} {AVISO_RESCISAO}
           </p>
           <p className="muted">
             Regras: {conjunto.nome} (desde {dataBr(conjunto.vale_desde)}) · Tabela de alíquotas: {tabela.nome} (
@@ -320,7 +322,7 @@ export function RegrasDeRescisaoSecao({
     <section className="form-section">
       <h2>Regras de rescisão</h2>
       <p className="custo-aviso" role="note">
-        {AVISO_A_VALIDAR} Os dias, frações e multas são informados pela empresa; o portal não traz regra pronta. Vale o
+        {AVISO_REGRAS_A_VALIDAR} Os dias, frações e multas são informados pela empresa; o portal não traz regra pronta. Vale o
         conjunto de data mais recente até hoje ({dataBr(dados.hoje)}).
       </p>
       {erro && (
