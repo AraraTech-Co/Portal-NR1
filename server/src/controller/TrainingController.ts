@@ -24,6 +24,26 @@ function blank(v?: string | null) {
   return v && v.trim() !== "" ? v.trim() : null;
 }
 
+/**
+ * Algum texto do corpo tem o caractere nulo, que o Postgres não grava (nem no
+ * jsonb). Percorre com uma pilha, sem recursão: corpo muito aninhado não
+ * estoura a pilha do processo.
+ */
+function temCaractereNulo(corpo: unknown): boolean {
+  const pendentes: unknown[] = [corpo];
+  while (pendentes.length > 0) {
+    const v = pendentes.pop();
+    if (typeof v === "string") {
+      if (v.includes("\u0000")) return true;
+    } else if (Array.isArray(v)) {
+      for (const x of v) pendentes.push(x);
+    } else if (v !== null && typeof v === "object") {
+      for (const x of Object.values(v)) pendentes.push(x);
+    }
+  }
+  return false;
+}
+
 /** Padrão da nota mínima quando o RH não informa. [S4-K] */
 const DEFAULT_PASSING_SCORE = 70;
 
@@ -537,6 +557,10 @@ class TrainingController {
         }>;
       };
 
+      if (temCaractereNulo(req.body)) {
+        res.status(400).json({ message: "O texto não pode ter o caractere nulo." });
+        return;
+      }
       if (!title?.trim()) {
         res.status(400).json({ message: "Informe title." });
         return;
