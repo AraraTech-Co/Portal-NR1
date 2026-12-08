@@ -19,13 +19,24 @@ import {
   centavosDoTexto,
   faltaNaTabela,
   reais,
+  reaisNoCampo,
+  regimeAutomatico,
+  regimesVigentes,
   type Aliquotas,
   type Entradas,
   type Grupo,
+  type OutroBeneficio,
 } from "@/lib/custo-funcionario";
 import "@/components/data-table.css";
 import "@/components/form.css";
-import { REGIME, numeroDoTexto, numeroParaTexto as texto, type Comum, type TextoDasEntradas } from "./custo-comum";
+import {
+  REGIME,
+  numeroDoTexto,
+  numeroParaTexto as texto,
+  type BeneficioNaTela,
+  type Comum,
+  type TextoDasEntradas,
+} from "./custo-comum";
 import { RegrasDeRescisaoSecao, Rescisao } from "./CustoRescisao";
 import "./custo-funcionario.css";
 
@@ -33,6 +44,9 @@ import "./custo-funcionario.css";
  * Calculadora de custo do funcionário (ferramentas de RH, fase 1A). O salário
  * é digitado aqui e fica só aqui: a conta roda na tela, sem ir ao servidor,
  * à URL nem ao armazenamento do navegador. [F1A]
+ *
+ * À vista, só o salário e os benefícios; os adicionais ficam recolhidos, e o
+ * total aparece ao lado, somando enquanto se digita. [U2]
  */
 const GRUPO: Record<Grupo, string> = {
   remuneracao: "Remuneração",
@@ -40,7 +54,8 @@ const GRUPO: Record<Grupo, string> = {
   provisoes: "Provisões",
   beneficios: "Benefícios",
 };
-const CAMPOS: { chave: keyof Entradas; rotulo: string }[] = [
+type Campo = { chave: keyof Entradas; rotulo: string };
+const CAMPOS: Campo[] = [
   { chave: "salario", rotulo: "Salário bruto mensal" },
   { chave: "horaExtra", rotulo: "Hora extra (média mensal)" },
   { chave: "adicionalNoturno", rotulo: "Adicional noturno" },
@@ -50,6 +65,9 @@ const CAMPOS: { chave: keyof Entradas; rotulo: string }[] = [
   { chave: "planoDeSaude", rotulo: "Plano de saúde" },
   { chave: "outrosBeneficios", rotulo: "Outros benefícios" },
 ];
+const ADICIONAIS: (keyof Entradas)[] = ["horaExtra", "adicionalNoturno", "insalubridadePericulosidade"];
+const BENEFICIOS: (keyof Entradas)[] = ["valeTransporte", "valeRefeicao", "planoDeSaude"];
+const campo = (chave: keyof Entradas) => CAMPOS.find((c) => c.chave === chave) as Campo;
 
 export function CustoFuncionarioPage() {
   const [aba, setAba] = useState<"calculadora" | "rescisao" | "tabelas">("calculadora");
@@ -61,9 +79,10 @@ export function CustoFuncionarioPage() {
   const [texto, setTexto] = useState<TextoDasEntradas>(
     () => Object.fromEntries(CAMPOS.map((c) => [c.chave, ""])) as TextoDasEntradas,
   );
+  const [outros, setOutros] = useState<BeneficioNaTela[]>([]);
   const [pessoas, setPessoas] = useState<EmployeeRow[]>([]);
   const [pessoaId, setPessoaId] = useState("");
-  const comum: Comum = { pessoas, pessoaId, setPessoaId, regime, setRegime, texto, setTexto };
+  const comum: Comum = { pessoas, pessoaId, setPessoaId, regime, setRegime, texto, setTexto, outros, setOutros };
 
   const recarregar = useCallback(async () => {
     try {
@@ -78,6 +97,10 @@ export function CustoFuncionarioPage() {
   useEffect(() => {
     void recarregar();
   }, [recarregar]);
+  /* O regime sai das tabelas vigentes, no estado comum: a rescisão usa o mesmo. Roda de novo quando as tabelas mudam. [U2] */
+  useEffect(() => {
+    if (dados) setRegime((atual) => regimeAutomatico(dados.tabelas, atual));
+  }, [dados]);
   useEffect(() => {
     /* Com os desligados: a rescisão pré-preenche a data de quem já saiu. */
     fetchEmployees(true)
@@ -110,7 +133,9 @@ export function CustoFuncionarioPage() {
           {erro}
         </p>
       )}
-      {dados && aba === "calculadora" && <Calculadora tabelas={dados.tabelas} comum={comum} />}
+      {dados && aba === "calculadora" && (
+        <Calculadora tabelas={dados.tabelas} comum={comum} irParaTabelas={() => setAba("tabelas")} />
+      )}
       {dados && regras && aba === "rescisao" && (
         <Rescisao tabelas={dados.tabelas} conjuntos={regras.regras} hoje={regras.hoje} comum={comum} />
       )}
@@ -120,9 +145,32 @@ export function CustoFuncionarioPage() {
   );
 }
 
-function Calculadora({ tabelas, comum }: { tabelas: TabelaDeCusto[]; comum: Comum }) {
-  const { pessoas, pessoaId, setPessoaId, regime, setRegime, texto, setTexto } = comum;
+/** Campo em reais: aceita "2500" ou "2.500,00" e, ao sair, mostra "2.500,00". */
+function CampoReais(props: { rotulo: string; valor: string; aoMudar: (v: string) => void; destaque?: boolean; invalido?: boolean }) {
+  return (
+    <label className={`form-field${props.destaque ? " custo-campo-destaque" : ""}`}>
+      {props.rotulo}
+      <span className={`custo-reais${props.invalido ? " custo-reais-invalido" : ""}`}>
+        <span aria-hidden="true">R$</span>
+        <input
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0,00"
+          value={props.valor}
+          aria-invalid={props.invalido || undefined}
+          onChange={(e) => props.aoMudar(e.target.value)}
+          onBlur={(e) => props.aoMudar(reaisNoCampo(e.target.value))}
+        />
+      </span>
+    </label>
+  );
+}
+
+function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto[]; comum: Comum; irParaTabelas: () => void }) {
+  const { pessoas, pessoaId, setPessoaId, regime, setRegime, texto, setTexto, outros, setOutros } = comum;
   const [dependentes, setDependentes] = useState<number | null>(null);
+  /* Na tela estreita, o resumo preso ao rodapé mostra só o total até abrir. */
+  const [detalhes, setDetalhes] = useState(false);
   useEffect(() => {
     setDependentes(null);
     if (!pessoaId) return;
@@ -138,97 +186,256 @@ function Calculadora({ tabelas, comum }: { tabelas: TabelaDeCusto[]; comum: Comu
   }, [pessoaId]);
 
   const pessoa = pessoas.find((p) => p.id === pessoaId) ?? null;
+  const vigentes = regimesVigentes(tabelas);
   const tabela = tabelas.find((t) => t.regime === regime && t.vigente) ?? null;
   const falta = tabela ? faltaNaTabela(tabela.aliquotas) : [];
-  const entradas = useMemo((): { valores: Entradas; invalido: null } | { valores: null; invalido: string } => {
+  const entradas = useMemo(():
+    | { valores: Entradas; outros: OutroBeneficio[]; invalidos: string[] }
+    | { valores: null; outros: null; invalidos: string[] } => {
     const e: Partial<Entradas> = {};
+    const invalidos: string[] = [];
     for (const c of CAMPOS) {
       const v = centavosDoTexto(texto[c.chave]);
-      if (v === null) return { valores: null, invalido: c.rotulo };
-      e[c.chave] = v;
+      if (v === null) invalidos.push(c.rotulo);
+      e[c.chave] = v ?? 0;
     }
-    return { valores: e as Entradas, invalido: null };
-  }, [texto]);
+    const lista: OutroBeneficio[] = [];
+    outros.forEach((o, i) => {
+      const v = centavosDoTexto(o.valor);
+      if (v === null) invalidos.push(o.nome.trim() || `benefício ${i + 1}`);
+      lista.push({ nome: o.nome, centavos: v ?? 0 });
+    });
+    return invalidos.length ? { valores: null, outros: null, invalidos } : { valores: e as Entradas, outros: lista, invalidos };
+  }, [texto, outros]);
   const resultado =
     tabela && falta.length === 0 && entradas.valores && entradas.valores.salario > 0
-      ? calcularCusto(entradas.valores, tabela.aliquotas)
+      ? calcularCusto(entradas.valores, tabela.aliquotas, entradas.outros)
       : null;
+  const adicionaisPreenchidos = ADICIONAIS.filter((k) => (centavosDoTexto(texto[k]) ?? 1) > 0).length;
+  const invalido = (rotulo: string) => entradas.invalidos.includes(rotulo);
+  const mudar = (chave: keyof Entradas) => (v: string) => setTexto((t) => ({ ...t, [chave]: v }));
+
+  function acrescentar() {
+    setOutros((xs) => [...xs, { id: (xs.reduce((m, x) => Math.max(m, x.id), 0) || 0) + 1, nome: "", valor: "" }]);
+  }
 
   return (
     <>
-      <section className="form-section custo-nao-imprime">
-        <h2>Dados</h2>
-        <div className="custo-grid">
-          <label className="form-field">
-            Colaborador (opcional)
-            <select value={pessoaId} onChange={(e) => setPessoaId(e.target.value)}>
-              <option value="">— sem colaborador —</option>
-              {pessoas.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.user.name}
-                  {p.dismissedAt ? " (desligado)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="form-field">
-            Regime tributário da empresa
-            <select value={regime} onChange={(e) => setRegime(e.target.value)}>
-              {Object.entries(REGIME).map(([v, r]) => (
-                <option key={v} value={v}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
-          {CAMPOS.map((c) => (
-            <label key={c.chave} className="form-field">
-              {c.rotulo}
-              <input
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="0,00"
-                value={texto[c.chave]}
-                onChange={(e) => setTexto((t) => ({ ...t, [c.chave]: e.target.value }))}
-              />
+      <div className="custo-layout">
+        <section className="form-section custo-nao-imprime custo-entrada">
+          <h2>Dados</h2>
+          <div className="custo-grid">
+            <label className="form-field">
+              Colaborador (opcional)
+              <select value={pessoaId} onChange={(e) => setPessoaId(e.target.value)}>
+                <option value="">— sem colaborador —</option>
+                {pessoas.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.user.name}
+                    {p.dismissedAt ? " (desligado)" : ""}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
-        </div>
-        {pessoa && (
-          <p className="muted">
-            {pessoa.jobRole?.name ?? "Sem função"} · {pessoa.establishment?.name ?? "Sem filial"}
-            {pessoa.admittedAt ? ` · admissão ${pessoa.admittedAt.slice(0, 10).split("-").reverse().join("/")}` : ""}
-            {dependentes !== null ? ` · ${dependentes} dependente(s)` : ""}
-          </p>
-        )}
-        {entradas.invalido && (
-          <p className="form-error" role="alert">
-            Valor inválido em {entradas.invalido}. Use o formato 1.234,56.
-          </p>
-        )}
-      </section>
+            <CampoReais rotulo={campo("salario").rotulo} valor={texto.salario} aoMudar={mudar("salario")} destaque invalido={invalido(campo("salario").rotulo)} />
+          </div>
+          {pessoa && (
+            <p className="muted">
+              {pessoa.jobRole?.name ?? "Sem função"} · {pessoa.establishment?.name ?? "Sem filial"}
+              {pessoa.admittedAt ? ` · admissão ${pessoa.admittedAt.slice(0, 10).split("-").reverse().join("/")}` : ""}
+              {dependentes !== null ? ` · ${dependentes} dependente(s)` : ""}
+            </p>
+          )}
+          {vigentes.length > 1 ? (
+            <label className="form-field custo-regime">
+              Regime tributário da empresa
+              <select value={regime} onChange={(e) => setRegime(e.target.value)}>
+                {vigentes.map((v) => (
+                  <option key={v} value={v}>
+                    {REGIME[v] ?? v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            tabela && (
+              <p className="muted custo-regime">
+                Regime: {REGIME[tabela.regime]} · tabela {tabela.nome}
+              </p>
+            )
+          )}
 
-      {!tabela && (
-        <p className="custo-aviso" role="note">
-          Cadastre a tabela de alíquotas de {REGIME[regime]} em "Tabelas de alíquotas" para calcular.
-        </p>
-      )}
-      {tabela && falta.length > 0 && (
-        <p className="custo-aviso" role="note">
-          A tabela {tabela.nome} está incompleta: falta {falta.join(", ")}.
-        </p>
-      )}
+          <h3 className="custo-subtitulo">Benefícios</h3>
+          <div className="custo-grid">
+            {BENEFICIOS.map((k) => (
+              <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(campo(k).rotulo)} />
+            ))}
+          </div>
+          {outros.length > 0 && (
+            <ul className="custo-outros">
+              {outros.map((o, i) => (
+                <li key={o.id} className="custo-outro">
+                  <label className="form-field">
+                    Nome do benefício
+                    <input
+                      value={o.nome}
+                      maxLength={60}
+                      placeholder="Ex.: auxílio-creche"
+                      onChange={(e) => setOutros((xs) => xs.map((x) => (x.id === o.id ? { ...x, nome: e.target.value } : x)))}
+                    />
+                  </label>
+                  <CampoReais
+                    rotulo="Valor mensal"
+                    valor={o.valor}
+                    invalido={invalido(o.nome.trim() || `benefício ${i + 1}`)}
+                    aoMudar={(v) => setOutros((xs) => xs.map((x) => (x.id === o.id ? { ...x, valor: v } : x)))}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="compact"
+                    className="custo-outro-remover"
+                    aria-label={`Remover ${o.nome.trim() || `benefício ${i + 1}`}`}
+                    onClick={() => setOutros((xs) => xs.filter((x) => x.id !== o.id))}
+                  >
+                    Remover
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="form-actions">
+            <Button type="button" variant="secondary" onClick={acrescentar}>
+              + Adicionar benefício
+            </Button>
+          </div>
+
+          <details className="custo-adicionais">
+            <summary>
+              Adicionais de remuneração
+              <span className="muted">
+                {" "}
+                (hora extra, noturno, insalubridade){adicionaisPreenchidos ? ` · ${adicionaisPreenchidos} preenchido(s)` : ""}
+              </span>
+            </summary>
+            <p className="muted">Entram na base dos encargos e das provisões.</p>
+            <div className="custo-grid">
+              {ADICIONAIS.map((k) => (
+                <CampoReais key={k} rotulo={campo(k).rotulo} valor={texto[k]} aoMudar={mudar(k)} invalido={invalido(campo(k).rotulo)} />
+              ))}
+            </div>
+          </details>
+
+          {entradas.invalidos.length > 0 && (
+            <p className="form-error" role="alert">
+              Valor inválido em {entradas.invalidos.join(", ")}. Use o formato 1.234,56.
+            </p>
+          )}
+        </section>
+
+        <aside className={`custo-resumo custo-nao-imprime${detalhes ? " custo-resumo-aberto" : ""}`} aria-label="Resumo do custo">
+          {!tabela ? (
+            <div className="custo-sem-tabela">
+              <strong>Para calcular, cadastre a tabela de alíquotas</strong>
+              <p className="muted">
+                A conta usa a tabela de {REGIME[regime]} que a empresa informa; o portal não traz alíquota pronta.
+              </p>
+              <Button type="button" onClick={irParaTabelas}>
+                Abrir Tabelas e regras
+              </Button>
+            </div>
+          ) : falta.length > 0 ? (
+            <div className="custo-sem-tabela">
+              <strong>A tabela {tabela.nome} está incompleta</strong>
+              <p className="muted">Falta {falta.join(", ")}.</p>
+              <Button type="button" onClick={irParaTabelas}>
+                Abrir Tabelas e regras
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="custo-resumo-topo">
+                <div>
+                  <p className="custo-resumo-rotulo">Custo mensal</p>
+                  <p className="custo-resumo-total" aria-live="polite">
+                    {resultado ? reais(resultado.mensal) : "—"}
+                  </p>
+                </div>
+                {resultado && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="compact"
+                    className="custo-resumo-alternar"
+                    aria-expanded={detalhes}
+                    onClick={() => setDetalhes((d) => !d)}
+                  >
+                    {detalhes ? "Ocultar detalhes" : "Ver detalhes"}
+                  </Button>
+                )}
+              </div>
+              {!resultado && <p className="muted">Digite o salário para ver o custo.</p>}
+              {resultado && (
+                <div className="custo-resumo-mais">
+                  <dl className="custo-resumo-numeros">
+                    <div>
+                      <dt>Anual (12 meses)</dt>
+                      <dd>{reais(resultado.anual)}</dd>
+                    </div>
+                    <div>
+                      <dt>Sobre o salário</dt>
+                      <dd>{resultado.multiplicador.replace(".", ",")}×</dd>
+                    </div>
+                  </dl>
+                  <ul className="custo-resumo-grupos">
+                    {(Object.keys(GRUPO) as Grupo[]).map((g) =>
+                      resultado.linhas.some((l) => l.grupo === g) ? (
+                        <li key={g}>
+                          <details>
+                            <summary>
+                              <span>{GRUPO[g]}</span>
+                              <span>{reais(resultado.porGrupo[g])}</span>
+                            </summary>
+                            <ul>
+                              {resultado.linhas
+                                .map((l, i) => ({ l, i }))
+                                .filter(({ l }) => l.grupo === g)
+                                .map(({ l, i }) => (
+                                  <li key={i}>
+                                    <span>{l.nome}</span>
+                                    <span>{reais(l.centavos)}</span>
+                                  </li>
+                                ))}
+                            </ul>
+                          </details>
+                        </li>
+                      ) : null,
+                    )}
+                  </ul>
+                  <div className="form-actions">
+                    <Button type="button" variant="secondary" onClick={() => window.print()}>
+                      Imprimir
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <p className="custo-resumo-aviso custo-resumo-mais">
+                {AVISO_DE_APOIO} {AVISO_A_VALIDAR} Tabela usada: {tabela.nome} ({REGIME[tabela.regime]}, desde{" "}
+                {tabela.vale_desde.split("-").reverse().join("/")}).
+              </p>
+            </>
+          )}
+        </aside>
+      </div>
 
       {resultado && tabela && (
-        <section className="form-section">
-          <div className="custo-so-imprime">
-            <h1>Custo do funcionário — estimativa</h1>
-            {pessoa && (
-              <p>
-                {pessoa.user.name} · {pessoa.jobRole?.name ?? "Sem função"} · {pessoa.establishment?.name ?? "Sem filial"}
-              </p>
-            )}
-          </div>
+        <section className="form-section custo-so-imprime">
+          <h1>Custo do funcionário — estimativa</h1>
+          {pessoa && (
+            <p>
+              {pessoa.user.name} · {pessoa.jobRole?.name ?? "Sem função"} · {pessoa.establishment?.name ?? "Sem filial"}
+            </p>
+          )}
           <h2>Resultado</h2>
           <p className="custo-aviso" role="note">
             {AVISO_DE_APOIO} {AVISO_A_VALIDAR} Tabela usada: {tabela.nome} ({REGIME[tabela.regime]}, desde{" "}
@@ -257,11 +464,6 @@ function Calculadora({ tabelas, comum }: { tabelas: TabelaDeCusto[]; comum: Comu
               </tbody>
             </table>
           </div>
-          <div className="form-actions custo-nao-imprime">
-            <Button type="button" onClick={() => window.print()}>
-              Imprimir
-            </Button>
-          </div>
         </section>
       )}
     </>
@@ -275,9 +477,10 @@ function GrupoDeLinhas({ grupo, resultado }: { grupo: Grupo; resultado: ReturnTy
         <th colSpan={2}>{GRUPO[grupo]}</th>
       </tr>
       {resultado.linhas
-        .filter((l) => l.grupo === grupo)
-        .map((l) => (
-          <tr key={`${grupo}-${l.nome}`}>
+        .map((l, i) => ({ l, i }))
+        .filter(({ l }) => l.grupo === grupo)
+        .map(({ l, i }) => (
+          <tr key={i}>
             <td>{l.nome}</td>
             <td>{reais(l.centavos)}</td>
           </tr>

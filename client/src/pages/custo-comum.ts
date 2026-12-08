@@ -10,6 +10,9 @@ export const REGIME: Record<string, string> = { SIMPLES: "Simples Nacional", PRE
 
 export type TextoDasEntradas = Record<keyof Entradas, string>;
 
+/** Benefício acrescentado na tela; o id é só da tela, para dois com o mesmo nome. [U2] */
+export type BeneficioNaTela = { id: number; nome: string; valor: string };
+
 export type Comum = {
   pessoas: EmployeeRow[];
   pessoaId: string;
@@ -18,6 +21,9 @@ export type Comum = {
   setRegime: (r: string) => void;
   texto: TextoDasEntradas;
   setTexto: Dispatch<SetStateAction<TextoDasEntradas>>;
+  /* Mora no pai, como o texto: trocar de aba não perde os benefícios. [U2] */
+  outros: BeneficioNaTela[];
+  setOutros: Dispatch<SetStateAction<BeneficioNaTela[]>>;
 };
 
 /** "2026-12-04" → "04/12/2026". */
