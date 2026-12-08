@@ -16,6 +16,7 @@ import { Chip } from "@/components/Chip";
 import { formatDay, HR_DOCUMENT_KIND_LABEL } from "@/lib/labels";
 import { canChangePersonnelRecord, useModuleAccess } from "@/lib/module-access";
 import "@/components/form.css";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 type Destino = "empresa" | "filial" | "pessoa";
 
@@ -116,82 +117,111 @@ function PublicarDocumento({ onPublished }: { onPublished: () => void }) {
       <h2>Publicar documento</h2>
       <form className="form-grid" onSubmit={onSubmit}>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Título
-            <input value={title} onChange={(e) => setTitle(e.target.value)} required disabled={saving} />
-          </label>
-          <label className="form-field">
-            Tipo
-            <select value={kind} onChange={(e) => setKind(e.target.value)} disabled={saving}>
-              {Object.entries(HR_DOCUMENT_KIND_LABEL).map(([codigo, rotulo]) => (
-                <option key={codigo} value={codigo}>
-                  {rotulo}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ComAjuda chave="documento_rh.titulo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Título</RotuloDoCampo>
+                <input {...aj.campo} value={title} onChange={(e) => setTitle(e.target.value)} required disabled={saving} />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="documento_rh.tipo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+                <select {...aj.campo} value={kind} onChange={(e) => setKind(e.target.value)} disabled={saving}>
+                  {Object.entries(HR_DOCUMENT_KIND_LABEL).map(([codigo, rotulo]) => (
+                    <option key={codigo} value={codigo}>
+                      {rotulo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </ComAjuda>
         </div>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Para
-            <select value={destino} onChange={(e) => setDestino(e.target.value as Destino)} disabled={saving}>
-              {centralDoPessoal && <option value="empresa">Todas as filiais</option>}
-              <option value="filial">Uma filial</option>
-              {centralDoPessoal && <option value="pessoa">Uma pessoa</option>}
-            </select>
-          </label>
+          <ComAjuda chave="documento_rh.para">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Para</RotuloDoCampo>
+                <select {...aj.campo} value={destino} onChange={(e) => setDestino(e.target.value as Destino)} disabled={saving}>
+                  {centralDoPessoal && <option value="empresa">Todas as filiais</option>}
+                  <option value="filial">Uma filial</option>
+                  {centralDoPessoal && <option value="pessoa">Uma pessoa</option>}
+                </select>
+              </label>
+            )}
+          </ComAjuda>
           {destino === "filial" && (
-            <label className="form-field">
-              Filial
-              <select value={filial} onChange={(e) => setFilial(e.target.value)} disabled={saving} required>
-                {filiais.length !== 1 && <option value="">Escolha a filial</option>}
-                {filiais.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="documento_rh.filial">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Filial</RotuloDoCampo>
+                  <select {...aj.campo} value={filial} onChange={(e) => setFilial(e.target.value)} disabled={saving} required>
+                    {filiais.length !== 1 && <option value="">Escolha a filial</option>}
+                    {filiais.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           )}
           {destino === "pessoa" && (
-            <label className="form-field">
-              Pessoa
-              <select value={pessoa} onChange={(e) => setPessoa(e.target.value)} disabled={saving} required>
-                <option value="">Escolha a pessoa</option>
-                {pessoas.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="documento_rh.pessoa">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Pessoa</RotuloDoCampo>
+                  <select {...aj.campo} value={pessoa} onChange={(e) => setPessoa(e.target.value)} disabled={saving} required>
+                    <option value="">Escolha a pessoa</option>
+                    {pessoas.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           )}
         </div>
         <label className="form-field">
           Descrição (opcional)
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} disabled={saving} />
         </label>
-        <label className="form-field">
-          Arquivo (PDF, PNG ou JPG)
-          <input
-            key={campoDoArquivo}
-            type="file"
-            accept="application/pdf,image/png,image/jpeg"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            disabled={saving}
-            required
-          />
-          <span className="form-hint">Até 20 MB. Quem recebe é avisado no portal.</span>
-        </label>
-        <label style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-          <input
-            type="checkbox"
-            checked={requiresAck}
-            onChange={(e) => setRequiresAck(e.target.checked)}
-            disabled={saving}
-          />{" "}
-          Exige ciência de quem recebe
-        </label>
+        <ComAjuda chave="documento_rh.arquivo">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Arquivo (PDF, PNG ou JPG)</RotuloDoCampo>
+              <input {...aj.campo}
+                key={campoDoArquivo}
+                type="file"
+                accept="application/pdf,image/png,image/jpeg"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                disabled={saving}
+                required
+              />
+              <span className="form-hint">Até 20 MB.</span>
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="documento_rh.exige_ciencia">
+          {(aj) => (
+            <label style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+              <input
+                type="checkbox"
+                {...aj.campo}
+                checked={requiresAck}
+                onChange={(e) => setRequiresAck(e.target.checked)}
+                disabled={saving}
+              />{" "}
+              <RotuloDoCampo ajuda={aj}>Exige ciência de quem recebe</RotuloDoCampo>
+            </label>
+          )}
+        </ComAjuda>
         {erro && (
           <p className="form-error" role="alert">
             {erro}
@@ -281,9 +311,13 @@ export function HrDocumentsPage() {
               <th>Destino</th>
               <th>Publicado por</th>
               <th>Ciências</th>
-              <th>Minha ciência</th>
+              <th aria-label="Minha ciência">
+                  Minha ciência <AjudaSolta chave="documento_rh.minha_ciencia" rotulo="Minha ciência" />
+                </th>
               <th>Criado em</th>
-              <th>Arquivo</th>
+              <th aria-label="Arquivo">
+                  Arquivo <AjudaSolta chave="documento_rh.coluna_arquivo" rotulo="Arquivo" />
+                </th>
             </tr>
           </thead>
           <tbody>

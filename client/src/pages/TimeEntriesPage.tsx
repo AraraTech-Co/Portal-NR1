@@ -11,6 +11,7 @@ import { PeoplePicker } from "@/components/PeoplePicker";
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 import "@/components/form.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 /** "90" vira "+1 h 30 min"; "-45" vira "−45 min". */
 function emHoras(minutos: number): string {
@@ -122,47 +123,63 @@ export function TimeEntriesPage() {
           <h2>Lançar horas</h2>
           <form className="form-grid" onSubmit={lancar}>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                De quem
-                <PeoplePicker
-                  value={pessoa}
-                  onChange={(id) => setPessoa(id)}
-                  required
-                />
-              </label>
-              <label className="form-field">
-                Dia
-                <input
-                  type="date"
-                  value={dia}
-                  onChange={(e) => setDia(e.target.value)}
-                  disabled={salvando}
-                  required
-                />
-              </label>
-              <label className="form-field">
-                Horas
-                <input
-                  value={horas}
-                  onChange={(e) => setHoras(e.target.value)}
-                  disabled={salvando}
-                  placeholder="Ex.: 2 ou -1,5"
-                  required
-                />
-                <span className="form-hint">
-                  Positivo para crédito, negativo para débito. Meia hora é 0,5.
-                </span>
-              </label>
-              <label className="form-field">
-                De onde vieram
-                <input
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  disabled={salvando}
-                  placeholder="Ex.: hora extra na parada de máquina"
-                  required
-                />
-              </label>
+              <ComAjuda chave="banco_horas.de_quem">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>De quem</RotuloDoCampo>
+                    <PeoplePicker campo={aj.campo}
+                      value={pessoa}
+                      onChange={(id) => setPessoa(id)}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="banco_horas.dia">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Dia</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="date"
+                      value={dia}
+                      onChange={(e) => setDia(e.target.value)}
+                      disabled={salvando}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="banco_horas.horas">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Horas</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={horas}
+                      onChange={(e) => setHoras(e.target.value)}
+                      disabled={salvando}
+                      placeholder="Ex.: 2 ou -1,5"
+                      required
+                    />
+                    <span className="form-hint">
+                      Positivo para crédito, negativo para débito. Meia hora é 0,5.
+                    </span>
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="banco_horas.de_onde_vieram">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>De onde vieram</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={motivo}
+                      onChange={(e) => setMotivo(e.target.value)}
+                      disabled={salvando}
+                      placeholder="Ex.: hora extra na parada de máquina"
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             </div>
             {erroForm && (
               <p className="form-error" role="alert">
@@ -180,8 +197,16 @@ export function TimeEntriesPage() {
 
       {canManage && (
         <section className="form-section">
-          <h2>Ver o de alguém</h2>
-          <PeoplePicker value={filtro} onChange={(id) => setFiltro(id)} />
+          <ComAjuda chave="banco_horas.ver_de_alguem">
+            {(aj) => (
+              <>
+                <h2 aria-label="Ver o de alguém">
+                  <RotuloDoCampo ajuda={aj}>Ver o de alguém</RotuloDoCampo>
+                </h2>
+                <PeoplePicker campo={aj.campo} value={filtro} onChange={(id) => setFiltro(id)} />
+              </>
+            )}
+          </ComAjuda>
         </section>
       )}
 

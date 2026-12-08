@@ -15,6 +15,7 @@ import {
   type Formulario,
 } from "@/lib/cadastro-de-uma-pessoa";
 import "@/components/form.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 /**
  * Cadastrar uma pessoa à mão, sem planilha. Usa a mesma rota da planilha,
@@ -127,92 +128,135 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
       </p>
       <form className="form-grid" onSubmit={conferir}>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Nome
-            <input value={form.nome} onChange={(e) => mudar("nome", e.target.value)} required />
-          </label>
-          <label className="form-field">
-            Data de nascimento
-            <input type="date" value={form.nascimento} onChange={(e) => mudar("nascimento", e.target.value)} required />
-          </label>
-          <label className="form-field">
-            CPF
-            <input value={form.cpf} onChange={(e) => mudar("cpf", e.target.value)} inputMode="numeric" required />
-          </label>
-          <label className="form-field">
-            Matrícula
-            <input value={form.matricula} onChange={(e) => mudar("matricula", e.target.value)} required />
-          </label>
+          <ComAjuda chave="pessoa.nome">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Nome</RotuloDoCampo>
+                <input {...aj.campo} value={form.nome} onChange={(e) => mudar("nome", e.target.value)} required />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="pessoa.nascimento">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Data de nascimento</RotuloDoCampo>
+                <input {...aj.campo} type="date" value={form.nascimento} onChange={(e) => mudar("nascimento", e.target.value)} required />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="pessoa.cpf">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>CPF</RotuloDoCampo>
+                <input {...aj.campo} value={form.cpf} onChange={(e) => mudar("cpf", e.target.value)} inputMode="numeric" required />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="pessoa.matricula">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Matrícula</RotuloDoCampo>
+                <input {...aj.campo} value={form.matricula} onChange={(e) => mudar("matricula", e.target.value)} required />
+              </label>
+            )}
+          </ComAjuda>
           {filiais.length > 1 && (
-            <label className="form-field">
-              Filial
-              <select value={form.filialId} onChange={(e) => mudar("filialId", e.target.value)} required>
-                <option value="">Escolha a filial</option>
-                {filiais.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="pessoa.cadastro_filial">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Filial</RotuloDoCampo>
+                  <select {...aj.campo} value={form.filialId} onChange={(e) => mudar("filialId", e.target.value)} required>
+                    <option value="">Escolha a filial</option>
+                    {filiais.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           )}
-          <label className="form-field">
-            Função
-            <select
-              value={form.funcaoId}
-              onChange={(e) => mudar("funcaoId", e.target.value)}
-              disabled={!form.filialId}
-            >
-              <option value="">{form.filialId ? "Sem função" : "Escolha a filial antes"}</option>
-              {daFilial.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="form-field">
-            Admissão
-            <input type="date" value={form.admissao} onChange={(e) => mudar("admissao", e.target.value)} />
-          </label>
-          <label className="form-field">
-            Papel
-            <select value={form.papel} onChange={(e) => mudar("papel", e.target.value)}>
-              {podeDar.map((p) => (
-                <option key={p} value={p}>
-                  {ORG_ROLE_LABEL[p] ?? p}
-                </option>
-              ))}
-            </select>
-            <span className="form-hint">Fiscal entra pelo pedido de entrada, que tem prazo de acesso.</span>
-          </label>
-          <label className="form-field">
-            Vínculo
-            <select value={form.vinculo} onChange={(e) => mudar("vinculo", e.target.value)}>
-              {Object.entries(WORKER_BOND_LABEL).map(([codigo, rotulo]) => (
-                <option key={codigo} value={codigo}>
-                  {rotulo}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ComAjuda chave="pessoa.funcao">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Função</RotuloDoCampo>
+                <select {...aj.campo}
+                  value={form.funcaoId}
+                  onChange={(e) => mudar("funcaoId", e.target.value)}
+                  disabled={!form.filialId}
+                >
+                  <option value="">{form.filialId ? "Sem função" : "Escolha a filial antes"}</option>
+                  {daFilial.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="pessoa.admissao">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Admissão</RotuloDoCampo>
+                <input {...aj.campo} type="date" value={form.admissao} onChange={(e) => mudar("admissao", e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="pessoa.papel">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Papel</RotuloDoCampo>
+                <select {...aj.campo} value={form.papel} onChange={(e) => mudar("papel", e.target.value)}>
+                  {podeDar.map((p) => (
+                    <option key={p} value={p}>
+                      {ORG_ROLE_LABEL[p] ?? p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="pessoa.vinculo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Vínculo</RotuloDoCampo>
+                <select {...aj.campo} value={form.vinculo} onChange={(e) => mudar("vinculo", e.target.value)}>
+                  {Object.entries(WORKER_BOND_LABEL).map(([codigo, rotulo]) => (
+                    <option key={codigo} value={codigo}>
+                      {rotulo}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </ComAjuda>
           {form.vinculo === "CONTRACTOR" && (
-            <label className="form-field">
-              Empresa contratada
-              <select value={form.contratadaId} onChange={(e) => mudar("contratadaId", e.target.value)} required>
-                <option value="">Escolha a empresa</option>
-                {contratadas.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="pessoa.empresa_contratada">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Empresa contratada</RotuloDoCampo>
+                  <select {...aj.campo} value={form.contratadaId} onChange={(e) => mudar("contratadaId", e.target.value)} required>
+                    <option value="">Escolha a empresa</option>
+                    {contratadas.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           )}
-          <label className="form-field">
-            E-mail (opcional)
-            <input type="email" value={form.email} onChange={(e) => mudar("email", e.target.value)} />
-          </label>
+          <ComAjuda chave="pessoa.email">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>E-mail (opcional)</RotuloDoCampo>
+                <input {...aj.campo} type="email" value={form.email} onChange={(e) => mudar("email", e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
         </div>
 
         {r && (
