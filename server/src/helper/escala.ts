@@ -577,6 +577,25 @@ export const PADROES_INICIAIS: Padrao[] = [
   { nome: "4x2", tipo: "CYCLE", diasDaSemana: [], ciclo: "TTTTFF", minutosPorDia: null },
 ];
 
+/**
+ * Quais padrões iniciais criar. Sem `nomes`, os quatro, como sempre foi; com
+ * `nomes`, só os escolhidos, na ordem da lista acima. [U1]
+ */
+export function iniciaisEscolhidos(corpo: unknown): Padrao[] {
+  if (corpo === undefined || corpo === null) return PADROES_INICIAIS;
+  if (typeof corpo !== "object" || Array.isArray(corpo)) throw new Recusa("Corpo inválido.");
+  const nomes = (corpo as Record<string, unknown>).nomes;
+  if (nomes === undefined) return PADROES_INICIAIS;
+  if (!Array.isArray(nomes) || nomes.length === 0) throw new Recusa("Escolha ao menos um padrão.");
+  const vistos = new Set<string>();
+  for (const n of nomes) {
+    if (typeof n !== "string" || !PADROES_INICIAIS.some((p) => p.nome === n)) throw new Recusa("Padrão inicial desconhecido.");
+    if (vistos.has(n)) throw new Recusa("Padrão repetido na lista.");
+    vistos.add(n);
+  }
+  return PADROES_INICIAIS.filter((p) => vistos.has(p.nome));
+}
+
 // ------------------------------------------------------------ aviso [F2-2]
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];

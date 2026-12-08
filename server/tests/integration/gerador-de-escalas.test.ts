@@ -296,6 +296,58 @@ describe("padrões e regras [F2] [E6]", () => {
     expect(auditados).toBe(2);
   });
 
+  it("iniciais escolhidos um a um, na ordem dos modelos, e a lista não muda de ordem ao gravar [U1]", async () => {
+    const antes = await prisma.shiftPattern.count({ where: { organizationId: ORG_ID } });
+    for (const ruim of [{ nomes: [] }, { nomes: ["6x2"] }, { nomes: ["4x2", "4x2"] }, { nomes: "4x2" }, { nomes: [null] }]) {
+      const r = await api.post("/padroes/iniciais", ruim);
+      expect([r.status, typeof r.body.message], JSON.stringify(ruim)).toEqual([400, "string"]);
+    }
+    expect((await api.post("/padroes/iniciais", { nomes: ["4x2"] }, "colaborador")).status).toBe(403);
+    expect(await prisma.shiftPattern.count({ where: { organizationId: ORG_ID } })).toBe(antes);
+
+    const r = await api.post("/padroes/iniciais", { nomes: ["4x2", "12x36"] });
+    expect(r.status).toBe(201);
+    expect(r.body.padroes.map((p: { nome: string; ativo: boolean }) => [p.nome, p.ativo])).toEqual([
+      ["12x36", true],
+      ["4x2", true],
+    ]);
+    expect(await prisma.shiftPattern.count({ where: { organizationId: ORG_ID } })).toBe(antes + 2);
+    const auditados = await prisma.auditEvent.findMany({
+      where: { entityId: { in: r.body.padroes.map((p: { id: string }) => p.id) }, action: "SHIFT_PATTERN_CREATED" },
+      select: { context: true },
+    });
+    expect(auditados.map((x) => x.context)).toEqual([{ iniciais: true }, { iniciais: true }]);
+    expect(await prisma.shiftPattern.count({ where: { organizationId: outraOrg } })).toBe(1);
+
+    const datas = await prisma.shiftPattern.findMany({
+      where: { id: { in: r.body.padroes.map((p: { id: string }) => p.id) } },
+      select: { id: true, createdAt: true },
+    });
+    const quando = (id: string) => datas.find((d) => d.id === id)!.createdAt.getTime();
+    expect(quando(r.body.padroes[0].id)).toBeLessThan(quando(r.body.padroes[1].id));
+
+    const ordem = async () => (await api.get("/padroes")).body.padroes.map((p: { id: string }) => p.id) as string[];
+    const antesDeGravar = await ordem();
+    expect(antesDeGravar.slice(-2)).toEqual(r.body.padroes.map((p: { id: string }) => p.id));
+    expect((await api.patch(`/padroes/${r.body.padroes[0].id}`, { ativo: false })).body.padrao.ativo).toBe(false);
+    expect(await ordem()).toEqual(antesDeGravar);
+
+    /* Mesmo createdAt (como os iniciais de antes desta fatia): o desempate é o id, e gravar não troca a ordem. */
+    const mesmo = new Date(Date.now() + 60_000);
+    const gemeos = [];
+    for (let i = 0; i < 6; i++) {
+      gemeos.push(
+        await prisma.shiftPattern.create({
+          data: { organizationId: ORG_ID, name: `Gêmeo ${i}`, kind: "CYCLE", weekDays: [], cycle: "TF", createdAt: mesmo, createdById: masterId },
+        }),
+      );
+    }
+    const porId = gemeos.map((g) => g.id).sort();
+    expect((await ordem()).slice(-6)).toEqual(porId);
+    for (const id of [porId[0], porId[2], porId[4]]) expect((await api.patch(`/padroes/${id}`, { nome: `Gravado ${id.slice(0, 4)}` })).status).toBe(200);
+    expect((await ordem()).slice(-6)).toEqual(porId);
+  });
+
   it("regras: vazias por padrão, as três chaves obrigatórias, gravadas com auditoria", async () => {
     await prisma.scheduleRuleSet.deleteMany({ where: { organizationId: ORG_ID } });
     expect((await api.get("/regras")).body.regras).toEqual({
