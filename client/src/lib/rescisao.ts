@@ -64,6 +64,11 @@ export const AVISO_FGTS_ESTIMADO =
   "Saldo do FGTS estimado: sem correção, sem os depósitos sobre 13º, férias e verbas da rescisão, e sem saques.";
 export const AVISO_CALENDARIO =
   "Os meses das férias e do FGTS contam a partir do dia da admissão; quando o mês não tem esse dia, vale o último dia do mês. A VALIDAR JURIDICAMENTE.";
+export const AVISO_REGRAS_A_VALIDAR = "Regras de rescisão A VALIDAR JURIDICAMENTE.";
+/** O resultado usa as duas: as regras e a tabela de alíquotas (frações e FGTS). */
+export const AVISO_RESULTADO_A_VALIDAR = "Regras de rescisão e tabela de alíquotas A VALIDAR JURIDICAMENTE.";
+/** O ano seguinte só existe pela projeção do aviso; com 0 avos, a linha diz por quê. */
+export const NOTA_PROJECAO_SEM_AVO = "a projeção do aviso não completa o mínimo de dias no mês";
 export const MAX_PERIODOS_VENCIDOS = 5;
 
 type Dia = { a: number; m: number; d: number };
@@ -265,7 +270,11 @@ export function calcularRescisao(e: EntradasRescisao, r: RegrasDeRescisao, a: Al
       const ini = adm.a === ano ? adm : { a: ano, m: 1, d: 1 };
       const ate = fim.a === ano ? fim : { a: ano, m: 12, d: 31 };
       const avos = avosCivis(ini, ate, minimo);
-      add(`13º proporcional ${ano} (${avos}/12)`, salario * p.decimoTerceiroFracao * avos);
+      add(
+        `13º proporcional ${ano} (${avos}/12)`,
+        salario * p.decimoTerceiroFracao * avos,
+        ano > deslig.a && avos === 0 ? NOTA_PROJECAO_SEM_AVO : undefined,
+      );
     }
   }
 
