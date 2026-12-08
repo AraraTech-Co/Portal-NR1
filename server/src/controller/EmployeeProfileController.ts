@@ -25,6 +25,7 @@ import {
   scopeOfRequest,
   type UnitScope,
 } from "../helper/unit-scope";
+import { responderFalha } from "../helper/falha";
 
 /**
  * A ficha de outra pessoa está ao alcance de quem vê o quadro: a empresa
@@ -71,8 +72,7 @@ function fail(res: Response, err: unknown) {
     });
     return;
   }
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 function blank(v?: string | null) {

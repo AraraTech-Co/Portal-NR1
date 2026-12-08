@@ -10,6 +10,7 @@ import {
   nomesDosRegistros,
 } from "../../helper/telas-consultadas";
 import type { AuthRequest } from "../../types/auth";
+import { responderFalha } from "../../helper/falha";
 
 const router = Router();
 
@@ -200,8 +201,7 @@ router.get(
 );
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 /** Quem tem acesso de fiscal e até quando. [S7-A] */

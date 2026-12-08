@@ -12,6 +12,7 @@ import { contratadosParaASessao, semPlanoNaoContratado } from "../helper/modulo-
 import { accessEnded, resolveAccessUntil } from "../helper/access-period";
 import { temporaryPassword } from "../helper/temporary-password";
 import type { Actor, AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 /**
  * A conta (senha, sessões) é uma só para todas as empresas; o vínculo é por
@@ -59,8 +60,7 @@ async function empresasSemPoderDeRedefinir(
 }
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 class PeopleAccessController {

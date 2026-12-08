@@ -5,6 +5,7 @@ import { writeAudit } from "../helper/audit";
 import { REGRAS_VAZIAS, validarRegrasDeRescisao } from "../helper/regras-de-rescisao";
 import { dia, hojeEmSaoPaulo, nomeDaTabela } from "../helper/vigencia-de-tabela";
 import type { AuthRequest } from "../types/auth";
+import { responderErroInesperado } from "../helper/falha";
 
 /**
  * Regras da simulação de rescisão (ferramentas de RH, fase 1A-2). A conta
@@ -33,7 +34,7 @@ function fail(res: Response, err: unknown) {
     res.status(409).json({ message: "Já existem regras valendo a partir deste dia." });
     return;
   }
-  res.status(500).json({ message: "Erro interno." });
+  responderErroInesperado(res, err);
 }
 
 class FerramentaRescisaoController {

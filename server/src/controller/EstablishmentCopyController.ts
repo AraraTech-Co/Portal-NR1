@@ -8,6 +8,7 @@ import { canCopyBetweenUnits } from "../helper/module-access";
 import { notifyMany } from "../helper/notify";
 import type { AuthRequest } from "../types/auth";
 import { chaveDoCargo } from "../helper/chave-do-cargo";
+import { responderFalha } from "../helper/falha";
 
 /**
  * Cópia entre filiais. [C3-8]
@@ -478,8 +479,7 @@ const NAO_PODE = { message: "Só o Master e o SST copiam entre filiais." };
 const FILIAL_INVALIDA = { message: "Filial inválida." };
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 class EstablishmentCopyController {

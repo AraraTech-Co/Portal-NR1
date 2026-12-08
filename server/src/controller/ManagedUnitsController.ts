@@ -5,6 +5,7 @@ import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { writeAudit } from "../helper/audit";
 import { NOT_FOUND_BODY } from "../helper/unit-scope";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 /**
  * Unidades sob a responsabilidade de um gerente, supervisor ou ADM loja.
@@ -20,8 +21,7 @@ import type { AuthRequest } from "../types/auth";
 const PAPEIS_RECORTADOS: readonly Role[] = [Role.GERENTE, Role.SUPERVISOR, Role.ADM_LOJA, Role.ADMIN];
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 async function vinculoDaPessoa(orgId: string, userId: string) {

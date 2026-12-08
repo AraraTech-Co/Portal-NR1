@@ -31,6 +31,7 @@ import {
   type VariavelDaFicha,
 } from "../helper/contrato";
 import type { AuthRequest } from "../types/auth";
+import { responderErroInesperado } from "../helper/falha";
 
 /**
  * Contrato e regimento (ferramentas de RH, fase 3, fatias 1 a 3). A empresa é
@@ -80,7 +81,7 @@ function fail(res: Response, err: unknown) {
   /* O helper de publicação do RH responde como o create: erro com status 400 ou 403. [A3] */
   const status = (err as { status?: unknown } | null)?.status;
   if (status === 400 || status === 403) return void res.status(status).json({ message: (err as Error).message });
-  res.status(500).json({ message: "Erro interno." });
+  responderErroInesperado(res, err);
 }
 
 const ator = (req: Request) => (req as AuthRequest).actor!;

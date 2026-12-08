@@ -6,10 +6,10 @@ import { canWriteModule } from "../helper/module-access";
 import { cnpjOrNull } from "../helper/cnpj";
 import { ASSESSMENT_REVIEW_MONTHS_DEFAULT } from "../constants";
 import type { AuthRequest } from "../types/auth";
+import { responderFalha } from "../helper/falha";
 
 function fail(res: Response, err: unknown) {
-  const e = err as { status?: number; message?: string };
-  res.status(e.status || 500).json({ message: e.message || "Erro interno." });
+  responderFalha(res, err);
 }
 
 function texto(v: unknown): string | null {

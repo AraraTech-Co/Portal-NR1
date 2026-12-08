@@ -5,6 +5,7 @@ import { writeAudit } from "../helper/audit";
 import { TABELA_VAZIA, validarAliquotas } from "../helper/tabela-de-aliquotas";
 import { dia, hojeEmSaoPaulo, nomeDaTabela } from "../helper/vigencia-de-tabela";
 import type { AuthRequest } from "../types/auth";
+import { responderErroInesperado } from "../helper/falha";
 
 /**
  * Tabelas de alíquotas da calculadora de custo (ferramentas de RH, fase 1A).
@@ -32,7 +33,7 @@ function fail(res: Response, err: unknown) {
     res.status(409).json({ message: "Já existe uma tabela deste regime valendo a partir deste dia." });
     return;
   }
-  res.status(500).json({ message: "Erro interno." });
+  responderErroInesperado(res, err);
 }
 
 class FerramentaCustoController {

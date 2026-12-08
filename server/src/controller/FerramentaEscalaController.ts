@@ -39,6 +39,7 @@ import {
   depoisDeRetirarAviso,
   retirarAvisoNaTransacao,
 } from "../helper/announcement-create";
+import { responderErroInesperado } from "../helper/falha";
 
 /**
  * Gerador de escalas (ferramentas de RH, fase 2, fatia 1). A empresa é sempre
@@ -73,7 +74,7 @@ function fail(res: Response, err: unknown) {
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
     return void res.status(409).json({ message: "Já existe uma escala desta filial, setor e mês." });
   }
-  res.status(500).json({ message: "Erro interno." });
+  responderErroInesperado(res, err);
 }
 
 const ator = (req: Request) => (req as AuthRequest).actor!;
