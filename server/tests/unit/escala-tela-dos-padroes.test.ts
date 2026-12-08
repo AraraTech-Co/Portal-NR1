@@ -26,6 +26,15 @@ describe("tela dos padrões de escala [U1]", () => {
     expect(ocorrencias('role="switch"')).toBe(1);
   });
 
+  it("enquanto grava, o interruptor fica desabilitado", () => {
+    const meio = TELA.indexOf('role="switch"');
+    const etiqueta = TELA.slice(TELA.lastIndexOf("<button", meio), TELA.indexOf("onClick={alternar}", meio));
+    expect(etiqueta).toContain("disabled={gravando}");
+    expect(ocorrencias("disabled={gravando}")).toBe(1);
+    expect(ocorrencias("setGravando(true);")).toBe(1);
+    expect(ocorrencias("} finally {\n      setGravando(false);")).toBe(1);
+  });
+
   it("salvar passa pela mesma conferência do servidor", () => {
     expect(ocorrencias("const p = problemaDoPadrao(formulario);")).toBe(1);
   });
