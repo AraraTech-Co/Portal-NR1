@@ -20,6 +20,7 @@ import {
 import { formatDay, RISK_LEVEL_LABEL } from "@/lib/labels";
 import "@/components/form.css";
 import "./assess-risk.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function levelTone(level: string | null) {
   if (!level) return "neutral" as const;
@@ -243,36 +244,44 @@ export function AssessRiskPanel({
             {methodologyName} · versão {version.version}
           </p>
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Severidade
-              <select
-                value={severity ?? ""}
-                onChange={(e) => setSeverity(e.target.value === "" ? null : Number(e.target.value))}
-                required
-              >
-                <option value="">Escolha…</option>
-                {version.severityScale.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.value} — {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              Probabilidade
-              <select
-                value={probability ?? ""}
-                onChange={(e) => setProbability(e.target.value === "" ? null : Number(e.target.value))}
-                required
-              >
-                <option value="">Escolha…</option>
-                {version.probabilityScale.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.value} — {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="perigo.severidade">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Severidade</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={severity ?? ""}
+                    onChange={(e) => setSeverity(e.target.value === "" ? null : Number(e.target.value))}
+                    required
+                  >
+                    <option value="">Escolha…</option>
+                    {version.severityScale.map((s) => (
+                      <option key={s.value} value={s.value}>
+                        {s.value} — {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="perigo.probabilidade">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Probabilidade</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={probability ?? ""}
+                    onChange={(e) => setProbability(e.target.value === "" ? null : Number(e.target.value))}
+                    required
+                  >
+                    <option value="">Escolha…</option>
+                    {version.probabilityScale.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.value} — {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           </div>
 
           {severity != null && probability != null && (
@@ -293,23 +302,35 @@ export function AssessRiskPanel({
           )}
 
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Por que esta severidade
-              <input value={severityReason} onChange={(e) => setSeverityReason(e.target.value)} />
-            </label>
-            <label className="form-field">
-              Por que esta probabilidade
-              <input value={probabilityReason} onChange={(e) => setProbabilityReason(e.target.value)} />
-            </label>
+            <ComAjuda chave="perigo.motivo_da_avaliacao">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Por que esta severidade</RotuloDoCampo>
+                  <input {...aj.campo} value={severityReason} onChange={(e) => setSeverityReason(e.target.value)} />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="perigo.motivo_da_avaliacao">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Por que esta probabilidade</RotuloDoCampo>
+                  <input {...aj.campo} value={probabilityReason} onChange={(e) => setProbabilityReason(e.target.value)} />
+                </label>
+              )}
+            </ComAjuda>
           </div>
-          <label className="form-field">
-            Controles considerados
-            <input
-              value={controlsConsidered}
-              onChange={(e) => setControlsConsidered(e.target.value)}
-              placeholder="O que já existe hoje e foi levado em conta"
-            />
-          </label>
+          <ComAjuda chave="perigo.controles_considerados">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Controles considerados</RotuloDoCampo>
+                <input {...aj.campo}
+                  value={controlsConsidered}
+                  onChange={(e) => setControlsConsidered(e.target.value)}
+                  placeholder="O que já existe hoje e foi levado em conta"
+                />
+              </label>
+            )}
+          </ComAjuda>
           <div className="form-actions">
             <Button type="submit" disabled={busy || !preview}>
               {rotuloDeGravar(validated != null, busy)}

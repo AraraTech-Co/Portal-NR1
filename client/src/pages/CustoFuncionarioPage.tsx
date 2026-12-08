@@ -325,7 +325,7 @@ function Calculadora({ tabelas, comum, irParaTabelas }: { tabelas: TabelaDeCusto
           </div>
 
           <details className="custo-adicionais">
-            <summary>
+            <summary aria-label="Adicionais de remuneração">
               Adicionais de remuneração <AjudaSolta chave="custo.adicionais" rotulo="Adicionais de remuneração" />
               <span className="muted">
                 {" "}
@@ -708,7 +708,7 @@ function EditorDeAliquotas({ tabela, aoSalvar }: { tabela: TabelaDeCusto; aoSalv
     <div className="form-section">
       <h3>Alíquotas de {tabela.nome}</h3>
       <p className="muted">Percentuais de 0 a 100. Frações de 0 a 1, como 0,0833 ou 1/12.</p>
-      <h4>
+      <h4 aria-label="Encargos sobre a remuneração">
         Encargos sobre a remuneração <AjudaSolta chave="custo.encargo" rotulo="Encargos sobre a remuneração" />
       </h4>
       {encargos.map((e, i) => (

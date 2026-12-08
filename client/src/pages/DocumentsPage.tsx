@@ -19,6 +19,7 @@ import { useModuleAccess } from "@/lib/module-access";
 import "@/components/data-table.css";
 import "@/components/form.css";
 import "./documents.css";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 const DEFAULT_STATEMENT =
   "Declaro, como responsável, que este documento reflete o gerenciamento de riscos ocupacionais da organização nesta data.";
 
@@ -247,42 +248,52 @@ export function DocumentsPage() {
         </p>
         <form className="form-grid" onSubmit={onIssue}>
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Tipo
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                disabled={saving}
-              >
-                {(requiredTypes.length
-                  ? requiredTypes
-                  : ["INVENTORY", "ACTION_PLAN"]
-                ).map((t) => (
-                  <option key={t} value={t}>
-                    {PGR_TYPE_LABEL[t] ?? t}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              Estabelecimento (opcional)
-              <select
-                value={establishmentId}
-                onChange={(e) => setEstablishmentId(e.target.value)}
-                disabled={saving}
-              >
-                <option value="">Toda a organização</option>
-                {establishments.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="pgr.tipo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={type}
+                    onChange={(e) => setType(e.target.value)}
+                    disabled={saving}
+                  >
+                    {(requiredTypes.length
+                      ? requiredTypes
+                      : ["INVENTORY", "ACTION_PLAN"]
+                    ).map((t) => (
+                      <option key={t} value={t}>
+                        {PGR_TYPE_LABEL[t] ?? t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="pgr.estabelecimento">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Estabelecimento (opcional)</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={establishmentId}
+                    onChange={(e) => setEstablishmentId(e.target.value)}
+                    disabled={saving}
+                  >
+                    <option value="">Toda a organização</option>
+                    {establishments.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           </div>
           {padrao ? (
-            <fieldset className="form-field doc-quem">
-              <legend>Responsável</legend>
+            <fieldset className="form-field doc-quem" aria-label="Responsável">
+              <legend>
+                Responsável <AjudaSolta chave="pgr.quem_assina" rotulo="Responsável" />
+              </legend>
               <label className="doc-quem-opcao">
                 <input
                   type="radio"
@@ -315,57 +326,73 @@ export function DocumentsPage() {
           )}
           <div className="form-grid cols-2">
             {(!padrao || quem === "outra") && (
+              <ComAjuda chave="pgr.responsavel_pessoa">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Responsável</RotuloDoCampo>
+                    <PeoplePicker campo={aj.campo}
+                      value={responsibleUserId}
+                      required
+                      disabled={saving}
+                      onChange={(userId, member) => {
+                        setResponsibleUserId(userId);
+                        setResponsibleName(member?.name ?? "");
+                        setResponsibleRole(member?.jobRoleName ?? "");
+                        /*
+                          A matrícula vinha para cá: 13 virava "registro
+                          profissional" no documento assinado. Matrícula é número
+                          da folha; registro profissional é CREA, CRM, MTE. Quem
+                          tem um digita; quem não tem deixa em branco. [S2-D]
+                        */
+                      }}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+            )}
+            <ComAjuda chave="pgr.cargo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Cargo / função</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={responsibleRole}
+                    onChange={(e) => setResponsibleRole(e.target.value)}
+                    disabled={saving}
+                  />
+                </label>
+              )}
+            </ComAjuda>
+          </div>
+          <ComAjuda chave="pgr.registro">
+            {(aj) => (
               <label className="form-field">
-                Responsável
-                <PeoplePicker
-                  value={responsibleUserId}
-                  required
+                <RotuloDoCampo ajuda={aj}>Registro profissional (opcional)</RotuloDoCampo>
+                <input {...aj.campo}
+                  value={responsibleRegistration}
+                  onChange={(e) => setResponsibleRegistration(e.target.value)}
                   disabled={saving}
-                  onChange={(userId, member) => {
-                    setResponsibleUserId(userId);
-                    setResponsibleName(member?.name ?? "");
-                    setResponsibleRole(member?.jobRoleName ?? "");
-                    /*
-                      A matrícula vinha para cá: 13 virava "registro
-                      profissional" no documento assinado. Matrícula é número
-                      da folha; registro profissional é CREA, CRM, MTE. Quem
-                      tem um digita; quem não tem deixa em branco. [S2-D]
-                    */
-                  }}
+                  placeholder="Ex.: CREA-SP 1234567 · MTE 12345"
+                />
+                <span className="form-hint">
+                  Conselho de classe ou registro no MTE. Não é a matrícula da
+                  empresa.
+                </span>
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="pgr.declaracao">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Declaração de assinatura</RotuloDoCampo>
+                <textarea {...aj.campo}
+                  value={statement}
+                  onChange={(e) => setStatement(e.target.value)}
+                  disabled={saving}
+                  required
                 />
               </label>
             )}
-            <label className="form-field">
-              Cargo / função
-              <input
-                value={responsibleRole}
-                onChange={(e) => setResponsibleRole(e.target.value)}
-                disabled={saving}
-              />
-            </label>
-          </div>
-          <label className="form-field">
-            Registro profissional (opcional)
-            <input
-              value={responsibleRegistration}
-              onChange={(e) => setResponsibleRegistration(e.target.value)}
-              disabled={saving}
-              placeholder="Ex.: CREA-SP 1234567 · MTE 12345"
-            />
-            <span className="form-hint">
-              Conselho de classe ou registro no MTE. Não é a matrícula da
-              empresa.
-            </span>
-          </label>
-          <label className="form-field">
-            Declaração de assinatura
-            <textarea
-              value={statement}
-              onChange={(e) => setStatement(e.target.value)}
-              disabled={saving}
-              required
-            />
-          </label>
+          </ComAjuda>
           {formError && <p className="form-error">{formError}</p>}
           {issued && (
             <p className="muted" role="status">

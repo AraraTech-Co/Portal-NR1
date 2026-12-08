@@ -20,6 +20,7 @@ import {
 } from "@/lib/labels";
 import { openProtectedFile } from "@/lib/protected-file";
 import "@/components/form.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const EVIDENCE_STATUS: Record<EvidenceRow["validationStatus"], { label: string; tone: "warning" | "success" | "danger" }> = {
   PENDING: { label: "Aguardando validação", tone: "warning" },
@@ -167,20 +168,24 @@ function CriterioDaAcao({
       )}
       {editando && (
         <form className="action-criterio-form" onSubmit={salvar}>
-          <label className="form-field">
-            {CRITERIO_LABEL}
-            <input
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              disabled={salvando}
-              required
-            />
-            <span className="form-hint">
-              {CRITERIO_HINT}
-              {validada &&
-                " A ação já foi validada: o critério fica registrado com seu nome e a data, e não muda mais."}
-            </span>
-          </label>
+          <ComAjuda chave="acao.criterio">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>{CRITERIO_LABEL}</RotuloDoCampo>
+                <input {...aj.campo}
+                  value={texto}
+                  onChange={(e) => setTexto(e.target.value)}
+                  disabled={salvando}
+                  required
+                />
+                <span className="form-hint">
+                  {CRITERIO_HINT}
+                  {validada &&
+                    " A ação já foi validada: o critério fica registrado com seu nome e a data, e não muda mais."}
+                </span>
+              </label>
+            )}
+          </ComAjuda>
           {erro && (
             <p className="form-error" role="alert">
               {erro}
@@ -253,16 +258,20 @@ function SendEvidence({
 
   return (
     <form className="action-send" onSubmit={onSubmit}>
-      <label className="form-field">
-        Foto do que foi feito
-        <input
-          ref={input}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-        />
-        <span className="form-hint">No celular, dá para fotografar na hora. Até 20 MB.</span>
-      </label>
+      <ComAjuda chave="acao.evidencia">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Foto do que foi feito</RotuloDoCampo>
+            <input {...aj.campo}
+              ref={input}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <span className="form-hint">No celular, dá para fotografar na hora. Até 20 MB.</span>
+          </label>
+        )}
+      </ComAjuda>
       <label className="form-field">
         O que a foto mostra (opcional)
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -473,32 +482,35 @@ export function ActionEvidencePanel({
       {waiting && canReview && !isExecutor && (
         <form className="action-review" onSubmit={(e) => decide(e, "approve")}>
           <h3 className="action-panel-title">Validar</h3>
-          <label className="form-field">
-            O que você conferiu
-            <textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Ao aprovar: o que confirmou na evidência. Ao recusar: o que falta."
-            />
-          </label>
+          <ComAjuda chave="acao.o_que_conferiu">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>O que você conferiu</RotuloDoCampo>
+                <textarea {...aj.campo}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Ao aprovar: o que confirmou na evidência. Ao recusar: o que falta."
+                />
+              </label>
+            )}
+          </ComAjuda>
           {action.riskId && (
-            <label
-              className="form-field"
-              style={{ flexDirection: "row", alignItems: "center", gap: "0.55rem" }}
-            >
-              <input
-                type="checkbox"
-                checked={pedirReavaliacao}
-                onChange={(e) => setPedirReavaliacao(e.target.checked)}
-              />
-              <span>
-                Pedir reavaliação do risco
-                <span className="form-hint">
-                  {" "}
-                  Com a medida no lugar, o risco que sobra pode ser outro.
-                </span>
-              </span>
-            </label>
+            <ComAjuda chave="acao.pedir_reavaliacao">
+              {(aj) => (
+                <label
+                  className="form-field"
+                  style={{ flexDirection: "row", alignItems: "center", gap: "0.55rem" }}
+                >
+                  <input
+                    type="checkbox"
+                    {...aj.campo}
+                    checked={pedirReavaliacao}
+                    onChange={(e) => setPedirReavaliacao(e.target.checked)}
+                  />
+                  <RotuloDoCampo ajuda={aj}>Pedir reavaliação do risco</RotuloDoCampo>
+                </label>
+              )}
+            </ComAjuda>
           )}
           {reviewError && (
             <p className="form-error" role="alert">

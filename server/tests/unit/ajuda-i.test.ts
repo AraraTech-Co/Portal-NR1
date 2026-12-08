@@ -6,6 +6,8 @@ import { createElement } from "../../../client/node_modules/react/index.js";
 import { renderToStaticMarkup } from "../../../client/node_modules/react-dom/server.node.js";
 import { AjudaSolta, RotuloDoCampo, useAjuda } from "../../../client/src/components/Ajuda.tsx";
 import { CATALOGO_DE_AJUDA, type ChaveDeAjuda } from "../../../client/src/lib/ajuda";
+import { AJUDA_FERRAMENTAS } from "../../../client/src/lib/ajuda/ferramentas";
+import { AJUDA_RISCOS } from "../../../client/src/lib/ajuda/riscos";
 import {
   BALAO_FECHADO,
   ESPACO_DO_BALAO,
@@ -29,8 +31,10 @@ import { EXCECOES_DE_PRAZO, TAMANHO_MAXIMO_DA_AJUDA, problemasDoCatalogo } from 
 const CATALOGO = CATALOGO_DE_AJUDA as Record<string, string>;
 
 describe("catálogo do i", () => {
-  it("tem as 58 chaves do inventário e nenhum problema", () => {
-    expect(Object.keys(CATALOGO)).toHaveLength(58);
+  it("tem as chaves de cada inventário, sem repetir entre áreas, e nenhum problema", () => {
+    expect(Object.keys(AJUDA_FERRAMENTAS)).toHaveLength(58);
+    expect(Object.keys(AJUDA_RISCOS)).toHaveLength(79);
+    expect(Object.keys(CATALOGO)).toHaveLength(58 + 79);
     expect(problemasDoCatalogo(CATALOGO, EXCECOES_DE_PRAZO)).toEqual([]);
   });
 
@@ -242,9 +246,11 @@ describe("o campo com o i, renderizado", () => {
 
 const semComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
 const CLIENTE = join(__dirname, "../../../client/src");
-const telas = readdirSync(join(CLIENTE, "pages"))
-  .filter((f) => f.endsWith(".tsx"))
-  .map((f) => ({ f, codigo: semComentarios(readFileSync(join(CLIENTE, "pages", f), "utf8")) }));
+const telas = ["pages", "components"].flatMap((pasta) =>
+  readdirSync(join(CLIENTE, pasta))
+    .filter((f) => f.endsWith(".tsx"))
+    .map((f) => ({ f, codigo: semComentarios(readFileSync(join(CLIENTE, pasta, f), "utf8")) })),
+);
 
 describe("fiação nas telas", () => {
   it("toda chave do catálogo está em alguma tela", () => {
@@ -252,12 +258,79 @@ describe("fiação nas telas", () => {
     expect(sobrando).toEqual([]);
   });
 
+  it("chave usada em mais de um campo continua em todos eles", () => {
+    // Apagar uma das ligações não tira a chave de todas as telas; a contagem pega.
+    const vezes = Object.fromEntries(
+      Object.keys(CATALOGO)
+        .map((c) => [c, telas.reduce((n, t) => n + t.codigo.split(`"${c}"`).length - 1, 0)] as const)
+        .filter(([, n]) => n > 1),
+    );
+    expect(vezes).toEqual({
+      "operacao.estabelecimento_nome": 3,
+      "operacao.atividade_como": 2,
+      "operacao.atividade_quem_executa": 2,
+      "aep.unidade": 2,
+      "perigo.motivo_da_avaliacao": 2,
+      "acao.criterio": 4,
+      "acao.o_que_sera_feito": 3,
+      "acao.responsavel": 3,
+      "acao.prioridade": 3,
+      "acao.justificativa_prazo": 2,
+    });
+  });
+
+  it("todo ComAjuda nomeia o campo pelo rótulo dele", () => {
+    // Sem o aj.campo, o rótulo mostra o i mas o campo fica sem nome e sem descrição.
+    let blocos = 0;
+    const soltos: string[] = [];
+    for (const { f, codigo } of telas) {
+      for (const m of codigo.matchAll(/<ComAjuda\b[^>]*>([\s\S]*?)<\/ComAjuda>/g)) {
+        blocos++;
+        const par = /\{\s*\((\w+)\)\s*=>/.exec(m[1])?.[1];
+        const liga = par && m[1].includes(`ajuda={${par}}`) &&
+          (m[1].includes(`{...${par}.campo}`) || m[1].includes(`campo={${par}.campo}`));
+        if (!liga) soltos.push(`${f}: ${m[0].slice(0, 60)}`);
+      }
+      for (const m of codigo.matchAll(/<RotuloDoCampo ajuda=\{(\w+)\}/g)) {
+        if (m[1] === "aj" || m[1] === "ajuda" && f === "Ajuda.tsx") continue;
+        if (!codigo.includes(`{...${m[1]}.campo}`) && !codigo.includes(`campo={${m[1]}.campo}`)) soltos.push(`${f}: ${m[1]}`);
+      }
+    }
+    expect(blocos).toBe(85);
+    expect(soltos).toEqual([]);
+  });
+
+  it("o seletor de pessoas entrega o nome ao select e ao grupo de várias pessoas", () => {
+    const seletor = telas.find((t) => t.f === "PeoplePicker.tsx")!.codigo;
+    expect(seletor.split("{...props.campo}").length - 1).toBe(1);
+    expect(seletor.split("campo={props.campo}").length - 1).toBe(1);
+    expect(seletor).toMatch(/role="group"\s*\{\.\.\.campo\}/);
+  });
+
   it("só o balao.ts chama showPopover e hidePopover", () => {
-    const arquivos = [
-      ...telas,
-      { f: "components/Ajuda.tsx", codigo: semComentarios(readFileSync(join(CLIENTE, "components/Ajuda.tsx"), "utf8")) },
-    ];
+    const arquivos = telas;
+    expect(arquivos.some((a) => a.f === "Ajuda.tsx")).toBe(true);
     expect(arquivos.filter((a) => /\.(show|hide)Popover\(/.test(a.codigo)).map((a) => a.f)).toEqual([]);
+  });
+
+  it("i solto em coluna, legenda, resumo ou título não entra no nome deles", () => {
+    // O nome de th, fieldset (pela legend), summary e h* vem do texto de dentro, e o botão
+    // do i somaria "Ajuda: …" ao nome; o aria-label do contêiner fixa o nome só no rótulo.
+    const achados: string[] = [];
+    const semNome: string[] = [];
+    for (const { f, codigo } of telas) {
+      for (const m of codigo.matchAll(/<AjudaSolta\b/g)) {
+        const antes = codigo.slice(0, m.index);
+        const abre = [...antes.matchAll(/<(th|legend|summary|h[1-6])\b([^>]*)>/g)].pop();
+        if (!abre || antes.lastIndexOf(`</${abre[1]}>`) > abre.index!) continue;
+        let atributos = abre[2];
+        if (abre[1] === "legend") atributos = [...antes.matchAll(/<fieldset\b([^>]*)>/g)].pop()![1];
+        achados.push(`${f}:${abre[1]}`);
+        if (!/aria-label=/.test(atributos)) semNome.push(`${f}:${abre[1]}`);
+      }
+    }
+    expect(achados.length).toBe(11);
+    expect(semNome).toEqual([]);
   });
 
   it("o title da grade virou i e a dica de horas saiu da tela", () => {

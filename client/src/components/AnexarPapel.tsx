@@ -2,6 +2,8 @@ import { FormEvent, useRef, useState } from "react";
 import { fileToBase64 } from "@/api/payslips";
 import { Button } from "./Button";
 import "./anexos.css";
+import { RotuloDoCampo, useAjuda } from "./Ajuda";
+import type { ChaveDeAjuda } from "@/lib/ajuda";
 
 export type PapelAnexado = {
   id: string;
@@ -22,6 +24,7 @@ export function AnexarPapel({
   canWrite,
   label,
   hint,
+  ajuda: chave,
   anexos,
   onSend,
   onOpen,
@@ -29,6 +32,8 @@ export function AnexarPapel({
   canWrite: boolean;
   label: string;
   hint: string;
+  /** O "i" do campo Arquivo, quando a tela tem texto para ele. */
+  ajuda?: ChaveDeAjuda;
   anexos: PapelAnexado[];
   onSend: (input: {
     file_name: string;
@@ -38,6 +43,7 @@ export function AnexarPapel({
   }) => Promise<void>;
   onOpen: (anexo: PapelAnexado) => Promise<void>;
 }) {
+  const ajuda = useAjuda(chave);
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [descricao, setDescricao] = useState("");
@@ -108,8 +114,9 @@ export function AnexarPapel({
       {canWrite && (
         <form className="anexos-form" onSubmit={enviar}>
           <label className="form-field">
-            Arquivo
+            <RotuloDoCampo ajuda={ajuda}>Arquivo</RotuloDoCampo>
             <input
+              {...ajuda.campo}
               ref={input}
               type="file"
               accept="image/jpeg,image/png,image/webp,application/pdf"

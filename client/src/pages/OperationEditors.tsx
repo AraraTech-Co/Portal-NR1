@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
 import { artigoDe, conferirEArquivar, type PodeArquivar } from "@/lib/arquivar";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 /** Ações de editar e arquivar ficam em componentes próprios. [S2-G] [S1-H] */
 
@@ -106,49 +107,78 @@ export function EstablishmentCard({
           title={`Editar ${establishment.name}`}
           description={
             editaCadastro
-              ? "O endereço vai no PGR e na ordem de serviço. Com razão social e CNPJ, os documentos desta filial saem em nome dela."
+              ? "O endereço vai na ordem de serviço. Com razão social e CNPJ, os documentos desta filial saem em nome dela."
               : "O CNPJ, a razão social, o código da folha e o endereço da filial são mudados pelo Master ou pelo Dono."
           }
           onClose={() => setEditing(false)}
         >
           <form className="form-grid" onSubmit={onSave}>
-            <label className="form-field">
-              Nome
-              <input value={name} onChange={(e) => setName(e.target.value)} required />
-            </label>
+            <ComAjuda chave="operacao.estabelecimento_nome">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Nome</RotuloDoCampo>
+                  <input {...aj.campo} value={name} onChange={(e) => setName(e.target.value)} required />
+                </label>
+              )}
+            </ComAjuda>
             {editaCadastro && (
               <>
-                <label className="form-field">
-                  CNPJ
-                  <input value={cnpj} onChange={(e) => setCnpj(e.target.value)} inputMode="numeric" placeholder="00.000.000/0000-00" />
-                </label>
-                <label className="form-field">
-                  Razão social
-                  <input
-                    value={legalName}
-                    onChange={(e) => setLegalName(e.target.value)}
-                    maxLength={200}
-                    placeholder="Como no cartão CNPJ desta filial"
-                  />
-                  <span className="form-hint">
-                    Em branco, o PGR e a ordem de serviço desta filial saem com o
-                    nome da empresa. Exige o CNPJ da filial.
-                  </span>
-                </label>
-                <label className="form-field">
-                  Código da folha
-                  <input
-                    value={payrollCode}
-                    onChange={(e) => setPayrollCode(e.target.value)}
-                    maxLength={20}
-                    placeholder="0682"
-                  />
-                  <span className="form-hint">O número que a folha de pagamento imprime para esta filial.</span>
-                </label>
-                <label className="form-field">
-                  Endereço
-                  <textarea value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Rua, número, bairro, cidade/UF" />
-                </label>
+                <ComAjuda chave="operacao.cnpj">
+                  {(aj) => (
+                    <label className="form-field">
+                      <RotuloDoCampo ajuda={aj}>CNPJ</RotuloDoCampo>
+                      <input
+                        {...aj.campo}
+                        value={cnpj}
+                        onChange={(e) => setCnpj(e.target.value)}
+                        inputMode="numeric"
+                        placeholder="00.000.000/0000-00"
+                      />
+                    </label>
+                  )}
+                </ComAjuda>
+                <ComAjuda chave="operacao.razao_social">
+                  {(aj) => (
+                    <label className="form-field">
+                      <RotuloDoCampo ajuda={aj}>Razão social</RotuloDoCampo>
+                      <input
+                        {...aj.campo}
+                        value={legalName}
+                        onChange={(e) => setLegalName(e.target.value)}
+                        maxLength={200}
+                        placeholder="Como no cartão CNPJ desta filial"
+                      />
+                      <span className="form-hint">Exige o CNPJ da filial.</span>
+                    </label>
+                  )}
+                </ComAjuda>
+                <ComAjuda chave="operacao.codigo_folha">
+                  {(aj) => (
+                    <label className="form-field">
+                      <RotuloDoCampo ajuda={aj}>Código da folha</RotuloDoCampo>
+                      <input
+                        {...aj.campo}
+                        value={payrollCode}
+                        onChange={(e) => setPayrollCode(e.target.value)}
+                        maxLength={20}
+                        placeholder="0682"
+                      />
+                    </label>
+                  )}
+                </ComAjuda>
+                <ComAjuda chave="operacao.endereco">
+                  {(aj) => (
+                    <label className="form-field">
+                      <RotuloDoCampo ajuda={aj}>Endereço</RotuloDoCampo>
+                      <textarea
+                        {...aj.campo}
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        placeholder="Rua, número, bairro, cidade/UF"
+                      />
+                    </label>
+                  )}
+                </ComAjuda>
               </>
             )}
             {error && <p className="form-error" role="alert">{error}</p>}
@@ -346,13 +376,19 @@ export function ActivityCard({
           Atividade
           <input value={name} onChange={(e) => setName(e.target.value)} required />
         </label>
-        <label className="form-field">
-          Como é feita
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} required />
-        </label>
+        <ComAjuda chave="operacao.atividade_como">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Como é feita</RotuloDoCampo>
+              <textarea {...aj.campo} value={description} onChange={(e) => setDescription(e.target.value)} required />
+            </label>
+          )}
+        </ComAjuda>
         {jobRoles.length > 0 && (
-          <fieldset className="op-jobs">
-            <legend className="muted">Quem executa</legend>
+          <fieldset className="op-jobs" aria-label="Quem executa">
+            <legend className="muted">
+              Quem executa <AjudaSolta chave="operacao.atividade_quem_executa" rotulo="Quem executa" />
+            </legend>
             {jobRoles.map((j) => (
               <label key={j.id} className="op-check">
                 <input

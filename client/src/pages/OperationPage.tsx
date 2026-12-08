@@ -33,6 +33,8 @@ import "./operation.css";
 import { LoadingState } from "@/components/LoadingState";
 import { ActivityCard, EstablishmentCard, NameActions } from "./OperationEditors";
 import { ApelidosDaFuncao } from "./ApelidosDaFuncao";
+import { AjudaSolta, ComAjuda, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
+import type { ChaveDeAjuda } from "@/lib/ajuda";
 
 function Column({
   title,
@@ -82,13 +84,16 @@ function QuickAdd({
   label,
   placeholder,
   disabled,
+  ajuda: chave,
   onCreate,
 }: {
   label: string;
   placeholder: string;
   disabled?: boolean;
+  ajuda?: ChaveDeAjuda;
   onCreate: (name: string) => Promise<void>;
 }) {
+  const ajuda = useAjuda(chave);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,9 +122,10 @@ function QuickAdd({
   return (
     <form className="op-quick-add" onSubmit={onSubmit}>
       <label className="form-field">
-        {label}
+        <RotuloDoCampo ajuda={ajuda}>{label}</RotuloDoCampo>
         <div className="op-quick-row">
           <input
+            {...ajuda.campo}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={placeholder}
@@ -308,6 +314,7 @@ export function OperationPage() {
             editaFilial ? (
               <QuickAdd
                 label="Novo estabelecimento"
+                ajuda="operacao.estabelecimento_nome"
                 placeholder="Ex.: Planta Americana"
                 onCreate={async (name) => {
                   await createEstablishment(name);
@@ -357,6 +364,7 @@ export function OperationPage() {
             {editaFilial && (
               <QuickAdd
                 label="Novo estabelecimento"
+                ajuda="operacao.estabelecimento_nome"
                 placeholder="Nome do local"
                 onCreate={async (name) => {
                   await createEstablishment(name);
@@ -512,6 +520,7 @@ export function OperationPage() {
                 {canEdit && (
                   <QuickAdd
                     label="Nova função"
+                    ajuda="operacao.nova_funcao"
                     placeholder="Ex.: Operador"
                     onCreate={async (name) => {
                       await comAvisoDeEquivalente(
@@ -559,18 +568,25 @@ export function OperationPage() {
                         disabled={activitySaving}
                       />
                     </label>
-                    <label className="form-field">
-                      Como é feita
-                      <textarea
-                        placeholder="O que a pessoa faz, com o quê e onde"
-                        value={activityDescription}
-                        onChange={(e) => setActivityDescription(e.target.value)}
-                        disabled={activitySaving}
-                      />
-                    </label>
+                    <ComAjuda chave="operacao.atividade_como">
+                      {(aj) => (
+                        <label className="form-field">
+                          <RotuloDoCampo ajuda={aj}>Como é feita</RotuloDoCampo>
+                          <textarea
+                            {...aj.campo}
+                            placeholder="O que a pessoa faz, com o quê e onde"
+                            value={activityDescription}
+                            onChange={(e) => setActivityDescription(e.target.value)}
+                            disabled={activitySaving}
+                          />
+                        </label>
+                      )}
+                    </ComAjuda>
                     {visibleJobRoles.length > 0 && (
-                      <fieldset className="op-jobs">
-                        <legend className="muted">Quem executa</legend>
+                      <fieldset className="op-jobs" aria-label="Quem executa">
+                        <legend className="muted">
+                          Quem executa <AjudaSolta chave="operacao.atividade_quem_executa" rotulo="Quem executa" />
+                        </legend>
                         {visibleJobRoles.map((j) => (
                           <label key={j.id} className="op-check">
                             <input

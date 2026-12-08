@@ -211,7 +211,9 @@ describe("a tela da ocorrência mostra o nível e o limite [CB-72]", () => {
     expect(tela).toContain(
       "const limiteDias = avaliado ? sugestaoDoNivel(avaliado.nivel).dias : null;",
     );
-    expect(tela).toContain("{passouDoLimite && ( <label className=\"form-field\"> Por que este prazo passa de {limiteDias} dias");
+    expect(tela).toContain(
+      "{passouDoLimite && ( <ComAjuda chave=\"acao.justificativa_prazo\"> {(aj) => ( <label className=\"form-field\"> <RotuloDoCampo ajuda={aj}>Por que este prazo passa de {limiteDias} dias</RotuloDoCampo>",
+    );
     expect(tela).toContain("(passouDoLimite && !justificativa.trim())");
   });
 });
