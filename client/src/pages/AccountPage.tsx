@@ -12,6 +12,7 @@ import {
 } from "@/api/invites";
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthContext";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
@@ -316,7 +317,9 @@ export function AccountPage() {
                   </td>
                 </tr>
                 <tr>
-                  <th>Conta ativa</th>
+                  <th aria-label="Conta ativa">
+                    Conta ativa <AjudaSolta chave="conta.conta_ativa" rotulo="Conta ativa" />
+                  </th>
                   <td>{user.account.name}</td>
                 </tr>
               </tbody>
@@ -486,49 +489,58 @@ export function AccountPage() {
                       {/* A pessoa não escolhe mais estes dois; quem aprova
                           define. [S1-M] [S1-Q] */}
                       <td>
-                        <label
-                          className="form-field"
-                          style={{ flexDirection: "row", alignItems: "center", gap: "0.4rem" }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={decideRoles[r.id]?.is_external ?? false}
-                            onChange={(e) =>
-                              setDecideRoles((prev) => ({
-                                ...prev,
-                                [r.id]: {
-                                  ...prev[r.id],
-                                  org_role: prev[r.id]?.org_role ?? "COLABORADOR",
-                                  is_external: e.target.checked,
-                                },
-                              }))
-                            }
-                          />
-                          <span>Externo</span>
-                        </label>
+                        <ComAjuda chave="conta.pedido_externo">
+                          {(aj) => (
+                            <label
+                              className="form-field"
+                              style={{ flexDirection: "row", alignItems: "center", gap: "0.4rem" }}
+                            >
+                              <input
+                                {...aj.campo}
+                                type="checkbox"
+                                checked={decideRoles[r.id]?.is_external ?? false}
+                                onChange={(e) =>
+                                  setDecideRoles((prev) => ({
+                                    ...prev,
+                                    [r.id]: {
+                                      ...prev[r.id],
+                                      org_role: prev[r.id]?.org_role ?? "COLABORADOR",
+                                      is_external: e.target.checked,
+                                    },
+                                  }))
+                                }
+                              />
+                              <RotuloDoCampo ajuda={aj}>Externo</RotuloDoCampo>
+                            </label>
+                          )}
+                        </ComAjuda>
+                        {/* Matrícula e CPF não têm rótulo visível: o i fica ao lado de cada um. */}
                         {!decideRoles[r.id]?.is_external && (
-                          <input
-                            value={decideRoles[r.id]?.registration ?? ""}
-                            placeholder="Matrícula (obrigatória)"
-                            aria-label={`Matrícula de ${r.name}`}
-                            aria-invalid={
-                              recusaDoPedido[r.id]?.code === "REGISTRATION_TAKEN" || undefined
-                            }
-                            aria-describedby={
-                              recusaDoPedido[r.id] ? `recusa-${r.id}` : undefined
-                            }
-                            onChange={(e) => {
-                              limparRecusa(r.id);
-                              setDecideRoles((prev) => ({
-                                ...prev,
-                                [r.id]: {
-                                  ...prev[r.id],
-                                  org_role: prev[r.id]?.org_role ?? "COLABORADOR",
-                                  registration: e.target.value,
-                                },
-                              }));
-                            }}
-                          />
+                          <span className="pedido-com-ajuda">
+                            <input
+                              value={decideRoles[r.id]?.registration ?? ""}
+                              placeholder="Matrícula (obrigatória)"
+                              aria-label={`Matrícula de ${r.name}`}
+                              aria-invalid={
+                                recusaDoPedido[r.id]?.code === "REGISTRATION_TAKEN" || undefined
+                              }
+                              aria-describedby={
+                                recusaDoPedido[r.id] ? `recusa-${r.id}` : undefined
+                              }
+                              onChange={(e) => {
+                                limparRecusa(r.id);
+                                setDecideRoles((prev) => ({
+                                  ...prev,
+                                  [r.id]: {
+                                    ...prev[r.id],
+                                    org_role: prev[r.id]?.org_role ?? "COLABORADOR",
+                                    registration: e.target.value,
+                                  },
+                                }));
+                              }}
+                            />
+                            <AjudaSolta chave="conta.pedido_matricula" rotulo="Matrícula" />
+                          </span>
                         )}
                         {/*
                           Quem ganha ficha entra com matrícula, CPF e nascimento.
@@ -538,27 +550,30 @@ export function AccountPage() {
                         {!decideRoles[r.id]?.is_external &&
                           decideRoles[r.id]?.org_role !== "FISCAL" && (
                             <div className="muted" style={{ marginTop: "0.3rem" }}>
-                              {r.tax_id ? (
-                                <div>CPF {r.tax_id}</div>
-                              ) : (
-                                <input
-                                  value={decideRoles[r.id]?.tax_id ?? ""}
-                                  placeholder="CPF (obrigatório)"
-                                  inputMode="numeric"
-                                  aria-label={`CPF de ${r.name}`}
-                                  onChange={(e) => {
-                                    limparRecusa(r.id);
-                                    setDecideRoles((prev) => ({
-                                      ...prev,
-                                      [r.id]: {
-                                        ...prev[r.id],
-                                        org_role: prev[r.id]?.org_role ?? "COLABORADOR",
-                                        tax_id: e.target.value,
-                                      },
-                                    }));
-                                  }}
-                                />
-                              )}
+                              <span className="pedido-com-ajuda">
+                                {r.tax_id ? (
+                                  <div>CPF {r.tax_id}</div>
+                                ) : (
+                                  <input
+                                    value={decideRoles[r.id]?.tax_id ?? ""}
+                                    placeholder="CPF (obrigatório)"
+                                    inputMode="numeric"
+                                    aria-label={`CPF de ${r.name}`}
+                                    onChange={(e) => {
+                                      limparRecusa(r.id);
+                                      setDecideRoles((prev) => ({
+                                        ...prev,
+                                        [r.id]: {
+                                          ...prev[r.id],
+                                          org_role: prev[r.id]?.org_role ?? "COLABORADOR",
+                                          tax_id: e.target.value,
+                                        },
+                                      }));
+                                    }}
+                                  />
+                                )}
+                                <AjudaSolta chave="conta.pedido_cpf" rotulo="CPF" />
+                              </span>
                               {r.has_birth_date ? (
                                 <div>Nascimento informado</div>
                               ) : (
@@ -608,48 +623,61 @@ export function AccountPage() {
                                 .
                               </span>
                             )}
-                            <select
-                              value={decideRoles[r.id]?.org_role ?? "COLABORADOR"}
-                              onChange={(e) =>
-                                setDecideRoles((prev) => ({
-                                  ...prev,
-                                  [r.id]: {
-                                    ...prev[r.id],
-                                    org_role: e.target.value,
-                                  },
-                                }))
-                              }
-                            >
-                              {assignable.org_roles.map((role) => (
-                                <option key={role} value={role}>
-                                  {ORG_ROLE_LABEL[role] ?? role}
-                                </option>
-                              ))}
-                            </select>
+                            <ComAjuda chave="conta.pedido_papel">
+                              {(aj) => (
+                                <label className="form-field">
+                                  <RotuloDoCampo ajuda={aj}>Papel</RotuloDoCampo>
+                                  <select
+                                    {...aj.campo}
+                                    value={decideRoles[r.id]?.org_role ?? "COLABORADOR"}
+                                    onChange={(e) =>
+                                      setDecideRoles((prev) => ({
+                                        ...prev,
+                                        [r.id]: {
+                                          ...prev[r.id],
+                                          org_role: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                  >
+                                    {assignable.org_roles.map((role) => (
+                                      <option key={role} value={role}>
+                                        {ORG_ROLE_LABEL[role] ?? role}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              )}
+                            </ComAjuda>
                             {avisoDoPapel(decideRoles[r.id]?.org_role) && (
                               <span className="form-hint is-warning" role="note">
                                 {avisoDoPapel(decideRoles[r.id]?.org_role)}
                               </span>
                             )}
                             {decideRoles[r.id]?.org_role === "FISCAL" && (
-                              <label className="form-field">
-                                Acesso até
-                                <input
-                                  type="date"
-                                  min={todayIso()}
-                                  value={decideRoles[r.id]?.access_until || defaultFiscalUntil()}
-                                  onChange={(e) =>
-                                    setDecideRoles((prev) => ({
-                                      ...prev,
-                                      [r.id]: {
-                                        ...prev[r.id],
-                                        org_role: "FISCAL",
-                                        access_until: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                />
-                              </label>
+                              <ComAjuda chave="conta.pedido_acesso_ate">
+                                {(aj) => (
+                                  <label className="form-field">
+                                    <RotuloDoCampo ajuda={aj}>Acesso até</RotuloDoCampo>
+                                    <input
+                                      {...aj.campo}
+                                      type="date"
+                                      min={todayIso()}
+                                      value={decideRoles[r.id]?.access_until || defaultFiscalUntil()}
+                                      onChange={(e) =>
+                                        setDecideRoles((prev) => ({
+                                          ...prev,
+                                          [r.id]: {
+                                            ...prev[r.id],
+                                            org_role: "FISCAL",
+                                            access_until: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                    />
+                                  </label>
+                                )}
+                              </ComAjuda>
                             )}
                           </div>
                         }
@@ -702,66 +730,78 @@ export function AccountPage() {
           </p>
           <form className="form-grid" onSubmit={onCreateLink}>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Rótulo (opcional)
-                <input
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Ex.: turma da manutenção"
-                  disabled={creating}
-                />
-                {/* "Rótulo" e "usos máximos" não se explicavam. [S1-L] */}
-                <span className="form-hint">
-                  Um nome só para você reconhecer o link nesta lista. Quem
-                  recebe o link não vê.
-                </span>
-              </label>
-              <label className="form-field">
-                Usos máximos (opcional)
-                <input
-                  type="number"
-                  min={1}
-                  value={maxUses}
-                  onChange={(e) => setMaxUses(e.target.value)}
-                  disabled={creating}
-                />
-                <span className="form-hint">
-                  Quantas pessoas podem se cadastrar por este link. Em branco,
-                  quantas vierem.
-                </span>
-              </label>
+              <ComAjuda chave="conta.link_rotulo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Rótulo (opcional)</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      value={label}
+                      onChange={(e) => setLabel(e.target.value)}
+                      placeholder="Ex.: turma da manutenção"
+                      disabled={creating}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="conta.link_usos">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Usos máximos (opcional)</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      type="number"
+                      min={1}
+                      value={maxUses}
+                      onChange={(e) => setMaxUses(e.target.value)}
+                      disabled={creating}
+                    />
+                    <span className="form-hint">Em branco, quantas vierem.</span>
+                  </label>
+                )}
+              </ComAjuda>
             </div>
-            <label className="form-field">
-              Vale até (opcional)
-              <input
-                type="date"
-                min={todayIso()}
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-                disabled={creating}
-              />
-              {/*
-                O portal já recusava link vencido; só não havia como informar
-                a validade. [S1-L]
-              */}
-              <span className="form-hint">
-                Depois desse dia o link para de funcionar. Em branco, vale até
-                alguém desativar.
-              </span>
-            </label>
-            <label className="form-field">
-              Papéis
-              <select
-                value={roleMode}
-                onChange={(e) =>
-                  setRoleMode(e.target.value as "ON_APPROVE" | "FIXED")
-                }
-                disabled={creating}
-              >
-                <option value="ON_APPROVE">Definir na aprovação</option>
-                <option value="FIXED">Fixos no link</option>
-              </select>
-            </label>
+            <ComAjuda chave="conta.link_vale_ate">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Vale até (opcional)</RotuloDoCampo>
+                  <input
+                    {...aj.campo}
+                    type="date"
+                    min={todayIso()}
+                    value={expiresAt}
+                    onChange={(e) => setExpiresAt(e.target.value)}
+                    disabled={creating}
+                  />
+                  {/*
+                    O portal já recusava link vencido; só não havia como informar
+                    a validade. [S1-L]
+                  */}
+                  <span className="form-hint">
+                    Depois desse dia o link para de funcionar. Em branco, vale até
+                    alguém desativar.
+                  </span>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="conta.link_papeis">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Papéis</RotuloDoCampo>
+                  <select
+                    {...aj.campo}
+                    value={roleMode}
+                    onChange={(e) =>
+                      setRoleMode(e.target.value as "ON_APPROVE" | "FIXED")
+                    }
+                    disabled={creating}
+                  >
+                    <option value="ON_APPROVE">Definir na aprovação</option>
+                    <option value="FIXED">Fixos no link</option>
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
             {roleMode === "FIXED" && (
               /* Um papel só: o da empresa. [OB-3] [S1-C] */
               <div className="form-grid">
@@ -781,7 +821,7 @@ export function AccountPage() {
                 </label>
                 {avisoDoPapel(fixedOrgRole) && (
                   <p className="form-hint is-warning" role="note">
-                    {avisoDoPapel(fixedOrgRole)} Todos que usarem este link entram com ele.
+                    {avisoDoPapel(fixedOrgRole)} Quem aprova vê este papel já escolhido e pode trocá-lo.
                   </p>
                 )}
               </div>
@@ -806,10 +846,14 @@ export function AccountPage() {
                   <tr>
                     <th>Link</th>
                     <th>Papel</th>
-                    <th>Usos</th>
+                    <th aria-label="Usos">
+                      Usos <AjudaSolta chave="conta.link_usos" rotulo="Usos" />
+                    </th>
                     {/* Quem entrou por cada link, e até quando ele vale. [S5-I] */}
                     <th>Quem usou</th>
-                    <th>Situação</th>
+                    <th aria-label="Situação">
+                      Situação <AjudaSolta chave="conta.link_situacao" rotulo="Situação" />
+                    </th>
                     <th></th>
                   </tr>
                 </thead>

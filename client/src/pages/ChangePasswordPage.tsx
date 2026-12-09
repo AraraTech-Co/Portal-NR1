@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { changePassword } from "@/api/auth";
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/Button";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import "./login.css";
 
 export function ChangePasswordPage() {
@@ -84,17 +85,22 @@ export function ChangePasswordPage() {
               autoFocus
             />
           </label>
-          <label className="login-field">
-            Nova senha
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete="new-password"
-            />
-          </label>
+          <ComAjuda chave="senha.nova">
+            {(aj) => (
+              <label className="login-field">
+                <RotuloDoCampo ajuda={aj}>Nova senha</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                />
+              </label>
+            )}
+          </ComAjuda>
           <label className="login-field">
             Confirmar nova senha
             <input

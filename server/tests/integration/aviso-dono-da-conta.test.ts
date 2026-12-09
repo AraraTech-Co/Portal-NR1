@@ -40,9 +40,9 @@ describe("onde o aviso aparece [CB-52]", () => {
   const conta = tela("AccountPage.tsx");
   const pessoas = tela("PessoasEAcessos.tsx");
 
-  it("no link de convite com papel fixo, dizendo que vale para todos do link", () => {
+  it("no link de convite com papel fixo, dizendo que quem aprova pode trocar o papel", () => {
     expect(conta).toContain(
-      '{avisoDoPapel(fixedOrgRole) && ( <p className="form-hint is-warning" role="note"> {avisoDoPapel(fixedOrgRole)} Todos que usarem este link entram com ele. </p> )}',
+      '{avisoDoPapel(fixedOrgRole) && ( <p className="form-hint is-warning" role="note"> {avisoDoPapel(fixedOrgRole)} Quem aprova vê este papel já escolhido e pode trocá-lo. </p> )}',
     );
   });
 

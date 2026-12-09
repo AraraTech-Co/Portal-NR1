@@ -10,6 +10,7 @@ import { AJUDA_FERRAMENTAS } from "../../../client/src/lib/ajuda/ferramentas";
 import { AJUDA_RISCOS } from "../../../client/src/lib/ajuda/riscos";
 import { AJUDA_PESSOAS } from "../../../client/src/lib/ajuda/pessoas";
 import { AJUDA_SAUDE_ESCUTA } from "../../../client/src/lib/ajuda/saude-escuta";
+import { AJUDA_ADMINISTRACAO } from "../../../client/src/lib/ajuda/administracao";
 import {
   BALAO_FECHADO,
   ESPACO_DO_BALAO,
@@ -38,7 +39,8 @@ describe("catálogo do i", () => {
     expect(Object.keys(AJUDA_RISCOS)).toHaveLength(79);
     expect(Object.keys(AJUDA_PESSOAS)).toHaveLength(72);
     expect(Object.keys(AJUDA_SAUDE_ESCUTA)).toHaveLength(105);
-    expect(Object.keys(CATALOGO)).toHaveLength(58 + 79 + 72 + 105);
+    expect(Object.keys(AJUDA_ADMINISTRACAO)).toHaveLength(49);
+    expect(Object.keys(CATALOGO)).toHaveLength(58 + 79 + 72 + 105 + 49);
     expect(problemasDoCatalogo(CATALOGO, EXCECOES_DE_PRAZO)).toEqual([]);
   });
 
@@ -301,6 +303,9 @@ describe("fiação nas telas", () => {
       "mural.titulo": 2,
       "mural.conteudo": 2,
       "mural.data_evento": 2,
+      "acesso.fiscal_ate": 2,
+      "conta.link_usos": 2,
+      "feriado.onde_vale": 2,
     });
   });
 
@@ -321,8 +326,36 @@ describe("fiação nas telas", () => {
         if (!codigo.includes(`{...${m[1]}.campo}`) && !codigo.includes(`campo={${m[1]}.campo}`)) soltos.push(`${f}: ${m[1]}`);
       }
     }
-    expect(blocos).toBe(227);
+    expect(blocos).toBe(256);
     expect(soltos).toEqual([]);
+  });
+
+  it("atributo escrito depois do aj.campo junta, e não descarta, o nome e a ajuda", () => {
+    // Um aria-describedby próprio depois do spread vence o dele: a dica entra, a ajuda sai.
+    let juntados = 0;
+    const descartados: string[] = [];
+    for (const { f, codigo } of telas) {
+      for (const m of codigo.matchAll(/\{\.\.\.(\w+)\.campo\}/g)) {
+        // O resto da tag de abertura: até o ">" fora de chaves.
+        let fundo = 0;
+        let fim = m.index! + m[0].length;
+        for (; fim < codigo.length; fim++) {
+          const c = codigo[fim];
+          if (c === "{") fundo++;
+          else if (c === "}") fundo--;
+          else if (c === ">" && fundo === 0) break;
+        }
+        const resto = codigo.slice(m.index! + m[0].length, fim);
+        for (const attr of ["aria-describedby", "aria-labelledby"]) {
+          if (!resto.includes(`${attr}=`)) continue;
+          const id = attr === "aria-describedby" ? "idDoTexto" : "idDoRotulo";
+          if (resto.includes(`${m[1]}.campo["${attr}"]`) || resto.includes(`${m[1]}.${id}`)) juntados++;
+          else descartados.push(`${f}: ${attr} depois de {...${m[1]}.campo}`);
+        }
+      }
+    }
+    expect(juntados).toBe(3);
+    expect(descartados).toEqual([]);
   });
 
   it("o seletor de pessoas entrega o nome ao select e ao grupo de várias pessoas", () => {
@@ -356,7 +389,7 @@ describe("fiação nas telas", () => {
         if (!/aria-label=/.test(atributos)) semNome.push(`${f}:${abre[1]}`);
       }
     }
-    expect(achados.length).toBe(49);
+    expect(achados.length).toBe(67);
     expect(semNome).toEqual([]);
   });
 
