@@ -26,10 +26,13 @@ function blank(v?: string | null) {
 /** Padrão da nota mínima quando o RH não informa. [S4-K] */
 const DEFAULT_PASSING_SCORE = 70;
 
-/** Vencimento do certificado a partir da validade do treinamento. */
-function expiryFrom(validityMonths: number | null): Date | null {
+/**
+ * Vencimento do certificado a partir da validade do treinamento, contado da
+ * conclusão: no curso online, agora; na turma presencial, a data da aula.
+ */
+function expiryFrom(validityMonths: number | null, desde: Date = new Date()): Date | null {
   if (!validityMonths) return null;
-  const d = new Date();
+  const d = new Date(desde.getTime());
   d.setMonth(d.getMonth() + validityMonths);
   return d;
 }
@@ -916,7 +919,7 @@ class TrainingController {
               certificateCode: passou
                 ? `TR-${randomBytes(4).toString("hex").toUpperCase()}`
                 : null,
-              expiresAt: passou ? expiryFrom(session.training.validityMonths) : null,
+              expiresAt: passou ? expiryFrom(session.training.validityMonths, session.heldAt) : null,
             },
             update: {
               status: passou
@@ -926,7 +929,7 @@ class TrainingController {
               completedAt: passou ? session.heldAt : null,
               score: nota,
               ...(passou
-                ? { expiresAt: expiryFrom(session.training.validityMonths) }
+                ? { expiresAt: expiryFrom(session.training.validityMonths, session.heldAt) }
                 : { certificateCode: null, expiresAt: null }),
             },
           });
@@ -1120,7 +1123,7 @@ class TrainingController {
               certificateCode: passou
                 ? `TR-${randomBytes(4).toString("hex").toUpperCase()}`
                 : null,
-              expiresAt: passou ? expiryFrom(training.validityMonths) : null,
+              expiresAt: passou ? expiryFrom(training.validityMonths, heldAt) : null,
             },
             update: {
               status: passou
@@ -1130,7 +1133,7 @@ class TrainingController {
               completedAt: passou ? heldAt : null,
               score: nota,
               ...(passou
-                ? { expiresAt: expiryFrom(training.validityMonths) }
+                ? { expiresAt: expiryFrom(training.validityMonths, heldAt) }
                 : { certificateCode: null, expiresAt: null }),
             },
           });
