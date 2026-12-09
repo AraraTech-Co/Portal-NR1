@@ -7,6 +7,7 @@ import {
   type TrainingEnrollmentRow,
 } from "@/api/modules";
 import { useAuth } from "@/auth/AuthContext";
+import { AjudaSolta } from "@/components/Ajuda";
 import { Chip } from "@/components/Chip";
 import { ListShell } from "@/components/ListShell";
 import {
@@ -59,8 +60,12 @@ function Enrollments({ trainingId, reloadKey }: { trainingId: string; reloadKey:
           <th>Pessoa</th>
           <th>Situação</th>
           <th>Concluído em</th>
-          <th>Nota</th>
-          <th>Certificado</th>
+          <th aria-label="Nota">
+            Nota <AjudaSolta chave="treinamento.nota" rotulo="Nota" />
+          </th>
+          <th aria-label="Certificado">
+            Certificado <AjudaSolta chave="certificado.na_lista" rotulo="Certificado" />
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -162,7 +167,9 @@ export function TrainingsPage() {
               <th>Você</th>
               <th>Tipo</th>
               <th>Duração (min)</th>
-              <th>Inscrições</th>
+              <th aria-label="Inscrições">
+                Inscrições <AjudaSolta chave="treinamento.inscricoes" rotulo="Inscrições" />
+              </th>
             </tr>
           </thead>
           <tbody>

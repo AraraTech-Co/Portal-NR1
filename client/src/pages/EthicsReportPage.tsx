@@ -13,6 +13,7 @@ import {
 } from "@/api/ethics";
 import { EthicsThread } from "@/components/EthicsThread";
 import { useAuth } from "@/auth/AuthContext";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { PageHeader } from "@/components/PageHeader";
 import { formatInstant, REPORT_CATEGORY_LABEL, REPORT_STATUS_LABEL } from "@/lib/labels";
@@ -381,10 +382,12 @@ export function EthicsReportPage({
             </p>
           )}
           <p>
-            <strong>Protocolo:</strong> {result.protocol}
+            <strong>Protocolo:</strong>{" "}
+            <AjudaSolta chave="denuncia.protocolo" rotulo="Protocolo" /> {result.protocol}
           </p>
           <p>
-            <strong>Código de acesso:</strong> {result.access_code}
+            <strong>Código de acesso:</strong>{" "}
+            <AjudaSolta chave="denuncia.codigo" rotulo="Código de acesso" /> {result.access_code}
           </p>
           <div className="form-actions">
             <Button type="button" onClick={copyProtocolAndCode}>
@@ -446,56 +449,68 @@ export function EthicsReportPage({
               : "Você pode optar por se identificar ou permanecer anônimo."}
           </p>
           <form className="form-grid" onSubmit={onSubmitNew}>
-            <label className="form-field">
-              Categoria
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                required
-              >
-                <option value="">Selecione…</option>
-                {categories.map((id) => (
-                  <option key={id} value={id}>
-                    {REPORT_CATEGORY_LABEL[id] ?? id}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="denuncia.categoria">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Categoria</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    required
+                  >
+                    <option value="">Selecione…</option>
+                    {categories.map((id) => (
+                      <option key={id} value={id}>
+                        {REPORT_CATEGORY_LABEL[id] ?? id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
             {/* Sem a unidade, a coluna "Estabelecimento" do comitê saía
                 sempre vazia. [C1-3] */}
-            <label className="form-field">
-              Unidade
-              <select
-                value={establishmentId}
-                onChange={(e) => setEstablishmentId(e.target.value)}
-                required
-                disabled={units === null}
-              >
-                <option value="">{units === null ? "Carregando…" : "Selecione…"}</option>
-                {(units ?? []).map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
-              {units !== null && units.length === 0 && (
-                <span className="form-hint" role="note">
-                  Esta empresa ainda não tem unidade cadastrada no portal, e a
-                  denúncia precisa dizer onde o fato aconteceu. Avise quem
-                  administra o portal.
-                </span>
+            <ComAjuda chave="denuncia.unidade">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Unidade</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={establishmentId}
+                    onChange={(e) => setEstablishmentId(e.target.value)}
+                    required
+                    disabled={units === null}
+                  >
+                    <option value="">{units === null ? "Carregando…" : "Selecione…"}</option>
+                    {(units ?? []).map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                  {units !== null && units.length === 0 && (
+                    <span className="form-hint" role="note">
+                      Esta empresa ainda não tem unidade cadastrada no portal, e a
+                      denúncia precisa dizer onde o fato aconteceu. Avise quem
+                      administra o portal.
+                    </span>
+                  )}
+                </label>
               )}
-            </label>
-            <label className="form-field">
-              Descrição
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                required
-                minLength={20}
-                placeholder="O que aconteceu, quando, onde e quem estava envolvido…"
-              />
-            </label>
+            </ComAjuda>
+            <ComAjuda chave="denuncia.descricao">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Descrição</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    required
+                    minLength={20}
+                    placeholder="O que aconteceu, quando, onde e quem estava envolvido…"
+                  />
+                </label>
+              )}
+            </ComAjuda>
             {/* Fora do portal não há nome a vincular: o canal público é
                 anônimo, e dizê-lo é o ponto do S4-L. */}
             {publico ? (
@@ -541,8 +556,17 @@ export function EthicsReportPage({
               a essa pessoa junto com todo o comitê, e só saía da vista dela
               depois que outra pessoa a marcasse como envolvida. [B3-3-H]
             */}
-            <fieldset className="form-field ethics-question">
-              <legend>Alguém do comitê de ética está envolvido neste fato?</legend>
+            <fieldset
+              className="form-field ethics-question"
+              aria-label="Alguém do comitê de ética está envolvido neste fato?"
+            >
+              <legend>
+                Alguém do comitê de ética está envolvido neste fato?{" "}
+                <AjudaSolta
+                  chave="denuncia.comite_envolvido"
+                  rotulo="Alguém do comitê de ética está envolvido neste fato?"
+                />
+              </legend>
               <label>
                 <input
                   type="radio"
@@ -642,24 +666,32 @@ export function EthicsReportPage({
             </p>
           )}
           <form className="form-grid cols-2" onSubmit={onTrack}>
-            <label className="form-field">
-              Protocolo
-              <input
-                value={trackProtocol}
-                onChange={(e) => setTrackProtocol(e.target.value)}
-                required
-                placeholder="CX-1234"
-              />
-            </label>
-            <label className="form-field">
-              Código de acesso
-              <input
-                value={trackCode}
-                onChange={(e) => setTrackCode(e.target.value)}
-                required
-                autoComplete="off"
-              />
-            </label>
+            <ComAjuda chave="denuncia.protocolo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Protocolo</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={trackProtocol}
+                    onChange={(e) => setTrackProtocol(e.target.value)}
+                    required
+                    placeholder="CX-1234"
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="denuncia.codigo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Código de acesso</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={trackCode}
+                    onChange={(e) => setTrackCode(e.target.value)}
+                    required
+                    autoComplete="off"
+                  />
+                </label>
+              )}
+            </ComAjuda>
             {error && <p className="form-error">{error}</p>}
             <div className="form-actions">
               <Button type="submit" disabled={saving}>
@@ -700,19 +732,23 @@ export function EthicsReportPage({
                         Confirme que leu o encerramento. Isso não significa
                         concordar com ele: só registra que você leu.
                       </p>
-                      <label className="form-field">
-                        Comentário (opcional)
-                        <textarea
-                          value={ackComment}
-                          onChange={(e) => setAckComment(e.target.value)}
-                          maxLength={2000}
-                          placeholder={
-                            tracked.isAnonymous
-                              ? "Se quiser, comente. Evite escrever algo que identifique você."
-                              : "Se quiser, comente o encerramento."
-                          }
-                        />
-                      </label>
+                      <ComAjuda chave="denuncia.ciencia_comentario">
+                        {(aj) => (
+                          <label className="form-field">
+                            <RotuloDoCampo ajuda={aj}>Comentário (opcional)</RotuloDoCampo>
+                            <textarea {...aj.campo}
+                              value={ackComment}
+                              onChange={(e) => setAckComment(e.target.value)}
+                              maxLength={2000}
+                              placeholder={
+                                tracked.isAnonymous
+                                  ? "Se quiser, comente. Evite escrever algo que identifique você."
+                                  : "Se quiser, comente o encerramento."
+                              }
+                            />
+                          </label>
+                        )}
+                      </ComAjuda>
                       {ackError && <p className="form-error">{ackError}</p>}
                       <div className="form-actions">
                         <Button type="submit" disabled={acking}>
@@ -724,19 +760,23 @@ export function EthicsReportPage({
                 </>
               ) : (
                 <form className="form-grid" onSubmit={onAnswer}>
-                  <label className="form-field">
-                    Responder ao comitê
-                    <textarea
-                      value={answer}
-                      onChange={(e) => setAnswer(e.target.value)}
-                      placeholder={
-                        tracked.isAnonymous
-                          ? "Sua resposta continua anônima. Evite escrever algo que identifique você."
-                          : "Escreva sua resposta ao comitê."
-                      }
-                      required
-                    />
-                  </label>
+                  <ComAjuda chave="denuncia.resposta">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Responder ao comitê</RotuloDoCampo>
+                        <textarea {...aj.campo}
+                          value={answer}
+                          onChange={(e) => setAnswer(e.target.value)}
+                          placeholder={
+                            tracked.isAnonymous
+                              ? "Sua resposta continua anônima. Evite escrever algo que identifique você."
+                              : "Escreva sua resposta ao comitê."
+                          }
+                          required
+                        />
+                      </label>
+                    )}
+                  </ComAjuda>
                   {answerError && <p className="form-error">{answerError}</p>}
                   <div className="form-actions">
                     <Button type="submit" disabled={answering || !answer.trim()}>

@@ -10,6 +10,7 @@ import {
 } from "@/api/modules";
 import { baixarArquivoPrivado } from "@/api/arquivo-privado";
 import { fetchEstablishments, type Establishment } from "@/api/operation";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { AnexarPapel } from "@/components/AnexarPapel";
 import { ListShell } from "@/components/ListShell";
 import { NewRecordSection } from "@/components/NewRecordSection";
@@ -112,61 +113,85 @@ export function ParticipationsPage() {
           }}
         >
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Tipo
-              <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
-                {Object.entries(PARTICIPATION_TYPE_LABEL).map(([v, r]) => (
-                  <option key={v} value={v}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              Quando aconteceu
-              <input
-                type="date"
-                value={quando}
-                onChange={(e) => setQuando(e.target.value)}
-                required
-              />
-            </label>
+            <ComAjuda chave="participacao.tipo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+                  <select {...aj.campo} value={tipo} onChange={(e) => setTipo(e.target.value)}>
+                    {Object.entries(PARTICIPATION_TYPE_LABEL).map(([v, r]) => (
+                      <option key={v} value={v}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="participacao.data">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Quando aconteceu</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="date"
+                    value={quando}
+                    onChange={(e) => setQuando(e.target.value)}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
           </div>
-          <label className="form-field">
-            Assunto
-            <input
-              value={assunto}
-              onChange={(e) => setAssunto(e.target.value)}
-              placeholder="Ex.: DDS sobre uso de escada"
-              required
-            />
-          </label>
+          <ComAjuda chave="participacao.assunto">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Assunto</RotuloDoCampo>
+                <input {...aj.campo}
+                  value={assunto}
+                  onChange={(e) => setAssunto(e.target.value)}
+                  placeholder="Ex.: DDS sobre uso de escada"
+                  required
+                />
+              </label>
+            )}
+          </ComAjuda>
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Unidade (opcional)
-              <select value={unidade} onChange={(e) => setUnidade(e.target.value)}>
-                <option value="">Toda a empresa</option>
-                {unidades.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              Quantas pessoas (opcional)
-              <input
-                type="number"
-                min={0}
-                value={quantos}
-                onChange={(e) => setQuantos(e.target.value)}
-              />
-            </label>
+            <ComAjuda chave="participacao.unidade">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Unidade (opcional)</RotuloDoCampo>
+                  <select {...aj.campo} value={unidade} onChange={(e) => setUnidade(e.target.value)}>
+                    <option value="">Toda a empresa</option>
+                    {unidades.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="participacao.quantas_pessoas">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Quantas pessoas (opcional)</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="number"
+                    min={0}
+                    value={quantos}
+                    onChange={(e) => setQuantos(e.target.value)}
+                  />
+                </label>
+              )}
+            </ComAjuda>
           </div>
-          <label className="form-field">
-            O que foi tratado (opcional)
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
+          <ComAjuda chave="participacao.o_que_foi_tratado">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>O que foi tratado (opcional)</RotuloDoCampo>
+                <textarea {...aj.campo} value={description} onChange={(e) => setDescription(e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
         </NewRecordSection>
       }
     >
@@ -233,6 +258,7 @@ export function ParticipationsPage() {
                             </p>
                             <AnexarPapel
                               canWrite={canWrite}
+                              ajuda="participacao.papel_arquivo"
                               label="Lista de presença, foto ou ata"
                               hint="Opcional: o registro no portal já é a prova. Até 20 MB."
                               anexos={aberto.evidences}

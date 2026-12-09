@@ -13,6 +13,7 @@ import {
   type Redemption,
 } from "@/api/modules";
 import { Button } from "@/components/Button";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
@@ -154,42 +155,57 @@ export function GamificationPage() {
               return "Prêmio publicado.";
             }}
           >
-            <label className="form-field">
-              Prêmio
-              <input value={nome} onChange={(e) => setNome(e.target.value)} required />
-            </label>
+            <ComAjuda chave="gamificacao.premio">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Prêmio</RotuloDoCampo>
+                  <input {...aj.campo} value={nome} onChange={(e) => setNome(e.target.value)} required />
+                </label>
+              )}
+            </ComAjuda>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Custo em pontos
-                <input
-                  type="number"
-                  min={1}
-                  value={custo}
-                  onChange={(e) => setCusto(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="form-field">
-                Quantos há (opcional)
-                <input
-                  type="number"
-                  min={0}
-                  value={estoque}
-                  onChange={(e) => setEstoque(e.target.value)}
-                />
-              </label>
+              <ComAjuda chave="gamificacao.custo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Custo em pontos</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="number"
+                      min={1}
+                      value={custo}
+                      onChange={(e) => setCusto(e.target.value)}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="gamificacao.estoque">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Quantos há (opcional)</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="number"
+                      min={0}
+                      value={estoque}
+                      onChange={(e) => setEstoque(e.target.value)}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             </div>
-            <label className="form-field">
-              Detalhe (opcional)
-              <textarea value={sobre} onChange={(e) => setSobre(e.target.value)} />
-            </label>
+            <ComAjuda chave="gamificacao.detalhe">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Detalhe (opcional)</RotuloDoCampo>
+                  <textarea {...aj.campo} value={sobre} onChange={(e) => setSobre(e.target.value)} />
+                </label>
+              )}
+            </ComAjuda>
           </NewRecordSection>
 
           <NewRecordSection
             canWrite={canManage}
             openLabel="Lançar pontos"
             title="Lançar pontos para alguém"
-            description="Fica no extrato da pessoa e entra no saldo na hora."
             submitLabel="Lançar"
             disabled={!quem || !porQue.trim() || !quanto}
             onSubmit={async () => {
@@ -206,35 +222,47 @@ export function GamificationPage() {
               return "Pontos lançados.";
             }}
           >
-            <label className="form-field">
-              Para quem
-              <PeoplePicker value={quem} onChange={(userId) => setQuem(userId)} />
-            </label>
+            <ComAjuda chave="gamificacao.para_quem">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Para quem</RotuloDoCampo>
+                  <PeoplePicker campo={aj.campo} value={quem} onChange={(userId) => setQuem(userId)} />
+                </label>
+              )}
+            </ComAjuda>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Por quê
-                <input
-                  value={porQue}
-                  onChange={(e) => setPorQue(e.target.value)}
-                  placeholder="Ex.: participou do simulado"
-                  list="regras-de-ponto"
-                  required
-                />
-                <datalist id="regras-de-ponto">
-                  {rules.map((r) => (
-                    <option key={r.id} value={r.activity} />
-                  ))}
-                </datalist>
-              </label>
-              <label className="form-field">
-                Quantos pontos
-                <input
-                  type="number"
-                  value={quanto}
-                  onChange={(e) => setQuanto(e.target.value)}
-                  required
-                />
-              </label>
+              <ComAjuda chave="gamificacao.por_que">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Por quê</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={porQue}
+                      onChange={(e) => setPorQue(e.target.value)}
+                      placeholder="Ex.: participou do simulado"
+                      list="regras-de-ponto"
+                      required
+                    />
+                    <datalist id="regras-de-ponto">
+                      {rules.map((r) => (
+                        <option key={r.id} value={r.activity} />
+                      ))}
+                    </datalist>
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="gamificacao.quantos_pontos">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Quantos pontos</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="number"
+                      value={quanto}
+                      onChange={(e) => setQuanto(e.target.value)}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             </div>
           </NewRecordSection>
 
@@ -266,23 +294,31 @@ export function GamificationPage() {
               </ul>
             )}
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Atividade
-                <input
-                  value={atividade}
-                  onChange={(e) => setAtividade(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="form-field">
-                Pontos
-                <input
-                  type="number"
-                  value={pontos}
-                  onChange={(e) => setPontos(e.target.value)}
-                  required
-                />
-              </label>
+              <ComAjuda chave="gamificacao.regra_atividade">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Atividade</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={atividade}
+                      onChange={(e) => setAtividade(e.target.value)}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="gamificacao.regra_pontos">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Pontos</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="number"
+                      value={pontos}
+                      onChange={(e) => setPontos(e.target.value)}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             </div>
           </NewRecordSection>
 
@@ -374,7 +410,9 @@ export function GamificationPage() {
                       {canManage && <th>Quem</th>}
                       <th>Custo</th>
                       <th>Pedido em</th>
-                      <th>Situação</th>
+                      <th aria-label="Situação">
+                        Situação <AjudaSolta chave="gamificacao.situacao_resgate" rotulo="Situação" />
+                      </th>
                       {canManage && <th aria-label="Decidir" />}
                     </tr>
                   </thead>

@@ -9,6 +9,7 @@ import { CATALOGO_DE_AJUDA, type ChaveDeAjuda } from "../../../client/src/lib/aj
 import { AJUDA_FERRAMENTAS } from "../../../client/src/lib/ajuda/ferramentas";
 import { AJUDA_RISCOS } from "../../../client/src/lib/ajuda/riscos";
 import { AJUDA_PESSOAS } from "../../../client/src/lib/ajuda/pessoas";
+import { AJUDA_SAUDE_ESCUTA } from "../../../client/src/lib/ajuda/saude-escuta";
 import {
   BALAO_FECHADO,
   ESPACO_DO_BALAO,
@@ -36,7 +37,8 @@ describe("catálogo do i", () => {
     expect(Object.keys(AJUDA_FERRAMENTAS)).toHaveLength(58);
     expect(Object.keys(AJUDA_RISCOS)).toHaveLength(79);
     expect(Object.keys(AJUDA_PESSOAS)).toHaveLength(72);
-    expect(Object.keys(CATALOGO)).toHaveLength(58 + 79 + 72);
+    expect(Object.keys(AJUDA_SAUDE_ESCUTA)).toHaveLength(105);
+    expect(Object.keys(CATALOGO)).toHaveLength(58 + 79 + 72 + 105);
     expect(problemasDoCatalogo(CATALOGO, EXCECOES_DE_PRAZO)).toEqual([]);
   });
 
@@ -288,6 +290,17 @@ describe("fiação nas telas", () => {
       "holerite.competencia": 2,
       "holerite.tipo": 2,
       "holerite.situacao": 2,
+      "treinamento.quem_ministra": 2,
+      "treinamento.quem_ministra_qualificacao": 2,
+      "treinamento.responsavel_tecnico": 2,
+      "treinamento.responsavel_tecnico_qualificacao": 2,
+      "turma.presentes": 2,
+      "denuncia.protocolo": 2,
+      "denuncia.codigo": 2,
+      "comite.primeira_providencia": 2,
+      "mural.titulo": 2,
+      "mural.conteudo": 2,
+      "mural.data_evento": 2,
     });
   });
 
@@ -308,7 +321,7 @@ describe("fiação nas telas", () => {
         if (!codigo.includes(`{...${m[1]}.campo}`) && !codigo.includes(`campo={${m[1]}.campo}`)) soltos.push(`${f}: ${m[1]}`);
       }
     }
-    expect(blocos).toBe(141);
+    expect(blocos).toBe(227);
     expect(soltos).toEqual([]);
   });
 
@@ -343,7 +356,7 @@ describe("fiação nas telas", () => {
         if (!/aria-label=/.test(atributos)) semNome.push(`${f}:${abre[1]}`);
       }
     }
-    expect(achados.length).toBe(26);
+    expect(achados.length).toBe(49);
     expect(semNome).toEqual([]);
   });
 

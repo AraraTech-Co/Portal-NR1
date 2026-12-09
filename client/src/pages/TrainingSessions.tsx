@@ -9,6 +9,7 @@ import {
   type TrainingSession,
 } from "@/api/trainings";
 import { baixarArquivoPrivado } from "@/api/arquivo-privado";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { AnexarPapel } from "@/components/AnexarPapel";
 import { fetchOrgMembers, type OrgMember } from "@/api/org-members";
 import { Button } from "@/components/Button";
@@ -200,18 +201,19 @@ function AttendanceForm({
     );
   }
 
+  const contagem =
+    presentes.size === 0
+      ? "ninguém marcado"
+      : presentes.size === 1
+        ? "1 pessoa"
+        : `${presentes.size} pessoas`;
+
   return (
     <form className="form-grid tr-session-form" onSubmit={salvar}>
-      <fieldset className="tr-attendance">
+      <fieldset className="tr-attendance" aria-label={`Quem esteve ${contagem}`}>
         <legend>
-          Quem esteve{" "}
-          <span className="muted">
-            {presentes.size === 0
-              ? "ninguém marcado"
-              : presentes.size === 1
-                ? "1 pessoa"
-                : `${presentes.size} pessoas`}
-          </span>
+          Quem esteve <AjudaSolta chave="turma.presentes" rotulo="Quem esteve" />{" "}
+          <span className="muted">{contagem}</span>
         </legend>
         <input
           className="tr-attendance-search"
@@ -310,6 +312,13 @@ function RecordForm({
   }
 
   const agendando = modo === "agendar";
+  const rotuloDasPessoas = agendando ? "Quem convocar" : "Quem esteve";
+  const contagem =
+    presentes.size === 0
+      ? "ninguém marcado"
+      : presentes.size === 1
+        ? "1 pessoa"
+        : `${presentes.size} pessoas`;
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
@@ -396,84 +405,115 @@ function RecordForm({
   return (
     <form className="form-grid tr-session-form" onSubmit={salvar}>
       <div className="form-grid cols-2">
-        <label className="form-field">
-          Data da aula
-          <input
-            type="date"
-            value={data}
-            max={agendando ? undefined : hojeIso()}
-            min={agendando ? hojeIso() : undefined}
-            onChange={(e) => setData(e.target.value)}
-            required
-          />
-          <span className="form-hint">
-            {agendando
-              ? "A lista de presença entra depois da aula."
-              : "Só data que já passou: a presença é do que aconteceu."}
-          </span>
-        </label>
+        <ComAjuda chave="turma.data">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Data da aula</RotuloDoCampo>
+              <input
+                {...aj.campo}
+                type="date"
+                value={data}
+                max={agendando ? undefined : hojeIso()}
+                min={agendando ? hojeIso() : undefined}
+                onChange={(e) => setData(e.target.value)}
+                required
+              />
+              <span className="form-hint">
+                {agendando
+                  ? "A lista de presença entra depois da aula."
+                  : "Só data que já passou: a presença é do que aconteceu."}
+              </span>
+            </label>
+          )}
+        </ComAjuda>
         {agendando && (
-          <label className="form-field">
-            Horário (opcional)
-            <input
-              type="time"
-              value={hora}
-              onChange={(e) => setHora(e.target.value)}
-            />
-            <span className="form-hint">Aparece para quem for convocado.</span>
-          </label>
+          <ComAjuda chave="turma.horario">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Horário (opcional)</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  type="time"
+                  value={hora}
+                  onChange={(e) => setHora(e.target.value)}
+                />
+                <span className="form-hint">Aparece para quem for convocado.</span>
+              </label>
+            )}
+          </ComAjuda>
         )}
-        <label className="form-field">
-          Carga horária (minutos)
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            value={minutos}
-            onChange={(e) => setMinutos(e.target.value)}
-            required
-          />
-        </label>
+        <ComAjuda chave="turma.carga_horaria">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Carga horária (minutos)</RotuloDoCampo>
+              <input
+                {...aj.campo}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                value={minutos}
+                onChange={(e) => setMinutos(e.target.value)}
+                required
+              />
+            </label>
+          )}
+        </ComAjuda>
       </div>
       <div className="form-grid cols-2">
-        <label className="form-field">
-          Quem deu o treinamento
-          <input
-            value={instrutor}
-            onChange={(e) => setInstrutor(e.target.value)}
-            required
-            maxLength={120}
-          />
-        </label>
-        <label className="form-field">
-          Registro profissional (opcional)
-          <input value={registro} onChange={(e) => setRegistro(e.target.value)} />
-        </label>
-        <label className="form-field">
-          Qualificação de quem deu
-          <input
-            value={qualificacao}
-            onChange={(e) => setQualificacao(e.target.value)}
-            placeholder="Ex.: Técnico em Segurança do Trabalho"
-          />
-          <span className="form-hint">Vai no certificado (NR-1 1.7.1.1).</span>
-        </label>
+        <ComAjuda chave="turma.quem_deu">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Quem deu o treinamento</RotuloDoCampo>
+              <input
+                {...aj.campo}
+                value={instrutor}
+                onChange={(e) => setInstrutor(e.target.value)}
+                required
+                maxLength={120}
+              />
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="turma.registro_instrutor">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Registro profissional (opcional)</RotuloDoCampo>
+              <input {...aj.campo} value={registro} onChange={(e) => setRegistro(e.target.value)} />
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="turma.qualificacao">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Qualificação de quem deu</RotuloDoCampo>
+              <input
+                {...aj.campo}
+                value={qualificacao}
+                onChange={(e) => setQualificacao(e.target.value)}
+                placeholder="Ex.: Técnico em Segurança do Trabalho"
+              />
+              <span className="form-hint">Vai no certificado (NR-1 1.7.1.1).</span>
+            </label>
+          )}
+        </ComAjuda>
       </div>
-      <label className="form-field">
-        Local (opcional)
-        <input value={local} onChange={(e) => setLocal(e.target.value)} />
-      </label>
+      <ComAjuda chave="turma.local">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Local (opcional)</RotuloDoCampo>
+            <input {...aj.campo} value={local} onChange={(e) => setLocal(e.target.value)} />
+          </label>
+        )}
+      </ComAjuda>
 
-      <fieldset className="tr-attendance">
+      <fieldset className="tr-attendance" aria-label={`${rotuloDasPessoas} ${contagem}`}>
         <legend>
-          {agendando ? "Quem convocar" : "Quem esteve"}{" "}
-          <span className="muted">
-            {presentes.size === 0
-              ? "ninguém marcado"
-              : presentes.size === 1
-                ? "1 pessoa"
-                : `${presentes.size} pessoas`}
-          </span>
+          {rotuloDasPessoas}{" "}
+          <AjudaSolta
+            chave={agendando ? "turma.convocar" : "turma.presentes"}
+            rotulo={rotuloDasPessoas}
+          />{" "}
+          <span className="muted">{contagem}</span>
         </legend>
         <input
           className="tr-attendance-search"
@@ -504,14 +544,19 @@ function RecordForm({
         </div>
       </fieldset>
 
-      <label className="form-field">
-        Observações (opcional)
-        <textarea
-          value={observacao}
-          onChange={(e) => setObservacao(e.target.value)}
-          rows={2}
-        />
-      </label>
+      <ComAjuda chave="turma.observacoes">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Observações (opcional)</RotuloDoCampo>
+            <textarea
+              {...aj.campo}
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+              rows={2}
+            />
+          </label>
+        )}
+      </ComAjuda>
 
       {erro && (
         <p className="form-error" role="alert">
@@ -584,7 +629,10 @@ export function TrainingSessions({
 
   return (
     <div className="tr-sessions">
-      <h3>Turmas presenciais</h3>
+      <h3 aria-label="Turmas presenciais">
+        Turmas presenciais{" "}
+        <AjudaSolta chave="turma.turmas_presenciais" rotulo="Turmas presenciais" />
+      </h3>
       {!sessions && <p className="muted">Carregando…</p>}
       {sessions && sessions.length === 0 && (
         <p className="muted">Nenhuma turma registrada ainda.</p>
@@ -639,6 +687,7 @@ export function TrainingSessions({
               <AnexarPapel
                 canWrite={canRecord}
                 label="Lista de presença ou certificados assinados"
+                ajuda="turma.papel_arquivo"
                 hint="Opcional: o portal guarda a cópia digitalizada; o original fica com a empresa. Até 20 MB."
                 anexos={s.papers}
                 onSend={async (input) => {

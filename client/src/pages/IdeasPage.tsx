@@ -5,6 +5,7 @@ import { ListShell } from "@/components/ListShell";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { NewRecordSection } from "@/components/NewRecordSection";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { formatDay, IDEA_STATUS_LABEL } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 
@@ -87,19 +88,27 @@ export function IdeasPage() {
             return "Ideia enviada. Quem cuida do módulo vai analisar.";
           }}
         >
-          <label className="form-field">
-            Em uma linha, qual é a ideia
-            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required />
-          </label>
-          <label className="form-field">
-            Como funcionaria
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="O que muda, onde, e o que melhora."
-              required
-            />
-          </label>
+          <ComAjuda chave="ideia.titulo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Em uma linha, qual é a ideia</RotuloDoCampo>
+                <input {...aj.campo} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="ideia.como_funcionaria">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Como funcionaria</RotuloDoCampo>
+                <textarea {...aj.campo}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="O que muda, onde, e o que melhora."
+                  required
+                />
+              </label>
+            )}
+          </ComAjuda>
         </NewRecordSection>
       }
     >
@@ -115,7 +124,9 @@ export function IdeasPage() {
               <tr>
                   <th>A ideia</th>
                   <th>Quem teve</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                    Situação <AjudaSolta chave="ideia.situacao" rotulo="Situação" />
+                  </th>
                   <th>Criado em</th>
                   {canManage && <th />}
               </tr>
