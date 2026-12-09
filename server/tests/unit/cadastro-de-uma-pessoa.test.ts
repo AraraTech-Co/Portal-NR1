@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  avisoDoResultado,
   chaveDoFormulario,
   faltaNoFormulario,
   FORMULARIO_VAZIO,
@@ -77,7 +78,9 @@ describe("a tela", () => {
 
   it("Cadastrar só depois de um Conferir sem erro, com os mesmos dados, e travado no envio", () => {
     expect(tela).toMatch(/const valeConferido = conferido !== null && conferido\.chave === chave;/);
-    expect(tela).toMatch(/const podeCadastrar = valeConferido && conferido!\.resultado\.status !== "error" && !enviando;/);
+    // Só o que vai gravar (conta nova ou ficha completada) libera o botão.
+    expect(tela).toMatch(/const vaiGravar = valeConferido && \["created", "completed"\]\.includes\(conferido!\.resultado\.status\);/);
+    expect(tela).toMatch(/const podeCadastrar = vaiGravar && !enviando;/);
     expect(tela).toMatch(/async function cadastrar\(\) \{\s*if \(!podeCadastrar\) return;/);
     expect(tela).toMatch(/disabled=\{!podeCadastrar\}/);
   });
@@ -88,7 +91,8 @@ describe("a tela", () => {
 
   it("a mensagem final usa o login da resposta do cadastro", () => {
     expect(tela).toMatch(/const r = await cadastrarUmaPessoa\(pessoaDoFormulario\(form\), false\);\s*const resultado = r\.results\[0\]!;/);
-    expect(tela).toMatch(/Login: \$\{resultado\.login\}/);
+    expect(tela).toMatch(/setFeito\(avisoDoResultado\(resultado, true\)\.texto\);/);
+    expect(avisoDoResultado({ line: 1, name: "Ana", status: "created", login: "ana2" }, true).texto).toContain("Login: ana2.");
   });
 
   it("CPF e matrícula obrigatórios também no campo da tela", () => {
@@ -102,5 +106,64 @@ describe("a tela", () => {
     expect(tela).toMatch(/const falta = faltaNoFormulario\(form, filiais\.length\);\s*if \(falta\) \{/);
     expect(conta).toMatch(/<CadastrarUmaPessoa onCadastrada=\{\(\) => setVersaoDasPessoas\(\(v\) => v \+ 1\)\} \/>/);
     expect(conta).toMatch(/<PessoasEAcessos key=\{versaoDasPessoas\} \/>/);
+  });
+});
+
+describe("o que a tela diz depois de conferir e de cadastrar", () => {
+  const base = { line: 1, name: "Ana" };
+  const diferenca = { campo: "admitted_at", rotulo: "admissão", portal: "01/02/2024", planilha: "01/03/2024" };
+
+  it("conta nova: login previsto na prévia, login e primeiro acesso depois de gravar", () => {
+    const r = { ...base, status: "created" as const, login: "ana" };
+    expect(avisoDoResultado(r, false)).toEqual({ texto: "Pronto para entrar. Login previsto: ana.", erro: false });
+    expect(avisoDoResultado(r, true)).toEqual({
+      texto: "Ana cadastrada. Login: ana. Aguarda o primeiro acesso por 30 dias.",
+      erro: false,
+    });
+  });
+
+  it("recusa do banco: diz que nada foi gravado, com a mensagem do servidor, e não que a pessoa já estava", () => {
+    const r = {
+      ...base,
+      status: "skipped" as const,
+      nada_gravado: true as const,
+      message: "Já existe alguém com este login, CPF, matrícula ou e-mail.",
+    };
+    const aviso = avisoDoResultado(r, true);
+    expect(aviso).toEqual({
+      texto: "Nada foi gravado. Já existe alguém com este login, CPF, matrícula ou e-mail.",
+      erro: true,
+    });
+    expect(aviso.texto).not.toMatch(/já estava no portal/);
+  });
+
+  it("já no portal com dados diferentes: mostra as diferenças e não diz 'sem nada a mudar'", () => {
+    const r = { ...base, status: "skipped" as const, login: "ana", divergences: [diferenca] };
+    for (const gravou of [false, true]) {
+      const aviso = avisoDoResultado(r, gravou);
+      expect(aviso.erro).toBe(true);
+      expect(aviso.texto).toBe(
+        "Ana já está no portal. Dados diferentes do portal, que este formulário não muda: admissão (no portal: 01/02/2024; aqui: 01/03/2024). Nada foi gravado.",
+      );
+    }
+  });
+
+  it("completada com diferença pendente: diz o que completou e a diferença", () => {
+    const r = { ...base, status: "completed" as const, filled: ["função"], divergences: [diferenca] };
+    expect(avisoDoResultado(r, true).texto).toBe(
+      "Ana já estava no portal: a ficha foi completada (função). Dados diferentes do portal, que este formulário não muda: admissão (no portal: 01/02/2024; aqui: 01/03/2024).",
+    );
+    expect(avisoDoResultado(r, false).texto).toMatch(/^Ana já está no portal: a ficha seria completada \(função\)\./);
+  });
+
+  it("já no portal, igual: sem nada a mudar, sem erro; erro do servidor passa como veio", () => {
+    expect(avisoDoResultado({ ...base, status: "skipped", login: "ana" }, false)).toEqual({
+      texto: "Ana já está no portal, sem nada a mudar.",
+      erro: false,
+    });
+    expect(avisoDoResultado({ ...base, status: "error", message: "A função escolhida é de outra filial." }, false)).toEqual({
+      texto: "A função escolhida é de outra filial.",
+      erro: true,
+    });
   });
 });

@@ -59,6 +59,8 @@ export type ImportResult = {
   establishment?: { id: string; name: string } | null;
   /** O que a planilha traz diferente do portal, esperando o RH. [PF-3] */
   divergences?: ImportDivergence[];
+  /** O banco recusou por um dado que já é de outra conta: nada foi gravado. */
+  nada_gravado?: true;
 };
 
 export type ImportDivergence = {
