@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AjudaSolta } from "@/components/Ajuda";
 import { definirModuloDePlano, fetchModulosDePlano, type ModuloDePlano } from "@/api/modulos-de-plano";
 
 /** O nome de cada ferramenta de RH, vendida à parte. [F0] */
@@ -49,11 +50,10 @@ export function ModulosContratados() {
 
   return (
     <section className="form-section">
-      <h2>Módulos contratados</h2>
-      <p className="muted">
-        Ferramentas de RH vendidas à parte. Ligadas aqui, aparecem para Master, Dono e RH desta empresa.
-        Quem já está logado vê a mudança no menu no próximo login.
-      </p>
+      <h2 aria-label="Módulos contratados">
+        Módulos contratados <AjudaSolta chave="modulo.contratado" rotulo="Módulos contratados" />
+      </h2>
+      <p className="muted">Ferramentas de RH vendidas à parte.</p>
       {erro && (
         <p className="form-error" role="alert">
           {erro}

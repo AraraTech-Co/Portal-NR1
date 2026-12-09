@@ -7,6 +7,7 @@ import {
   type ActivationPerson,
   type ActivationSituation,
 } from "@/api/activation";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { ListShell } from "@/components/ListShell";
@@ -115,7 +116,9 @@ export function ActivationPanelPage() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Unidade</th>
+                    <th aria-label="Unidade">
+                      Unidade <AjudaSolta chave="ativacao.unidade" rotulo="Unidade" />
+                    </th>
                     {ORDEM.map((s) => (
                       <th key={s}>{ACTIVATION_SITUATION_LABEL[s]}</th>
                     ))}
@@ -180,8 +183,11 @@ export function ActivationPanelPage() {
               : "nenhuma (a trilha registra entradas desde 17/10/2026)"}
             .
           </p>
-          <fieldset className="form-field ethics-question">
-            <legend>O que a verificação mostrou?</legend>
+          <fieldset className="form-field ethics-question" aria-label="O que a verificação mostrou?">
+            <legend>
+              O que a verificação mostrou?{" "}
+              <AjudaSolta chave="ativacao.desfecho" rotulo="O que a verificação mostrou?" />
+            </legend>
             <label>
               <input
                 type="radio"
@@ -202,15 +208,20 @@ export function ActivationPanelPage() {
               <span>Já usa a conta — marcar como ativa</span>
             </label>
           </fieldset>
-          <label className="form-field">
-            Justificativa
-            <textarea
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              required
-              placeholder="O que foi verificado (por exemplo: conferido com a pessoa e com o gerente da unidade)."
-            />
-          </label>
+          <ComAjuda chave="ativacao.justificativa">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Justificativa</RotuloDoCampo>
+                <textarea
+                  {...aj.campo}
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  required
+                  placeholder="O que foi verificado (por exemplo: conferido com a pessoa e com o gerente da unidade)."
+                />
+              </label>
+            )}
+          </ComAjuda>
           <div className="form-actions">
             <Button type="submit" disabled={busy || !desfecho || !motivo.trim()}>
               {busy ? "Salvando…" : "Classificar"}
@@ -230,9 +241,16 @@ export function ActivationPanelPage() {
             <tr>
               <th>Pessoa</th>
               <th>Unidade</th>
-              <th>Situação</th>
+              <th aria-label="Situação">
+                Situação <AjudaSolta chave="ativacao.situacao" rotulo="Situação" />
+              </th>
               <th>Detalhe</th>
-              {podeAgir && <th>Ação</th>}
+              {/* Um "i" só, no cabeçalho: o botão de reabrir se repete em cada linha. */}
+              {podeAgir && (
+                <th aria-label="Ação">
+                  Ação <AjudaSolta chave="ativacao.reabrir" rotulo="Reabrir primeiro acesso" />
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>

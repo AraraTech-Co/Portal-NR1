@@ -7,6 +7,7 @@ import {
   type HistoricoSemUnidade,
   type TipoDoHistorico,
 } from "@/api/historico";
+import { AjudaSolta } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { ListShell } from "@/components/ListShell";
 
@@ -145,6 +146,7 @@ export function HistoricoSemUnidadePage() {
                   </option>
                 ))}
               </select>
+              <AjudaSolta chave="historico_unidade.tipo" rotulo="Tipo de registro" />
               {itens.length > 0 && (
                 <>
                   <Button type="button" variant="ghost" onClick={() => marcarTodos(true)}>
@@ -184,7 +186,9 @@ export function HistoricoSemUnidadePage() {
               </th>
               <th>Pessoa</th>
               <th>Registro</th>
-              <th>Unidade</th>
+              <th aria-label="Unidade">
+                Unidade <AjudaSolta chave="historico_unidade.unidade" rotulo="Unidade" />
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -246,6 +250,7 @@ export function HistoricoSemUnidadePage() {
               ? "Gravar a unidade de 1 registro"
               : `Gravar a unidade de ${marcados.length} registros`}
         </Button>
+        <AjudaSolta chave="historico_unidade.gravar" rotulo="Gravar a unidade dos registros marcados" />
         {dados && offset > 0 && (
           <Button
             type="button"

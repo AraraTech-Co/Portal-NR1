@@ -2,6 +2,7 @@ import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { createFirstPassword, verifyFirstAccess } from "@/api/first-access";
 import { Button } from "@/components/Button";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { EXTERNO } from "@/api/auth";
 import { lembrarFilial, useFiliaisDoLogin } from "@/lib/filial-do-login";
 import "./login.css";
@@ -82,44 +83,59 @@ export function FirstAccessPage() {
               estão no cadastro da empresa. Se conferirem, você cria a sua senha.
             </p>
             <form className="login-form" onSubmit={onConferir}>
-              <label className="login-field">
-                Onde você trabalha
-                <select
-                  value={filial}
-                  onChange={(e) => setEscolhida(e.target.value)}
-                  disabled={carregando}
-                  required
-                >
-                  <option value="" disabled>
-                    {carregando ? "Carregando…" : "Escolha a filial"}
-                  </option>
-                  {filiais.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="login-field">
-                Matrícula
-                <input
-                  value={matricula}
-                  onChange={(e) => setMatricula(e.target.value)}
-                  autoComplete="off"
-                  required
-                />
-              </label>
-              <label className="login-field">
-                CPF
-                <input
-                  value={cpf}
-                  onChange={(e) => setCpf(e.target.value)}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="000.000.000-00"
-                  required
-                />
-              </label>
+              <ComAjuda chave="primeiro_acesso.filial">
+                {(aj) => (
+                  <label className="login-field">
+                    <RotuloDoCampo ajuda={aj}>Onde você trabalha</RotuloDoCampo>
+                    <select
+                      {...aj.campo}
+                      value={filial}
+                      onChange={(e) => setEscolhida(e.target.value)}
+                      disabled={carregando}
+                      required
+                    >
+                      <option value="" disabled>
+                        {carregando ? "Carregando…" : "Escolha a filial"}
+                      </option>
+                      {filiais.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="primeiro_acesso.matricula">
+                {(aj) => (
+                  <label className="login-field">
+                    <RotuloDoCampo ajuda={aj}>Matrícula</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      value={matricula}
+                      onChange={(e) => setMatricula(e.target.value)}
+                      autoComplete="off"
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="primeiro_acesso.cpf">
+                {(aj) => (
+                  <label className="login-field">
+                    <RotuloDoCampo ajuda={aj}>CPF</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      value={cpf}
+                      onChange={(e) => setCpf(e.target.value)}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="000.000.000-00"
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
               <label className="login-field">
                 Data de nascimento
                 <input
@@ -146,17 +162,22 @@ export function FirstAccessPage() {
               tem 10 minutos.
             </p>
             <form className="login-form" onSubmit={onCriar}>
-              <label className="login-field">
-                Senha nova
-                <input
-                  type="password"
-                  value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
-                  autoComplete="new-password"
-                  minLength={8}
-                  required
-                />
-              </label>
+              <ComAjuda chave="primeiro_acesso.senha">
+                {(aj) => (
+                  <label className="login-field">
+                    <RotuloDoCampo ajuda={aj}>Senha nova</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      type="password"
+                      value={senha}
+                      onChange={(e) => setSenha(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
               <label className="login-field">
                 Repita a senha
                 <input
