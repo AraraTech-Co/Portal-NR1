@@ -13,6 +13,7 @@ import {
 } from "@/api/announcements";
 import { fetchEstablishments, type Establishment } from "@/api/operation";
 import { Button } from "@/components/Button";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Chip } from "@/components/Chip";
 import { Dialog } from "@/components/Dialog";
 import { EmptyState } from "@/components/EmptyState";
@@ -228,116 +229,135 @@ export function AnnouncementsPage() {
           </p>
           <form className="form-grid" onSubmit={onPublish}>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Tipo
-                <select
-                  value={kind}
-                  onChange={(e) => setKind(e.target.value as AnnouncementKind)}
-                >
-                  {Object.entries(ANNOUNCEMENT_KIND_LABEL).map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-field">
-                Título
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  required
-                  maxLength={200}
-                />
-              </label>
+              <ComAjuda chave="mural.tipo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+                    <select {...aj.campo}
+                      value={kind}
+                      onChange={(e) => setKind(e.target.value as AnnouncementKind)}
+                    >
+                      {Object.entries(ANNOUNCEMENT_KIND_LABEL).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="mural.titulo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Título</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      required
+                      maxLength={200}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             </div>
-            <label className="form-field">
-              Conteúdo do aviso
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                required
-                minLength={10}
-                placeholder="Ex.: A partir de segunda-feira, o uso de óculos de segurança é obrigatório em toda a usinagem."
-              />
-            </label>
-            <fieldset className="mural-units">
-              <legend>Quem recebe</legend>
-              <label className="mural-unit">
-                <input
-                  type="radio"
-                  name="publico"
-                  checked={scope === "empresa"}
-                  onChange={() => {
-                    setScope("empresa");
-                    setChosen([]);
-                  }}
-                />
-                A empresa toda
-              </label>
-              <label className="mural-unit">
-                <input
-                  type="radio"
-                  name="publico"
-                  checked={scope === "unidades"}
-                  onChange={() => setScope("unidades")}
-                  disabled={units.length === 0}
-                />
-                Só estas unidades
-              </label>
-              {scope === "unidades" && (
-                <div className="mural-unit-list">
-                  {units.map((u) => (
-                    <label key={u.id} className="mural-unit">
-                      <input
-                        type="checkbox"
-                        checked={chosen.includes(u.id)}
-                        onChange={(e) =>
-                          setChosen((prev) =>
-                            e.target.checked
-                              ? [...prev, u.id]
-                              : prev.filter((id) => id !== u.id),
-                          )
-                        }
-                      />
-                      {u.name}
-                    </label>
-                  ))}
-                </div>
+            <ComAjuda chave="mural.conteudo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Conteúdo do aviso</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    required
+                    minLength={10}
+                    placeholder="Ex.: A partir de segunda-feira, o uso de óculos de segurança é obrigatório em toda a usinagem."
+                  />
+                </label>
               )}
-              {scope === "unidades" && chosen.length === 0 && (
-                <p className="form-hint is-warning">
-                  Marque pelo menos uma unidade.
-                </p>
+            </ComAjuda>
+            <ComAjuda chave="mural.quem_recebe">
+              {(aj) => (
+                <fieldset className="mural-units" aria-label="Quem recebe" {...aj.campo}>
+                  <legend><RotuloDoCampo ajuda={aj}>Quem recebe</RotuloDoCampo></legend>
+                  <label className="mural-unit">
+                    <input
+                      type="radio"
+                      name="publico"
+                      checked={scope === "empresa"}
+                      onChange={() => {
+                        setScope("empresa");
+                        setChosen([]);
+                      }}
+                    />
+                    A empresa toda
+                  </label>
+                  <label className="mural-unit">
+                    <input
+                      type="radio"
+                      name="publico"
+                      checked={scope === "unidades"}
+                      onChange={() => setScope("unidades")}
+                      disabled={units.length === 0}
+                    />
+                    Só estas unidades
+                  </label>
+                  {scope === "unidades" && (
+                    <div className="mural-unit-list">
+                      {units.map((u) => (
+                        <label key={u.id} className="mural-unit">
+                          <input
+                            type="checkbox"
+                            checked={chosen.includes(u.id)}
+                            onChange={(e) =>
+                              setChosen((prev) =>
+                                e.target.checked
+                                  ? [...prev, u.id]
+                                  : prev.filter((id) => id !== u.id),
+                              )
+                            }
+                          />
+                          {u.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  {scope === "unidades" && chosen.length === 0 && (
+                    <p className="form-hint is-warning">
+                      Marque pelo menos uma unidade.
+                    </p>
+                  )}
+                </fieldset>
               )}
-              <p className="form-hint">
-                O fiscal e quem foi desligado nunca recebem aviso do mural. Num
-                aviso de unidade, quem não está ligado a uma função — acesso só
-                administrativo, por exemplo — também não recebe.
-              </p>
-            </fieldset>
+            </ComAjuda>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Data do evento (opcional)
-                <input
-                  type="date"
-                  value={happensAt}
-                  onChange={(e) => setHappensAt(e.target.value)}
-                  aria-describedby="mural-data-dica"
-                />
-                {/* Parecia a data de publicação. [S3-I] */}
-                <span id="mural-data-dica" className="form-hint">
-                  Para aviso de reunião, treinamento ou outro evento. O aviso sai assim que você publica.
-                </span>
-              </label>
-              <label className="form-field">
-                Expira em (opcional)
-                <input
-                  type="date"
-                  value={expiresAt}
-                  onChange={(e) => setExpiresAt(e.target.value)}
-                />
-              </label>
+              <ComAjuda chave="mural.data_evento">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Data do evento (opcional)</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="date"
+                      value={happensAt}
+                      onChange={(e) => setHappensAt(e.target.value)}
+                      aria-describedby={`${aj.idDoTexto} mural-data-dica`}
+                    />
+                    {/* Parecia a data de publicação. [S3-I] */}
+                    <span id="mural-data-dica" className="form-hint">
+                      Para aviso de reunião, treinamento ou outro evento. O aviso sai assim que você publica.
+                    </span>
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="mural.expira_em">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Expira em (opcional)</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="date"
+                      value={expiresAt}
+                      onChange={(e) => setExpiresAt(e.target.value)}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             </div>
             {formError && <p className="form-error">{formError}</p>}
             {formOk && <p className="muted">{formOk}</p>}
@@ -385,8 +405,12 @@ export function AnnouncementsPage() {
                 <th>Título</th>
                 <th>Tipo</th>
                 <th>Publicado por</th>
-                <th>Leituras</th>
-                <th>Lido</th>
+                <th aria-label="Leituras">
+                  Leituras <AjudaSolta chave="mural.leituras" rotulo="Leituras" />
+                </th>
+                <th aria-label="Lido">
+                  Lido <AjudaSolta chave="mural.lido" rotulo="Lido" />
+                </th>
                 <th>Publicado em</th>
                 <th aria-hidden />
               </tr>
@@ -645,37 +669,49 @@ export function AnnouncementsPage() {
               }
             }}
           >
-            <label className="form-field">
-              Título
-              <input
-                name="titulo"
-                defaultValue={corrigindo.title}
-                disabled={salvandoConserto}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Conteúdo
-              <textarea
-                name="conteudo"
-                rows={10}
-                defaultValue={corrigindo.body}
-                disabled={salvandoConserto}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Data do evento (opcional)
-              <input
-                type="date"
-                name="evento"
-                defaultValue={corrigindo.happensAt?.slice(0, 10) ?? ""}
-                disabled={salvandoConserto}
-              />
-              <span className="form-hint">
-                Para aviso de reunião, treinamento ou outro evento. A correção sai assim que você salva.
-              </span>
-            </label>
+            <ComAjuda chave="mural.titulo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Título</RotuloDoCampo>
+                  <input {...aj.campo}
+                    name="titulo"
+                    defaultValue={corrigindo.title}
+                    disabled={salvandoConserto}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="mural.conteudo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Conteúdo</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    name="conteudo"
+                    rows={10}
+                    defaultValue={corrigindo.body}
+                    disabled={salvandoConserto}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="mural.data_evento">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Data do evento (opcional)</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="date"
+                    name="evento"
+                    defaultValue={corrigindo.happensAt?.slice(0, 10) ?? ""}
+                    disabled={salvandoConserto}
+                  />
+                  <span className="form-hint">
+                    Para aviso de reunião, treinamento ou outro evento. A correção sai assim que você salva.
+                  </span>
+                </label>
+              )}
+            </ComAjuda>
             {erroDoConserto && (
               <p className="form-error" role="alert">
                 {erroDoConserto}
@@ -721,16 +757,20 @@ export function AnnouncementsPage() {
               }
             }}
           >
-            <label className="form-field">
-              Por que está sendo retirado
-              <textarea
-                name="motivo"
-                rows={3}
-                placeholder="Ex.: a data da campanha mudou; será republicado"
-                disabled={salvandoConserto}
-                required
-              />
-            </label>
+            <ComAjuda chave="mural.motivo_retirada">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Por que está sendo retirado</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    name="motivo"
+                    rows={3}
+                    placeholder="Ex.: a data da campanha mudou; será republicado"
+                    disabled={salvandoConserto}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
             {erroDoConserto && (
               <p className="form-error" role="alert">
                 {erroDoConserto}

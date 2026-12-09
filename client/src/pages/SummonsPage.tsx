@@ -8,6 +8,7 @@ import {
 } from "@/api/modules";
 import { ListShell } from "@/components/ListShell";
 import { Button } from "@/components/Button";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Chip } from "@/components/Chip";
 import { NewRecordSection } from "@/components/NewRecordSection";
 import { PeoplePicker } from "@/components/PeoplePicker";
@@ -85,40 +86,57 @@ export function SummonsPage() {
             return "Convocação criada.";
           }}
         >
-          <label className="form-field">
-            Assunto
-            <input value={title} onChange={(e) => setTitle(e.target.value)} required />
-          </label>
+          <ComAjuda chave="convocacao.assunto">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Assunto</RotuloDoCampo>
+                <input {...aj.campo} value={title} onChange={(e) => setTitle(e.target.value)} required />
+              </label>
+            )}
+          </ComAjuda>
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Quando
-              <input
-                type="datetime-local"
-                value={quando}
-                onChange={(e) => setQuando(e.target.value)}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Onde (opcional)
-              <input value={local} onChange={(e) => setLocal(e.target.value)} />
-            </label>
+            <ComAjuda chave="convocacao.quando">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Quando</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="datetime-local"
+                    value={quando}
+                    onChange={(e) => setQuando(e.target.value)}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="convocacao.onde">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Onde (opcional)</RotuloDoCampo>
+                  <input {...aj.campo} value={local} onChange={(e) => setLocal(e.target.value)} />
+                </label>
+              )}
+            </ComAjuda>
           </div>
-          <label className="form-field">
-            Pauta (opcional)
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
-          <label className="form-field">
-            Convocar quem (opcional)
-            <PeoplePicker
-              mode="multiple"
-              value={convidados}
-              onChange={(userIds) => setConvidados(userIds)}
-            />
-            <span className="form-hint">
-              Dá para convocar mais gente depois, na própria convocação.
-            </span>
-          </label>
+          <ComAjuda chave="convocacao.pauta">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Pauta (opcional)</RotuloDoCampo>
+                <textarea {...aj.campo} value={description} onChange={(e) => setDescription(e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="convocacao.convocar_quem">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Convocar quem (opcional)</RotuloDoCampo>
+                <PeoplePicker mode="multiple"
+                  campo={aj.campo}
+                  value={convidados}
+                  onChange={(userIds) => setConvidados(userIds)}
+                />
+              </label>
+            )}
+          </ComAjuda>
         </NewRecordSection>
       }
     >
@@ -135,8 +153,12 @@ export function SummonsPage() {
                   <th>Assunto</th>
                   <th>Quando e onde</th>
                   <th className="summons-col-extra">Criado por</th>
-                  <th className="summons-col-extra">Convocados</th>
-                  <th>Minha presença</th>
+                  <th className="summons-col-extra" aria-label="Convocados">
+                    Convocados <AjudaSolta chave="convocacao.convocados" rotulo="Convocados" />
+                  </th>
+                  <th aria-label="Minha presença">
+                    Minha presença <AjudaSolta chave="convocacao.minha_presenca" rotulo="Minha presença" />
+                  </th>
               </tr>
             </thead>
             <tbody>

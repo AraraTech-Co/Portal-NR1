@@ -8,6 +8,7 @@ import {
 } from "@/api/modules";
 import { fileToBase64 } from "@/api/payslips";
 import { useAuth } from "@/auth/AuthContext";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
@@ -108,65 +109,89 @@ function SendForm({ onSent }: { onSent: () => Promise<void> }) {
       <h2>Enviar atestado</h2>
       <form className="form-grid" onSubmit={onSubmit}>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Primeiro dia de afastamento
-            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-          </label>
-          <label className="form-field">
-            {/* Só havia dias: duas horas de comparecimento viravam "1 dia"
-                de afastamento na ficha. [S5-C] */}
-            O atestado é de
-            <select
-              value={medida}
-              onChange={(e) => setMedida(e.target.value as "dias" | "horas")}
-            >
-              <option value="dias">Dias de afastamento</option>
-              <option value="horas">Horas (comparecimento)</option>
-            </select>
-          </label>
-          <label className="form-field">
-            {medida === "horas" ? "Quantas horas" : "Quantos dias"}
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={medida === "horas" ? 24 : undefined}
-              value={medida === "horas" ? hours : days}
-              onChange={(e) =>
-                medida === "horas"
-                  ? setHours(e.target.value)
-                  : setDays(e.target.value)
-              }
-              required
-            />
-            {medida === "horas" && (
-              <span className="form-hint">
-                Declaração de comparecimento não é um dia inteiro de falta.
-              </span>
+          <ComAjuda chave="atestado.primeiro_dia">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Primeiro dia de afastamento</RotuloDoCampo>
+                <input {...aj.campo} type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
+              </label>
             )}
-          </label>
+          </ComAjuda>
+          <ComAjuda chave="atestado.medida">
+            {(aj) => (
+              <label className="form-field">
+                {/* Só havia dias: duas horas de comparecimento viravam "1 dia"
+                    de afastamento na ficha. [S5-C] */}
+                <RotuloDoCampo ajuda={aj}>O atestado é de</RotuloDoCampo>
+                <select {...aj.campo}
+                  value={medida}
+                  onChange={(e) => setMedida(e.target.value as "dias" | "horas")}
+                >
+                  <option value="dias">Dias de afastamento</option>
+                  <option value="horas">Horas (comparecimento)</option>
+                </select>
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="atestado.quantidade">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>{medida === "horas" ? "Quantas horas" : "Quantos dias"}</RotuloDoCampo>
+                <input {...aj.campo}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={medida === "horas" ? 24 : undefined}
+                  value={medida === "horas" ? hours : days}
+                  onChange={(e) =>
+                    medida === "horas"
+                      ? setHours(e.target.value)
+                      : setDays(e.target.value)
+                  }
+                  required
+                />
+                {medida === "horas" && (
+                  <span className="form-hint">
+                    Declaração de comparecimento não é um dia inteiro de falta.
+                  </span>
+                )}
+              </label>
+            )}
+          </ComAjuda>
         </div>
-        <label className="form-field">
-          Foto ou PDF do atestado
-          <input
-            ref={fileInput}
-            type="file"
-            accept={ACCEPT}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            required
-          />
-          <span className="form-hint">No celular, dá para tirar a foto na hora. Até 20 MB.</span>
-        </label>
+        <ComAjuda chave="atestado.arquivo">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Foto ou PDF do atestado</RotuloDoCampo>
+              <input {...aj.campo}
+                ref={fileInput}
+                type="file"
+                accept={ACCEPT}
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                required
+              />
+              <span className="form-hint">No celular, dá para tirar a foto na hora. Até 20 MB.</span>
+            </label>
+          )}
+        </ComAjuda>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Motivo (opcional)
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
-          </label>
-          <label className="form-field">
-            CID (opcional)
-            <input value={cid} onChange={(e) => setCid(e.target.value)} maxLength={10} />
-            <span className="form-hint">Só se quiser informar. É dado de saúde e fica só com o RH.</span>
-          </label>
+          <ComAjuda chave="atestado.motivo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Motivo (opcional)</RotuloDoCampo>
+                <input {...aj.campo} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="atestado.cid">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>CID (opcional)</RotuloDoCampo>
+                <input {...aj.campo} value={cid} onChange={(e) => setCid(e.target.value)} maxLength={10} />
+                <span className="form-hint">Só se quiser informar. É dado de saúde e fica só com o RH.</span>
+              </label>
+            )}
+          </ComAjuda>
         </div>
         {error && (
           <p className="form-error" role="alert">
@@ -294,7 +319,9 @@ export function MedicalCertificatesPage() {
                   {canManage && <th>Pessoa</th>}
                   <th>Afastamento</th>
                   <th>Motivo</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                    Situação <AjudaSolta chave="atestado.situacao" rotulo="Situação" />
+                  </th>
                   <th aria-label="Ações" />
                 </tr>
               </thead>
@@ -387,15 +414,19 @@ export function MedicalCertificatesPage() {
                         </div>
                         {rejecting?.id === r.id && (
                           <div className="atestado-recusa">
-                            <label className="form-field">
-                              O que falta ou está errado
-                              <input
-                                autoFocus
-                                value={rejecting.reason}
-                                onChange={(e) => setRejecting({ id: r.id, reason: e.target.value })}
-                                placeholder="Ex.: atestado sem assinatura do médico"
-                              />
-                            </label>
+                            <ComAjuda chave="atestado.recusa_motivo">
+                              {(aj) => (
+                                <label className="form-field">
+                                  <RotuloDoCampo ajuda={aj}>O que falta ou está errado</RotuloDoCampo>
+                                  <input {...aj.campo}
+                                    autoFocus
+                                    value={rejecting.reason}
+                                    onChange={(e) => setRejecting({ id: r.id, reason: e.target.value })}
+                                    placeholder="Ex.: atestado sem assinatura do médico"
+                                  />
+                                </label>
+                              )}
+                            </ComAjuda>
                             <div className="form-actions">
                               <Button
                                 type="button"

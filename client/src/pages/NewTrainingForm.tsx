@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { createTraining } from "@/api/trainings";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import "@/components/form.css";
 
@@ -124,78 +125,107 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
           Título
           <input value={title} onChange={(e) => setTitle(e.target.value)} required />
         </label>
-        <label className="form-field">
-          Como é dado
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="ONLINE">A distância, pelo portal</option>
-            <option value="CLASSROOM">Presencial, com turma</option>
-          </select>
-          {!online && (
-            <span className="form-hint">
-              A conclusão vem da lista de presença da turma.
-            </span>
+        <ComAjuda chave="treinamento.como_e_dado">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Como é dado</RotuloDoCampo>
+              <select {...aj.campo} value={kind} onChange={(e) => setKind(e.target.value)}>
+                <option value="ONLINE">A distância, pelo portal</option>
+                <option value="CLASSROOM">Presencial, com turma</option>
+              </select>
+              {!online && (
+                <span className="form-hint">
+                  A conclusão vem da lista de presença da turma.
+                </span>
+              )}
+            </label>
           )}
-        </label>
+        </ComAjuda>
         {online && (
-          <label className="form-field">
-            Público
-            <select
-              value={soGestao ? "MANAGEMENT" : "ALL"}
-              onChange={(e) => setSoGestao(e.target.value === "MANAGEMENT")}
-            >
-              <option value="ALL">Todos</option>
-              <option value="MANAGEMENT">Só a gestão</option>
-            </select>
-            <span className="form-hint">
-              {soGestao
-                ? "Colaborador e fiscal não veem este curso. Não dá para mudar depois."
-                : "Todos que acessam Treinamentos veem este curso."}
-            </span>
-          </label>
+          <ComAjuda chave="treinamento.publico">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Público</RotuloDoCampo>
+                <select
+                  {...aj.campo}
+                  value={soGestao ? "MANAGEMENT" : "ALL"}
+                  onChange={(e) => setSoGestao(e.target.value === "MANAGEMENT")}
+                >
+                  <option value="ALL">Todos</option>
+                  <option value="MANAGEMENT">Só a gestão</option>
+                </select>
+                <span className="form-hint">
+                  {soGestao
+                    ? "Colaborador e fiscal não veem este curso. Não dá para mudar depois."
+                    : "Todos que acessam Treinamentos veem este curso."}
+                </span>
+              </label>
+            )}
+          </ComAjuda>
         )}
       </div>
-      <label className="form-field">
-        Conteúdo programático
-        <textarea
-          value={summary}
-          onChange={(e) => setSummary(e.target.value)}
-          placeholder="O que a pessoa vai aprender. Vai no certificado."
-        />
-      </label>
+      <ComAjuda chave="treinamento.conteudo_programatico">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Conteúdo programático</RotuloDoCampo>
+            <textarea
+              {...aj.campo}
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              placeholder="O que a pessoa vai aprender. Vai no certificado."
+            />
+          </label>
+        )}
+      </ComAjuda>
       <div className="form-grid cols-2">
-        <label className="form-field">
-          Carga horária (minutos)
-          <input
-            type="number"
-            min={1}
-            value={duration}
-            onChange={(e) => setDuration(e.target.value)}
-          />
-        </label>
-        <label className="form-field">
-          Nota mínima (%)
-          <input
-            type="number"
-            min={0}
-            max={100}
-            value={passingScore}
-            onChange={(e) => setPassingScore(e.target.value)}
-          />
-          {/* A nota mínima não se alterava por tela nenhuma. [CB-30] */}
-          <span className="form-hint">
-            Abaixo dela não sai certificado: certificado é prova de capacitação.
-          </span>
-        </label>
-        <label className="form-field">
-          Validade (meses)
-          <input
-            type="number"
-            min={1}
-            value={validity}
-            onChange={(e) => setValidity(e.target.value)}
-            placeholder="Em branco: sem reciclagem obrigatória"
-          />
-        </label>
+        <ComAjuda chave="treinamento.carga_horaria">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Carga horária (minutos)</RotuloDoCampo>
+              <input
+                {...aj.campo}
+                type="number"
+                min={1}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+              />
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="treinamento.nota_minima">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Nota mínima (%)</RotuloDoCampo>
+              <input
+                {...aj.campo}
+                type="number"
+                min={0}
+                max={100}
+                value={passingScore}
+                onChange={(e) => setPassingScore(e.target.value)}
+              />
+              {/* A nota mínima não se alterava por tela nenhuma. [CB-30] */}
+              <span className="form-hint">
+                Abaixo dela não sai certificado: certificado é prova de capacitação.
+              </span>
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="treinamento.validade">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Validade (meses)</RotuloDoCampo>
+              <input
+                {...aj.campo}
+                type="number"
+                min={1}
+                value={validity}
+                onChange={(e) => setValidity(e.target.value)}
+                placeholder="Em branco: sem reciclagem obrigatória"
+              />
+            </label>
+          )}
+        </ComAjuda>
       </div>
 
       <fieldset className="form-grid">
@@ -208,39 +238,60 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
             : " No presencial, quem deu a aula é o da turma; o nome daqui vem sugerido."}
         </p>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Quem ministra
-            <input value={instrutor} onChange={(e) => setInstrutor(e.target.value)} />
-          </label>
-          <label className="form-field">
-            Qualificação de quem ministra
-            <input
-              value={qualificacaoInstrutor}
-              onChange={(e) => setQualificacaoInstrutor(e.target.value)}
-              placeholder="Ex.: Técnico em Segurança do Trabalho"
-            />
-          </label>
-          <label className="form-field">
-            Responsável técnico
-            <input
-              value={responsavelTecnico}
-              onChange={(e) => setResponsavelTecnico(e.target.value)}
-            />
-          </label>
-          <label className="form-field">
-            Qualificação do responsável técnico
-            <input
-              value={qualificacaoResponsavel}
-              onChange={(e) => setQualificacaoResponsavel(e.target.value)}
-              placeholder="Ex.: Engenheiro de Segurança do Trabalho"
-            />
-          </label>
+          <ComAjuda chave="treinamento.quem_ministra">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Quem ministra</RotuloDoCampo>
+                <input {...aj.campo} value={instrutor} onChange={(e) => setInstrutor(e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="treinamento.quem_ministra_qualificacao">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Qualificação de quem ministra</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  value={qualificacaoInstrutor}
+                  onChange={(e) => setQualificacaoInstrutor(e.target.value)}
+                  placeholder="Ex.: Técnico em Segurança do Trabalho"
+                />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="treinamento.responsavel_tecnico">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Responsável técnico</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  value={responsavelTecnico}
+                  onChange={(e) => setResponsavelTecnico(e.target.value)}
+                />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="treinamento.responsavel_tecnico_qualificacao">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Qualificação do responsável técnico</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  value={qualificacaoResponsavel}
+                  onChange={(e) => setQualificacaoResponsavel(e.target.value)}
+                  placeholder="Ex.: Engenheiro de Segurança do Trabalho"
+                />
+              </label>
+            )}
+          </ComAjuda>
         </div>
       </fieldset>
 
       {online && (
         <section>
-          <h3>Prova</h3>
+          <h3 aria-label="Prova">
+            Prova <AjudaSolta chave="treinamento.prova" rotulo="Prova" />
+          </h3>
           {perguntas.length === 0 && (
             <p className="muted">
               Sem perguntas, o treinamento conclui só com a leitura.
@@ -248,35 +299,49 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
           )}
           {perguntas.map((q, i) => (
             <div key={i} className="form-grid">
-              <label className="form-field">
-                Pergunta {i + 1}
-                <input
-                  value={q.prompt}
-                  onChange={(e) => mudar(i, { prompt: e.target.value })}
-                />
-              </label>
-              {q.options.map((o, j) => (
-                <label className="form-field" key={j}>
-                  <span>
+              <ComAjuda chave="treinamento.pergunta">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Pergunta {i + 1}</RotuloDoCampo>
                     <input
-                      type="radio"
-                      name={`correta-${i}`}
-                      checked={q.correct_index === j}
-                      onChange={() => mudar(i, { correct_index: j })}
-                    />{" "}
-                    Opção {j + 1} {q.correct_index === j ? "(correta)" : ""}
-                  </span>
-                  <input
-                    value={o}
-                    onChange={(e) =>
-                      mudar(i, {
-                        options: q.options.map((x, k) =>
-                          k === j ? e.target.value : x,
-                        ),
-                      })
-                    }
-                  />
-                </label>
+                      {...aj.campo}
+                      value={q.prompt}
+                      onChange={(e) => mudar(i, { prompt: e.target.value })}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              {q.options.map((o, j) => (
+                <ComAjuda chave="treinamento.opcao_correta" key={j}>
+                  {(aj) => {
+                    return (
+                      <label className="form-field">
+                        <span>
+                          <input
+                            {...aj.campo}
+                            type="radio"
+                            name={`correta-${i}`}
+                            checked={q.correct_index === j}
+                            onChange={() => mudar(i, { correct_index: j })}
+                          />{" "}
+                          <RotuloDoCampo ajuda={aj}>
+                            Opção {j + 1} {q.correct_index === j ? "(correta)" : ""}
+                          </RotuloDoCampo>
+                        </span>
+                        <input
+                          value={o}
+                          onChange={(e) =>
+                            mudar(i, {
+                              options: q.options.map((x, k) =>
+                                k === j ? e.target.value : x,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                    );
+                  }}
+                </ComAjuda>
               ))}
               <Button
                 type="button"
@@ -287,18 +352,23 @@ export function NewTrainingForm({ onCreated }: { onCreated: () => void }) {
               >
                 Mais uma opção
               </Button>
-              <label className="form-field">
-                Explicação da resposta (opcional)
-                <textarea
-                  value={q.explanation}
-                  onChange={(e) => mudar(i, { explanation: e.target.value })}
-                  placeholder="Por que a opção correta é a certa."
-                />
-                <span className="form-hint">
-                  Aparece depois da prova só para quem administra Treinamentos.
-                  Colaborador e fiscal não veem.
-                </span>
-              </label>
+              <ComAjuda chave="treinamento.pergunta_explicacao">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Explicação da resposta (opcional)</RotuloDoCampo>
+                    <textarea
+                      {...aj.campo}
+                      value={q.explanation}
+                      onChange={(e) => mudar(i, { explanation: e.target.value })}
+                      placeholder="Por que a opção correta é a certa."
+                    />
+                    <span className="form-hint">
+                      Aparece depois da prova só para quem administra Treinamentos.
+                      Colaborador e fiscal não veem.
+                    </span>
+                  </label>
+                )}
+              </ComAjuda>
             </div>
           ))}
           <Button type="button" variant="ghost" onClick={novaPergunta}>
