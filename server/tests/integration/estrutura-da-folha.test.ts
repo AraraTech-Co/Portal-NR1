@@ -14,8 +14,8 @@ import prisma from "../../src/model/prisma";
  * - a Loja tem o setor "Frente", com a função Caixa (4211-25), e uma função
  *   arquivada "Antiga";
  * - a AG não tem nada;
- * - Mia é Master (Operação e Conta), Rita é RH (Conta, Operação só leitura)
- *   e Sara é SST (Operação, sem Conta).
+ * - Mia é Master (Operação e Conta), Rita é RH (Conta e Operação, que o RH
+ *   grava desde 10/12/2026) e Sara é SST (Operação, sem Conta).
  *
  * Apagada no fim.
  */
@@ -102,10 +102,16 @@ afterAll(async () => {
 });
 
 describe("quem cria", () => {
-  it("o RH (sem Operação) e o SST (sem Conta) recebem 403", async () => {
+  it("o SST (sem Conta) recebe 403", async () => {
     const escolha = { filial_id: loja, cargo: "ESTOQUISTA", acao: "criar", nome: "Estoquista", novo_setor: "Estoque" };
-    expect((await criar("Rita", [escolha])).status).toBe(403);
     expect((await criar("Sara", [escolha])).status).toBe(403);
+  });
+
+  it("o RH, que grava Operação e Conta, passa da permissão", async () => {
+    // Sem escolhas, para não criar nada: a resposta vem da validação, não do 403.
+    const res = await criar("Rita", []);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("Envie as escolhas.");
   });
 });
 
@@ -365,5 +371,17 @@ describe("o apelido na lista de funções e a remoção", () => {
     expect((await request(app).delete(`/api/job-roles/${caixa}/apelidos/${alvo.id}`).set(as(token.Sara!))).status).toBe(403);
     expect((await request(app).delete(`/api/job-roles/${caixa}/apelidos/${alvo.id}`).set(as(token.Mia!))).status).toBe(204);
     expect(await prisma.jobRoleAlias.count({ where: { id: alvo.id } })).toBe(0);
+  });
+});
+
+describe("o RH na Operação", () => {
+  it("cria um setor, como quem grava a Operação", async () => {
+    const res = await request(app)
+      .post("/api/sectors")
+      .set(as(token.Rita!))
+      .send({ establishment_id: ag, name: "Setor do RH" });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const setor = await prisma.sector.findFirst({ where: { establishmentId: ag, name: "Setor do RH" } });
+    expect(setor).not.toBeNull();
   });
 });
