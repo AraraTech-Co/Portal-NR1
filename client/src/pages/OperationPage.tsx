@@ -141,7 +141,7 @@ export function OperationPage() {
   /* Remover apelido do cargo: Operação e Conta, como criar pela planilha. [C6-4] */
   const { canWrite: editaConta } = useModuleAccess("conta");
   const removeApelido = canEdit && editaConta;
-  /* Copiar a estrutura de outra filial: o SST e o Master. [C3-8] */
+  /* Copiar a estrutura de outra filial: Master, SST, RH e Gerente geral. [C3-8] */
   const { user } = useAuth();
   const podeCopiar = canCopyBetweenUnits(user?.permission);
   /* Criar, arquivar e os dados cadastrais da filial: Master, Dono, RH e Gerente geral. [C6-11] */

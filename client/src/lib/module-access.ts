@@ -131,9 +131,10 @@ export function canValidateAction(permission: string | undefined): boolean {
 
 /**
  * Copiar setores, funções, atividades, perigos, riscos e medidas de uma
- * filial para outra: o SST e o Master (resposta C, 10/11). O Dono não. [C3-8]
+ * filial para outra: Master, SST, RH e Gerente geral — espelho do servidor
+ * (`canCopyBetweenUnits`). O Dono não. [C3-8]
  */
-const UNIT_COPY_ROLES: readonly string[] = ["master", "sst"];
+const UNIT_COPY_ROLES: readonly string[] = ["master", "sst", "rh", "gerente_geral"];
 
 export function canCopyBetweenUnits(permission: string | undefined): boolean {
   return UNIT_COPY_ROLES.includes(permission ?? "");
