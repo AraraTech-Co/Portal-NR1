@@ -1,4 +1,4 @@
-import type { ImportRow } from "@/api/people";
+import type { ImportResult, ImportRow } from "@/api/people";
 
 /**
  * O formulário "Cadastrar uma pessoa" de Conta e usuários: o que ele exige
@@ -78,4 +78,32 @@ export function papeisDoFormulario(podeDar: string[]): string[] {
  */
 export function chaveDoFormulario(f: Formulario): string {
   return JSON.stringify(pessoaDoFormulario(f));
+}
+
+/**
+ * O que a tela diz depois de Conferir (gravou = false) ou de Cadastrar
+ * (gravou = true), a partir da resposta do servidor. `erro` é o que não
+ * gravou nada e pede uma ação: a tela mantém o formulário preenchido.
+ */
+export function avisoDoResultado(r: ImportResult, gravou: boolean): { texto: string; erro: boolean } {
+  if (r.status === "error") return { texto: r.message ?? "Não foi possível cadastrar esta pessoa.", erro: true };
+  if (r.status === "created") {
+    return gravou
+      ? { texto: `${r.name} cadastrada. Login: ${r.login}. Aguarda o primeiro acesso por 30 dias.`, erro: false }
+      : { texto: `Pronto para entrar. Login previsto: ${r.login}.`, erro: false };
+  }
+  const diferencas = r.divergences?.length
+    ? ` Dados diferentes do portal, que este formulário não muda: ${r.divergences
+        .map((d) => `${d.rotulo} (no portal: ${d.portal}; aqui: ${d.planilha})`)
+        .join("; ")}.`
+    : "";
+  if (r.status === "completed") {
+    const o_que = r.filled?.length ? ` (${r.filled.join(", ")})` : "";
+    return gravou
+      ? { texto: `${r.name} já estava no portal: a ficha foi completada${o_que}.${diferencas}`, erro: false }
+      : { texto: `${r.name} já está no portal: a ficha seria completada${o_que}.${diferencas}`, erro: false };
+  }
+  if (r.nada_gravado) return { texto: `Nada foi gravado. ${r.message ?? ""}`.trim(), erro: true };
+  if (diferencas) return { texto: `${r.name} já está no portal.${diferencas} Nada foi gravado.`, erro: true };
+  return { texto: `${r.name} já está no portal, sem nada a mudar.`, erro: false };
 }

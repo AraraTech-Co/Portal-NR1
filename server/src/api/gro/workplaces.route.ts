@@ -9,13 +9,13 @@ import type { AuthRequest } from "../../types/auth";
 const read = moduleRead("operacao");
 const write = moduleWrite("operacao");
 
-/** Criar e arquivar filial: só Master e Dono. [C6-11] */
+/** Criar e arquivar filial: Master, Dono, RH e Gerente geral. [C6-11] */
 function filial(req: Request, res: Response, next: NextFunction) {
   if (cuidaDaFilial((req as AuthRequest).actor?.permission ?? "")) {
     next();
     return;
   }
-  res.status(403).json({ message: "Só o Master e o Dono criam e arquivam filial." });
+  res.status(403).json({ message: "Só Master, Dono, RH e Gerente geral criam e arquivam filial." });
 }
 
 const router = Router();

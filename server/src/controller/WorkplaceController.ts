@@ -283,7 +283,7 @@ class WorkplaceController {
       );
       if (cadastrais.length > 0 && !cuidaDaFilial((req as AuthRequest).actor?.permission ?? "")) {
         res.status(403).json({
-          message: "Só o Master e o Dono mudam o CNPJ, a razão social, o código da folha e o endereço da filial.",
+          message: "Só Master, Dono, RH e Gerente geral mudam o CNPJ, a razão social, o código da folha e o endereço da filial.",
         });
         return;
       }

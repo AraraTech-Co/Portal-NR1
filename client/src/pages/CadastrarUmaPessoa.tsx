@@ -6,6 +6,7 @@ import { fetchEstablishments, fetchJobRoles, type Establishment, type JobRole } 
 import { Button } from "@/components/Button";
 import { ORG_ROLE_LABEL } from "@/lib/labels";
 import {
+  avisoDoResultado,
   chaveDoFormulario,
   faltaNoFormulario,
   FORMULARIO_VAZIO,
@@ -28,7 +29,7 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
   const [funcoes, setFuncoes] = useState<JobRole[]>([]);
   const [contratadas, setContratadas] = useState<{ id: string; name: string }[]>([]);
   const [podeDar, setPodeDar] = useState<string[]>([]);
-  const [conferido, setConferido] = useState<{ chave: string; resultado: ImportResult } | null>(null);
+  const [conferido, setConferido] = useState<{ chave: string; resultado: ImportResult; gravou: boolean } | null>(null);
   const [feito, setFeito] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -57,7 +58,8 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
   const daFilial = useMemo(() => funcoesDaFilial(funcoes, form.filialId), [funcoes, form.filialId]);
   const chave = chaveDoFormulario(form);
   const valeConferido = conferido !== null && conferido.chave === chave;
-  const podeCadastrar = valeConferido && conferido!.resultado.status !== "error" && !enviando;
+  const vaiGravar = valeConferido && ["created", "completed"].includes(conferido!.resultado.status);
+  const podeCadastrar = vaiGravar && !enviando;
 
   /** Mudar qualquer campo apaga o que foi conferido. */
   function mudar<K extends keyof Formulario>(campo: K, valor: Formulario[K]) {
@@ -82,7 +84,7 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
     setErro(null);
     try {
       const r = await cadastrarUmaPessoa(pessoaDoFormulario(form), true);
-      setConferido({ chave, resultado: r.results[0]! });
+      setConferido({ chave, resultado: r.results[0]!, gravou: false });
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Falha ao conferir.");
     } finally {
@@ -97,16 +99,13 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
     try {
       const r = await cadastrarUmaPessoa(pessoaDoFormulario(form), false);
       const resultado = r.results[0]!;
-      if (resultado.status === "error") {
-        setConferido({ chave, resultado });
+      /* Só o que gravou limpa o formulário; o resto volta como a prévia. */
+      if (resultado.status !== "created" && resultado.status !== "completed") {
+        setConferido({ chave, resultado, gravou: true });
         return;
       }
       /* O login da resposta: outro cadastro pode ter tomado o da prévia. */
-      setFeito(
-        resultado.status === "created"
-          ? `${resultado.name} cadastrada. Login: ${resultado.login}. Aguarda o primeiro acesso por 30 dias.`
-          : `${resultado.name} já estava no portal${resultado.filled?.length ? `: a ficha foi completada (${resultado.filled.join(", ")})` : ""}.`,
-      );
+      setFeito(avisoDoResultado(resultado, true).texto);
       setConferido(null);
       setForm({ ...FORMULARIO_VAZIO, filialId: filiais.length === 1 ? filiais[0]!.id : "" });
       onCadastrada();
@@ -117,7 +116,7 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
     }
   }
 
-  const r = valeConferido ? conferido!.resultado : null;
+  const aviso = valeConferido ? avisoDoResultado(conferido!.resultado, conferido!.gravou) : null;
 
   return (
     <section className="form-section">
@@ -259,12 +258,9 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
           </ComAjuda>
         </div>
 
-        {r && (
-          <p className={r.status === "error" ? "form-error" : "muted"} role="status">
-            {r.status === "created" && `Pronto para entrar. Login previsto: ${r.login}.`}
-            {r.status === "completed" && `${r.name} já está no portal: a ficha seria completada.`}
-            {r.status === "skipped" && `${r.name} já está no portal, sem nada a mudar.`}
-            {r.status === "error" && r.message}
+        {aviso && (
+          <p className={aviso.erro ? "form-error" : "muted"} role="status">
+            {aviso.texto}
           </p>
         )}
         {feito && (
@@ -282,7 +278,7 @@ export function CadastrarUmaPessoa({ onCadastrada }: { onCadastrada: () => void 
           <Button type="submit" variant="secondary" disabled={enviando}>
             {enviando && !valeConferido ? "Conferindo…" : "Conferir"}
           </Button>
-          {valeConferido && conferido!.resultado.status !== "error" && conferido!.resultado.status !== "skipped" && (
+          {vaiGravar && (
             <Button type="button" disabled={!podeCadastrar} onClick={() => void cadastrar()}>
               {enviando ? "Cadastrando…" : "Cadastrar"}
             </Button>

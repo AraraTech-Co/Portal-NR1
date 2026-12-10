@@ -140,7 +140,7 @@ export function canCopyBetweenUnits(permission: string | undefined): boolean {
 }
 
 /** Criar, arquivar e mudar os dados cadastrais da filial — espelho do servidor (`cuidaDaFilial`). [C6-11] */
-const ESTABLISHMENT_ROLES: readonly string[] = ["master", "owner"];
+const ESTABLISHMENT_ROLES: readonly string[] = ["master", "owner", "rh", "gerente_geral"];
 
 export function cuidaDaFilial(permission: string | undefined): boolean {
   return ESTABLISHMENT_ROLES.includes(permission ?? "");
