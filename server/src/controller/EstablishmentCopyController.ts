@@ -475,7 +475,7 @@ function podeCopiar(req: Request): boolean {
   return Boolean(actor && canCopyBetweenUnits(actor.permission));
 }
 
-const NAO_PODE = { message: "Só o Master e o SST copiam entre filiais." };
+const NAO_PODE = { message: "Só Master, SST, RH e Gerente geral copiam entre filiais." };
 const FILIAL_INVALIDA = { message: "Filial inválida." };
 
 function fail(res: Response, err: unknown) {

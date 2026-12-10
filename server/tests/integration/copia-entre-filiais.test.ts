@@ -110,6 +110,7 @@ beforeAll(async () => {
   await pessoa("Otto", Role.OWNER);
   await pessoa("Rita", Role.RH);
   await pessoa("Gil", Role.GERENTE);
+  await pessoa("Geo", Role.GERENTE_GERAL);
 
   const metodologia = await prisma.riskMethodology.create({
     data: { organizationId: org.id, name: `Matriz ${SUFIXO}` },
@@ -267,10 +268,11 @@ afterAll(async () => {
 });
 
 describe("quem copia e para onde [C3-8]", () => {
-  it("o Master e o SST abrem a prévia; Dono, RH e gerente não", async () => {
-    expect((await previa(token.Sara, f.nova, f.centro)).status).toBe(200);
-    expect((await previa(token.Mia, f.nova, f.centro)).status).toBe(200);
-    for (const quem of ["Otto", "Rita", "Gil"]) {
+  it("Master, SST, RH e Gerente geral abrem a prévia; Dono e gerente não", async () => {
+    for (const quem of ["Sara", "Mia", "Rita", "Geo"]) {
+      expect((await previa(token[quem], f.nova, f.centro)).status, `prévia de ${quem}`).toBe(200);
+    }
+    for (const quem of ["Otto", "Gil"]) {
       expect((await previa(token[quem], f.nova, f.centro)).status, `prévia de ${quem}`).toBe(403);
       expect((await copiar(token[quem], f.nova, f.centro)).status, `cópia de ${quem}`).toBe(403);
     }
@@ -671,5 +673,22 @@ describe("validar a avaliação copiada [C4-2]", () => {
       .flatMap((h: { risks: { risk_id: string }[] }) => h.risks)
       .find((r: { risk_id: string }) => r.risk_id === riscoCopiado);
     expect(risco).toMatchObject({ level: "HIGH", pending_level: null, pending_in_review: false });
+  });
+});
+
+describe("RH e Gerente geral copiam [C3-8]", () => {
+  it("o RH e o Gerente geral copiam tudo, inventário incluído, só lendo o Inventário", async () => {
+    for (const [quem, nome] of [["Rita", "Loja do RH"], ["Geo", "Loja do Gerente geral"]] as const) {
+      const destino = (
+        await prisma.establishment.create({ data: { organizationId: empresa.orgId, name: `${nome} ${SUFIXO}` } })
+      ).id;
+      const res = await copiar(token[quem]!, destino, f.centro);
+      expect(res.status, `${quem}: ${JSON.stringify(res.body).slice(0, 300)}`).toBe(200);
+      const d = await arvore(destino);
+      expect(d.setores.length, quem).toBeGreaterThan(0);
+      expect(d.perigos.length, quem).toBeGreaterThan(0);
+      expect(d.riscos.length, quem).toBeGreaterThan(0);
+      expect(d.avaliacoes.length, quem).toBeGreaterThan(0);
+    }
   });
 });
