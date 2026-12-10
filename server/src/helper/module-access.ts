@@ -230,10 +230,11 @@ export function listModuleIds(): string[] {
 
 /**
  * Copiar setores, funções, atividades, perigos, riscos e medidas de uma
- * filial para outra: o SST e o Master (resposta C, 10/11). O Dono não, mesmo
+ * filial para outra: Master, SST, RH e Gerente geral (Master e SST pela
+ * resposta C, 10/11; RH e Gerente geral desde 10/12/2026). O Dono não, mesmo
  * escrevendo no Inventário. [C3-8]
  */
-const UNIT_COPY_ROLES: readonly string[] = ["master", "sst"];
+const UNIT_COPY_ROLES: readonly string[] = ["master", "sst", "rh", "gerente_geral"];
 
 export function canCopyBetweenUnits(roleKey: string): boolean {
   return UNIT_COPY_ROLES.includes(normalizeRoleKey(roleKey));
