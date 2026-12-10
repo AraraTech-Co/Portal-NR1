@@ -220,6 +220,10 @@ model Organization {
   padroesDeEscala ShiftPattern[]
   regrasDeEscala  ScheduleRuleSet?
   escalas         Schedule[]
+  /// Escala 5x2: turnos, folga por função e ficha de escala. [5x2-1]
+  turnosDeEscala  ShiftDefinition[]
+  regrasDeFolga   DayOffRule[]
+  fichasDeEscala  ScheduleProfile[]
   /// Contrato e regimento. [F3]
   modelosDeDocumento DocTemplate[]
   documentosGerados GeneratedDocument[]
@@ -491,6 +495,7 @@ model Establishment {
   holidays       Holiday[]
   jobRoleAliases JobRoleAlias[]
   escalas        Schedule[]
+  turnosDeEscala ShiftDefinition[]
   documentosGerados GeneratedDocument[]
 
   @@index([organizationId, archivedAt])
@@ -557,6 +562,8 @@ model JobRole {
   serviceOrders ServiceOrder[]
   /// Os cargos da folha juntados a esta função. [C6-4]
   aliases       JobRoleAlias[]
+  /// A folga da função na escala 5x2. [5x2-1]
+  regraDeFolga  DayOffRule?
 
   @@index([organizationId, archivedAt])
   @@index([sectorId])
@@ -1773,6 +1780,7 @@ model EmployeeProfile {
   payrollData  EmployeePayrollData?
   checklists   ChecklistRun[]
   escalas      ScheduleMember[]
+  fichaDeEscala ScheduleProfile?
   documentosGerados GeneratedDocument[]
 
   /// Um CPF por empresa (só dígitos). NR-7 7.5.19.1 b.
@@ -3226,6 +3234,12 @@ model ScheduleRuleSet {
   maxConsecutiveWorkDays      Int?
   maxConsecutiveSundaysWorked Int?
   maxWeeklyMinutes            Int?
+  /// Parâmetros da jornada 5x2, vazios até o RH preencher. A VALIDAR PELO RH. [5x2-1]
+  minRestBetweenShiftsMinutes Int?
+  minWeeklyRestMinutes        Int?
+  dailyMinutes                Int?
+  /// O domingo em que o grupo A folga; os grupos alternam a partir dele.
+  sundayAnchor                DateTime?
   updatedById                 String
   updatedAt                   DateTime @updatedAt
 
@@ -3304,6 +3318,89 @@ model ScheduleAssignment {
   member ScheduleMember @relation(fields: [scheduleId, profileId], references: [scheduleId, profileId], onDelete: Cascade)
 
   @@unique([scheduleId, profileId, day])
+}
+
+// ---------- Escala 5x2: cadastro (fatia 5x2-1) ----------
+
+enum SundayMode {
+  /// Folga todo domingo.
+  FIXED_OFF
+  /// Domingos alternados, pelo grupo A/B da ficha.
+  ALTERNATE
+  /// Trabalha todo domingo.
+  WORKS
+}
+
+enum SundayGroup {
+  A
+  B
+}
+
+/// O turno da loja: entrada, saída e almoço. A saída antes da entrada vira a meia-noite.
+model ShiftDefinition {
+  id              String   @id @default(uuid())
+  organizationId  String
+  establishmentId String
+  name            String
+  /// "HH:MM"
+  start           String
+  end             String
+  breakMinutes    Int
+  active          Boolean  @default(true)
+  createdById     String
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment Establishment     @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  fichas        ScheduleProfile[]
+
+  @@index([organizationId, establishmentId])
+}
+
+/// A folga da função: o dia fixo, o domingo e os dias permitidos para a folga complementar.
+model DayOffRule {
+  id             String     @id @default(uuid())
+  organizationId String
+  jobRoleId      String     @unique
+  /// 1 = segunda … 6 = sábado; vazio = conforme a ficha.
+  fixedDayOff    Int?
+  sundayMode     SundayMode
+  complementDays Int[]      @default([])
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  jobRole      JobRole      @relation(fields: [jobRoleId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+/// A ficha de escala da pessoa. Sem salário e sem dado da folha.
+model ScheduleProfile {
+  id             String       @id @default(uuid())
+  organizationId String
+  profileId      String       @unique
+  weeklyMinutes  Int?
+  shiftId        String?
+  /// Sobrepõe a folga fixa da função. 1 = segunda … 6 = sábado.
+  fixedDayOff    Int?
+  sundayGroup    SundayGroup?
+  restrictions   String?
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  profile      EmployeeProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  shift        ShiftDefinition? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([shiftId])
 }
 
 // ---------- Contrato e regimento (ferramentas de RH, fase 3) ----------
