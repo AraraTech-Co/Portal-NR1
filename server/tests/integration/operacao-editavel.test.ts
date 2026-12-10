@@ -43,7 +43,7 @@ const as = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 let app: Express;
 let sst: { token: string; user: { id: string } };
-/** Cria a filial do teste: só Master e Dono criam filial. [C6-11] */
+/** Cria a filial do teste: Master, Dono, RH e Gerente geral criam filial. [C6-11] */
 let dona: typeof sst;
 let colaborador: string;
 

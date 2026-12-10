@@ -205,6 +205,22 @@ describe("o formulário de uma pessoa", () => {
     expect(master.body.results[0]).toMatchObject({ status: "error", message: "Você não pode dar este papel." });
   });
 
+  it("e-mail que já é de uma conta de fora da empresa: a prévia já recusa, e nada é gravado", async () => {
+    const email = `fora.${SUFIXO}@exemplo.com`.toLowerCase();
+    await prisma.user.create({
+      data: { login: `fora.${SUFIXO}`.toLowerCase(), name: `Conta Formulario de fora ${SUFIXO}`, email, passwordHash: "x" },
+    });
+    const p = pessoa(21, { email });
+    for (const extra of [{ dry_run: true }, {}]) {
+      const res = await cadastrar("rh", p, extra);
+      expect(res.body.results[0], JSON.stringify(extra)).toMatchObject({
+        status: "error",
+        message: "Este e-mail já é de outra conta no portal.",
+      });
+    }
+    expect(await prisma.user.count({ where: { name: `Pessoa Formulario 21 ${SUFIXO}` } })).toBe(0);
+  });
+
   it("a função de outra filial é recusada", async () => {
     const res = await cadastrar("rh", pessoa(12, { job_role_id: funcaoDaOutra, establishment_id: FILIAL_DO_SEED }));
     expect(res.body.results[0]).toMatchObject({ status: "error", message: "A função escolhida é de outra filial." });

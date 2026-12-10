@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { cuidaDaFilial as noServidor } from "../../src/helper/module-access";
 
 /**
- * A tela de Operação esconde de quem não é Master nem Dono o que o servidor
+ * A tela de Operação esconde de quem não é Master, Dono, RH nem Gerente geral o que o servidor
  * recusa na filial (Correção 6, C6-11): Novo estabelecimento, Arquivar e os
  * campos cadastrais.
  */
@@ -23,11 +23,14 @@ describe("a regra da tela é a do servidor", () => {
     expect(lista).not.toBeNull();
     const naTela = new Set([...lista![1]!.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
     expect(codigo).toMatch(/export function cuidaDaFilial\(permission: string \| undefined\): boolean \{\s*return ESTABLISHMENT_ROLES\.includes\(permission \?\? ""\);/);
-    for (const papel of ["master", "owner", "admin", "sst", "rh", "gerente", "adm_loja", "supervisor", "colaborador", "fiscal"]) {
+    for (const papel of ["master", "owner", "admin", "sst", "rh", "gerente_geral", "gerente", "adm_loja", "supervisor", "colaborador", "fiscal"]) {
       expect(naTela.has(papel), papel).toBe(noServidor(papel));
     }
     expect(noServidor("owner")).toBe(true);
+    expect(noServidor("rh")).toBe(true);
+    expect(noServidor("gerente_geral")).toBe(true);
     expect(noServidor("sst")).toBe(false);
+    expect(noServidor("gerente")).toBe(false);
   });
 });
 

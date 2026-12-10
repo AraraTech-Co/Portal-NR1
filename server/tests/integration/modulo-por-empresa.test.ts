@@ -35,7 +35,20 @@ const PAPEIS: Record<string, string> = {
   colaborador: "teste.colaborador",
   fiscal: "teste.fiscal",
 };
-const fotoAntes = antes as Record<string, Record<string, string>>;
+/**
+ * Decisões da matriz tomadas depois da fase 0, por cima da foto. A foto não
+ * muda: cada decisão nova entra aqui, com a data.
+ */
+const DEPOIS_DA_FOTO: Record<string, Record<string, string>> = {
+  /* 10/12/2026: o RH lê e grava a Operação (#198). */
+  rh: { operacao: "write" },
+};
+const fotoAntes = Object.fromEntries(
+  Object.entries(antes as Record<string, Record<string, string>>).map(([papel, modulos]) => [
+    papel,
+    { ...modulos, ...(DEPOIS_DA_FOTO[papel] ?? {}) },
+  ]),
+) as Record<string, Record<string, string>>;
 const MODULOS_ANTIGOS = [...new Set(Object.values(fotoAntes).flatMap((r) => Object.keys(r)))];
 
 let app: Express;

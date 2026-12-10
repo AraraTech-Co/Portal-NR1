@@ -113,6 +113,8 @@ type Resultado = {
   awaiting_first_access?: boolean;
   /** A filial em que a linha cai, para a prévia mostrar. [C3-3] */
   establishment?: { id: string; name: string } | null;
+  /** O banco recusou por um dado que já é de outra conta: nada foi gravado. */
+  nada_gravado?: true;
   /** Diferenças com o portal que ainda esperam o RH. [PF-3] */
   divergences?: Divergencia[];
 };
@@ -872,6 +874,14 @@ class PeopleImportController {
           const faltaNaNova = faltaNaIdentidade({ nascimento: birthDate, cpf: taxId, matricula });
           if (faltaNaNova) throw new ErroDaLinha(faltaNaNova);
 
+          /*
+            O e-mail é de uma conta só no portal inteiro, não só nesta
+            empresa: a prévia diz agora o que a gravação recusaria.
+          */
+          if (email && (await prisma.user.findFirst({ where: { email }, select: { id: true } }))) {
+            throw new ErroDaLinha("Este e-mail já é de outra conta no portal.");
+          }
+
           if (taxId) cpfsDaLeva.add(taxId);
           if (chave) matriculasDaLeva.add(`${filial ?? "-"}:${chave}`);
           if (email) emailsDaLeva.add(email);
@@ -964,6 +974,7 @@ class PeopleImportController {
             err.code === "P2002"
           ) {
             registro.status = "skipped";
+            registro.nada_gravado = true;
             registro.message = "Já existe alguém com este login, CPF, matrícula ou e-mail.";
           } else if (err instanceof ErroDaLinha || err instanceof DadoDaFolhaInvalido) {
             registro.message = err.message;

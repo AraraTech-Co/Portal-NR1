@@ -449,6 +449,39 @@ describe("o recorte lê a filial da ficha [C3-2]", () => {
     expect(minha?.establishment?.id).toBe(filialA.id);
   });
 
+  it("o ADM da filial salva a ficha sem função como a tela manda, e não tira a função de quem tem", async () => {
+    const semFuncao = await membro("adm-salva-sem-funcao");
+    expect((await criarFicha({ user_id: semFuncao.id, establishment_id: filialA.id })).status).toBe(201);
+    const fichaSem = await ficha(semFuncao.id);
+    // A tela manda job_role_id: null quando a ficha não tem função.
+    const salvar = await request(app)
+      .patch(`/api/employee-profiles/${fichaSem.id}`)
+      .set(as(admA.token))
+      .send({ phone: "19 99999-0001", job_role_id: null });
+    expect(salvar.status, JSON.stringify(salvar.body)).toBe(200);
+    const salva = await prisma.employeeProfile.findUniqueOrThrow({
+      where: { id: fichaSem.id },
+      select: { phone: true, jobRoleId: true, establishmentId: true },
+    });
+    expect(salva).toEqual({ phone: "19 99999-0001", jobRoleId: null, establishmentId: filialA.id });
+
+    const comFuncao = await membro("adm-nao-tira-funcao");
+    expect((await criarFicha({ user_id: comFuncao.id, job_role_id: filialA.jobRoleId })).status).toBe(201);
+    const fichaCom = await ficha(comFuncao.id);
+    const tirar = await request(app)
+      .patch(`/api/employee-profiles/${fichaCom.id}`)
+      .set(as(admA.token))
+      .send({ phone: "19 99999-0002", job_role_id: null });
+    expect(tirar.status).toBe(400);
+    expect(tirar.body.message).toBe("Função (job_role) inválida.");
+    const intacta = await prisma.employeeProfile.findUniqueOrThrow({
+      where: { id: fichaCom.id },
+      select: { phone: true, jobRoleId: true },
+    });
+    expect(intacta.jobRoleId).toBe(filialA.jobRoleId);
+    expect(intacta.phone).not.toBe("19 99999-0002");
+  });
+
   it("a lista do RH filtra as fichas sem filial", async () => {
     const p = await membro("sem-filial");
     // Ficha antiga, sem função e sem filial (como sai da migração).

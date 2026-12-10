@@ -30,6 +30,9 @@ import { responderFalha } from "../helper/falha";
  * deu ciência). Para os demais papéis, a mesma lacuna aparece em número, sem
  * expor o colega. [S7-B]
  */
+/** Toda ação da trilha do canal de ética começa assim. */
+const PREFIXO_DO_CANAL_DE_ETICA = "ethics_";
+
 function detalhaPessoas(req: AuthRequest): boolean {
   return Boolean(
     req.actor && canSeeAllInModule(req.actor.permission, "documentos_pgr"),
@@ -976,6 +979,11 @@ class InspectionController {
           ...(cursosDaGestao.length > 0
             ? { NOT: { entityType: "Training", entityId: { in: cursosDaGestao } } }
             : {}),
+          /*
+            O canal de ética fica fora para todos: o andamento do caso mora no
+            próprio caso, com o acesso do comitê. No where, antes do take.
+          */
+          AND: [{ NOT: { action: { startsWith: PREFIXO_DO_CANAL_DE_ETICA } } }],
           ...(soConsulta
             ? {
                 OR: assuntosDaConsulta.map((prefixo) => ({

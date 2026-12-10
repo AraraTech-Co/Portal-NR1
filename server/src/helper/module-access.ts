@@ -241,11 +241,12 @@ export function canCopyBetweenUnits(roleKey: string): boolean {
 
 /**
  * Criar e arquivar filial, e mudar o CNPJ, a razão social, o código da folha
- * e o endereço dela: só o Master e o Dono. Saem no PGR e na ordem de
- * serviço, e o código da folha liga a planilha à filial. O nome e os
- * feriados seguem com quem edita a Operação. Decisão D6-5. [C6-11]
+ * e o endereço dela: Master, Dono, RH e Gerente geral. Saem no PGR e na
+ * ordem de serviço, e o código da folha liga a planilha à filial. O nome e
+ * os feriados seguem com quem edita a Operação. Decisão D6-5 [C6-11]; RH e
+ * Gerente geral por decisão do Leonardo em 10/12/2026.
  */
-const ESTABLISHMENT_ROLES: readonly string[] = ["master", "owner"];
+const ESTABLISHMENT_ROLES: readonly string[] = ["master", "owner", "rh", "gerente_geral"];
 
 export function cuidaDaFilial(roleKey: string): boolean {
   return ESTABLISHMENT_ROLES.includes(normalizeRoleKey(roleKey));

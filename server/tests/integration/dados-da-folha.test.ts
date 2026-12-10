@@ -367,8 +367,10 @@ describe("o CBO da função [PF-2]", () => {
     expect(lista.body.job_roles.find((f: { id: string }) => f.id === repositor)).toMatchObject({ cbo2002: "5211-30" });
   });
 
-  it("o RH não edita a função, nem o CBO", async () => {
-    expect((await editarFuncao("rh", { cbo_2002: "1111-11" })).status).toBe(403);
+  it("o RH, que grava a Operação desde 10/12/2026, edita a função e o CBO", async () => {
+    // O mesmo CBO de antes: prova a permissão sem mudar o que os testes seguintes leem.
+    const res = await editarFuncao("rh", { cbo_2002: "5211-30" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
   it("a ordem de serviço emitida daqui em diante traz o CBO da função", async () => {

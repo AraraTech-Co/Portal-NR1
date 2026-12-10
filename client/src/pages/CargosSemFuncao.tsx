@@ -165,7 +165,7 @@ export function CargosSemFuncaoBloco({
         As pessoas destes cargos ficam de fora até a função existir. Nada foi gravado ainda.
       </p>
       {!podeCriar && (
-        <p className="import-warning">Quem cuida da Operação (Master, Dono ou Gerente geral) cria estas funções.</p>
+        <p className="import-warning">Quem grava a Operação e a Conta (Master, Dono, RH ou Gerente geral) cria estas funções.</p>
       )}
       <div className="data-table-wrap">
         <table className="data-table">
