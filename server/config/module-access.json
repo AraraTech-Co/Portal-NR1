@@ -93,7 +93,7 @@
     "configuracoes": "none"
   },
   "rh": {
-    "operacao": "read",
+    "operacao": "write",
     "aep": "write",
     "inventario": "read",
     "acoes": "read",

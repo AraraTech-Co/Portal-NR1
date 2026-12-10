@@ -23,7 +23,7 @@ describe("a tela de importação usa o bloco", () => {
     expect(tabela === -1 || oBloco < tabela).toBe(true);
   });
 
-  it("só Master e Dono criam: Operação e Conta, lidos sem pular hook", () => {
+  it("só quem grava Operação e Conta cria, lidos sem pular hook", () => {
     expect(importar).toMatch(/const criaFuncoes = editaOperacao && editaConta;/);
     expect(importar).toMatch(/podeCriar=\{criaFuncoes\}/);
     expect(importar).not.toMatch(/useModuleAccess\([^)]*\)\.canWrite && useModuleAccess/);
@@ -47,7 +47,7 @@ describe("a tela de importação usa o bloco", () => {
 
 describe("o bloco", () => {
   it("sem poder criar, mostra o aviso e esconde as ações", () => {
-    expect(bloco).toMatch(/\{!podeCriar && \(\s*<p className="import-warning">Quem cuida da Operação \(Master ou Dono\) cria estas funções\.<\/p>/);
+    expect(bloco).toMatch(/\{!podeCriar && \(\s*<p className="import-warning">Quem grava a Operação e a Conta \(Master, Dono, RH ou Gerente geral\) cria estas funções\.<\/p>/);
     expect(bloco).toMatch(/\{podeCriar && <th>O que fazer<\/th>\}/);
     expect(bloco).toMatch(/\{podeCriar && \(\s*<div className="form-actions">/);
   });

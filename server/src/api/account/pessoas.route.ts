@@ -38,7 +38,8 @@ router.post("/api/pessoas-acessos/importar", conta, (req, res) =>
 );
 /*
   Criar as funções que faltam a partir da prévia: mexe na Operação e no
-  cadastro, então pede as duas — pela matriz, Master e Dono. [C6-3]
+  cadastro, então pede as duas — pela matriz, Master, Dono, RH e Gerente
+  geral. [C6-3]
 */
 router.post(
   "/api/pessoas-acessos/importar/estrutura",

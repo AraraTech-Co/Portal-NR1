@@ -36,7 +36,7 @@ const plano = (t: string) => t.replace(/\s+/g, " ");
 
 let app: Express;
 let sst: { token: string };
-/** Cria a filial do teste: só Master e Dono criam filial. [C6-11] */
+/** Cria a filial do teste: Master, Dono, RH e Gerente geral criam filial. [C6-11] */
 let dona: typeof sst;
 let colaborador: { token: string };
 const ids = { est: "", setor: "", funcao: "", funcaoLivre: "", atividade: "" };
@@ -102,7 +102,7 @@ describe("o servidor diz se pode, sem arquivar [B3-1-C]", () => {
 
   for (const [caminho, chave, codigo, texto] of casos) {
     it(`${caminho}: diz o que impede, e o arquivamento recusa pelo mesmo motivo`, async () => {
-      /* Filial: só Master e Dono conferem e arquivam. [C6-11] */
+      /* Filial: Master, Dono, RH e Gerente geral conferem e arquivam. [C6-11] */
       const quem = caminho === "establishments" ? dona.token : sst.token;
       const res = await conferir(caminho, ids[chave], quem);
       expect(res.status).toBe(200);
