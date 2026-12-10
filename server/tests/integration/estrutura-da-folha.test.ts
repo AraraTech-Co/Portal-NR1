@@ -15,7 +15,8 @@ import prisma from "../../src/model/prisma";
  *   arquivada "Antiga";
  * - a AG não tem nada;
  * - Mia é Master (Operação e Conta), Rita é RH (Conta e Operação, que o RH
- *   grava desde 10/12/2026) e Sara é SST (Operação, sem Conta).
+ *   grava desde 10/12/2026), Sara é SST (Operação, sem Conta) e Gil é
+ *   Gerente geral (Operação e Conta).
  *
  * Apagada no fim.
  */
@@ -84,6 +85,7 @@ beforeAll(async () => {
   await pessoa("Mia", Role.MASTER);
   await pessoa("Rita", Role.RH);
   await pessoa("Sara", Role.SST);
+  await pessoa("Gil", Role.GERENTE_GERAL);
 });
 
 afterAll(async () => {
@@ -374,8 +376,19 @@ describe("o apelido na lista de funções e a remoção", () => {
   });
 });
 
-describe("o RH na Operação", () => {
-  it("cria um setor, como quem grava a Operação", async () => {
+describe("RH e Gerente geral na Operação", () => {
+  it("o RH e o Gerente geral criam filial; o SST não", async () => {
+    for (const [quem, nome] of [["Rita", "Filial do RH"], ["Gil", "Filial do Gerente geral"]] as const) {
+      const res = await request(app).post("/api/establishments").set(as(token[quem]!)).send({ name: `${nome} ${SUFIXO}` });
+      expect(res.status, `${quem}: ${JSON.stringify(res.body)}`).toBe(201);
+    }
+    const sst = await request(app).post("/api/establishments").set(as(token.Sara!)).send({ name: `Filial do SST ${SUFIXO}` });
+    expect(sst.status).toBe(403);
+    const criadas = await prisma.establishment.findMany({ where: { organizationId: orgId, name: { startsWith: "Filial do " } } });
+    expect(criadas.map((e) => e.name).sort()).toEqual([`Filial do Gerente geral ${SUFIXO}`, `Filial do RH ${SUFIXO}`]);
+  });
+
+  it("o RH cria um setor", async () => {
     const res = await request(app)
       .post("/api/sectors")
       .set(as(token.Rita!))

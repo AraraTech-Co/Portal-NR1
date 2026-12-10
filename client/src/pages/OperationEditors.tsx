@@ -30,7 +30,7 @@ export function EstablishmentCard({
 }: {
   establishment: Establishment;
   canEdit: boolean;
-  /** CNPJ, razão social, código da folha, endereço e arquivar: só Master e Dono. [C6-11] */
+  /** CNPJ, razão social, código da folha, endereço e arquivar: Master, Dono, RH e Gerente geral. [C6-11] */
   editaCadastro: boolean;
   onChanged: () => Promise<void>;
 }) {

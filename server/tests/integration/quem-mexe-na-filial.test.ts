@@ -6,8 +6,8 @@ import prisma from "../../src/model/prisma";
 
 /**
  * Quem cria, arquiva e muda os dados cadastrais da filial (Correção 6,
- * C6-11, decisão D6-5): só o Master e o Dono. O nome segue com quem edita a
- * Operação.
+ * C6-11, decisão D6-5): Master, Dono, RH e Gerente geral (o RH e o Gerente
+ * geral desde 10/12/2026). O nome segue com quem edita a Operação.
  *
  * Usa as pessoas do `scripts/seed-teste-org.ts`. A filial do teste é criada
  * aqui e apagada no fim.
@@ -20,7 +20,8 @@ const as = (t: string) => ({ Authorization: `Bearer ${t}` });
 let app: Express;
 let filial = "";
 const token: Record<string, string> = {};
-const QUEM_NAO_CUIDA = ["sst", "gerente", "supervisor", "admloja", "rh"];
+const QUEM_NAO_CUIDA = ["sst", "gerente", "supervisor", "admloja"];
+const QUEM_CUIDA = ["master", "owner", "rh", "gerentegeral"];
 /** CNPJ válido e novo a cada execução: o CNPJ não se repete entre filiais (23/11). */
 function cnpjFicticio(semente: number): string {
   const d = String(10000000 + (semente % 89999999)).padStart(8, "0").split("").map(Number);
@@ -42,7 +43,7 @@ const CADASTRAIS: Record<string, string> = {
 
 beforeAll(async () => {
   app = createApp();
-  for (const quem of ["master", "owner", ...QUEM_NAO_CUIDA]) {
+  for (const quem of [...QUEM_CUIDA, ...QUEM_NAO_CUIDA]) {
     const res = await request(app).post("/api/auth").send({ login: `teste.${quem}`, password: SENHA });
     expect(res.status, `login de ${quem}`).toBe(200);
     token[quem] = res.body.token;
@@ -58,7 +59,7 @@ afterAll(async () => {
 });
 
 describe("criar e arquivar filial [C6-11]", () => {
-  it("SST, gerente, supervisor, ADM loja e RH recebem 403, e nada é criado nem arquivado", async () => {
+  it("SST, gerente, supervisor e ADM loja recebem 403, e nada é criado nem arquivado", async () => {
     for (const quem of QUEM_NAO_CUIDA) {
       const criar = await request(app)
         .post("/api/establishments")
@@ -72,8 +73,8 @@ describe("criar e arquivar filial [C6-11]", () => {
     expect((await prisma.establishment.findUniqueOrThrow({ where: { id: filial } })).archivedAt).toBeNull();
   });
 
-  it("o Master e o Dono criam e arquivam", async () => {
-    for (const quem of ["master", "owner"]) {
+  it("Master, Dono, RH e Gerente geral criam e arquivam", async () => {
+    for (const quem of QUEM_CUIDA) {
       const criar = await request(app)
         .post("/api/establishments")
         .set(as(token[quem]!))
@@ -113,8 +114,8 @@ describe("os dados cadastrais da filial [C6-11]", () => {
     expect(res.body.establishment.name).toBe(`Filial C611 ${SUFIXO} renomeada`);
   });
 
-  it("o Master e o Dono mudam os dados cadastrais", async () => {
-    for (const quem of ["master", "owner"]) {
+  it("Master, Dono, RH e Gerente geral mudam os dados cadastrais", async () => {
+    for (const quem of QUEM_CUIDA) {
       const res = await request(app)
         .patch(`/api/establishments/${filial}`)
         .set(as(token[quem]!))

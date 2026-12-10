@@ -101,7 +101,7 @@ async function filialComRisco(nome: string, cnpj: string | null) {
 }
 
 const editarFilial = (id: string, body: Record<string, unknown>) =>
-  /* CNPJ, razão social e código da folha: só Master e Dono. [C6-11] */
+  /* CNPJ, razão social e código da folha: Master, Dono, RH e Gerente geral. [C6-11] */
   request(app).patch(`/api/establishments/${id}`).set(as(owner)).send(body);
 
 /* Status conferido aqui: um 407 do proxy local aparece como 407, não como TypeError. */

@@ -144,7 +144,7 @@ export function OperationPage() {
   /* Copiar a estrutura de outra filial: o SST e o Master. [C3-8] */
   const { user } = useAuth();
   const podeCopiar = canCopyBetweenUnits(user?.permission);
-  /* Criar, arquivar e os dados cadastrais da filial: só Master e Dono. [C6-11] */
+  /* Criar, arquivar e os dados cadastrais da filial: Master, Dono, RH e Gerente geral. [C6-11] */
   const editaFilial = canEdit && cuidaDaFilial(user?.permission);
 
   const [establishments, setEstablishments] = useState<Establishment[]>([]);
