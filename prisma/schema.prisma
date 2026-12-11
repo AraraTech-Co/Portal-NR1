@@ -3310,6 +3310,8 @@ model ScheduleAssignment {
   type        ScheduleDayType
   startTime   String?
   endTime     String?
+  /// O almoço do turno, em minutos: as horas do dia são a presença menos ele. [5x2-2]
+  breakMinutes Int?
   note        String?
   manual      Boolean         @default(false)
   updatedById String?

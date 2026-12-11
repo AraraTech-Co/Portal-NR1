@@ -108,7 +108,7 @@ export function Cadastro5x2({ podeGravar }: { podeGravar: boolean }) {
     <>
       <section className="form-section">
         <h2>Escala 5x2: turnos, folgas e fichas</h2>
-        <p className="muted">O cadastro de cada loja para a escala 5x2. Por enquanto só guarda os dados: a geração das escalas ainda não os usa.</p>
+        <p className="muted">O cadastro de cada loja para a escala 5x2. Em Escalas, a opção "5x2 pelas regras de folga" gera o mês por ele.</p>
         {!filiais && !erro && <LoadingState label="Carregando…" />}
         {filiais && filiais.length === 0 && <p className="muted">Nenhuma filial ativa. Cadastre a filial em Operação.</p>}
         {filiais && filiais.length > 0 && (

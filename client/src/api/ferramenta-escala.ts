@@ -54,10 +54,26 @@ export type CelulaDaEscala = {
   tipo: TipoDeDia;
   inicio: string | null;
   fim: string | null;
+  /** O almoço do turno, em minutos (5x2). [5x2-2] */
+  intervalo?: number | null;
   observacao: string | null;
   manual: boolean;
   /** Só nas células de afastamento: o tipo lido do pedido na hora. */
   afastamento?: string;
+};
+
+/** O turno de cada pessoa na 5x2, como ficou guardado ao gerar. [5x2-2] */
+export type TurnoNaEscala = { nome: string; entrada: string; saida: string; almocoMinutos: number };
+
+/** O padrão guardado na escala: o semanal ou em ciclo, ou a 5x2 pelas regras de folga. [5x2-2] */
+export type PadraoGuardado = {
+  nome: string;
+  tipo: "WEEKLY" | "CYCLE" | "FIVE_TWO";
+  diasDaSemana: number[];
+  ciclo: string | null;
+  minutosPorDia: number | null;
+  ancora?: string | null;
+  pessoas?: Record<string, { turno: TurnoNaEscala | null }>;
 };
 
 export type AlertaDaEscala = { tipo: string; pessoa: string | null; dia: string | null; mensagem: string };
@@ -71,7 +87,7 @@ export type Escala = {
   situacao: SituacaoDaEscala;
   filial: { id: string; name: string };
   setor: { id: string; name: string } | null;
-  padrao: { nome: string; tipo: "WEEKLY" | "CYCLE"; diasDaSemana: number[]; ciclo: string | null; minutosPorDia: number | null };
+  padrao: PadraoGuardado;
   trabalha_feriado: boolean;
   cobertura_minima: number | null;
   criada_em: string;
@@ -121,7 +137,9 @@ export const criarEscala = (corpo: {
   filial: string;
   setor: string | null;
   mes: string;
-  padrao: string;
+  /** Ausente na 5x2 pelas regras de folga, que vai com `geracao`. [5x2-2] */
+  padrao?: string;
+  geracao?: "5X2";
   pessoas: { id: string; defasagem: number | null }[];
   trabalha_feriado: boolean;
   cobertura_minima: number | null;

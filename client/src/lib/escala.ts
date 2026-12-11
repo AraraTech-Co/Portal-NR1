@@ -147,10 +147,29 @@ export function horarioDosMinutos(minutos: number | null): string {
 }
 
 /** Descrição curta do padrão: "seg a sex" ou "ciclo TTTTTTF". */
-export function descricaoDoPadrao(p: { tipo: "WEEKLY" | "CYCLE"; dias_da_semana?: number[]; diasDaSemana?: number[]; ciclo: string | null }): string {
+export function descricaoDoPadrao(p: { tipo: "WEEKLY" | "CYCLE" | "FIVE_TWO"; dias_da_semana?: number[]; diasDaSemana?: number[]; ciclo: string | null }): string {
+  if (p.tipo === "FIVE_TWO") return DESCRICAO_DO_5X2;
   if (p.tipo === "CYCLE") return `ciclo ${p.ciclo} (T trabalha, F folga)`;
   const dias = p.dias_da_semana ?? p.diasDaSemana ?? [];
   return `toda semana: ${dias.map((d) => DIAS_DA_SEMANA[d]).join(", ")}`;
+}
+
+/** A opção da criação que gera pela folga de cada pessoa, sem padrão. [5x2-2] */
+export const OPCAO_5X2 = "5X2";
+export const NOME_DO_5X2 = "5x2 pelas regras de folga";
+export const DESCRICAO_DO_5X2 = "duas folgas por semana, pelo domingo, a folga fixa e a complementar de cada pessoa; horário do turno da ficha";
+
+/**
+ * O horário da célula é "especial" quando difere do turno da pessoa na 5x2;
+ * nos outros padrões, todo horário é especial. [5x2-2]
+ */
+export function horarioEspecial(
+  c: { pessoa: string; inicio: string | null; fim: string | null },
+  padrao: { tipo: string; pessoas?: Record<string, { turno: { entrada: string; saida: string } | null }> },
+): boolean {
+  if (!c.inicio || !c.fim) return false;
+  const turno = padrao.tipo === "FIVE_TWO" ? padrao.pessoas?.[c.pessoa]?.turno ?? null : null;
+  return !(turno && turno.entrada === c.inicio && turno.saida === c.fim);
 }
 
 /** Quem recebe o aviso é a filial inteira e quem atende todas as filiais, não só as pessoas da escala. */
