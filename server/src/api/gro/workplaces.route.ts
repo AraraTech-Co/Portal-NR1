@@ -50,6 +50,10 @@ router.delete("/api/sectors/:id", write, (req, res) =>
 router.get("/api/job-roles", read, (req, res) =>
   workplace.listJobRoles(req, res),
 );
+/* Todas as funções de uma filial, com pessoas e atividades: quem grava a Operação. */
+router.get("/api/job-roles/da-filial", write, (req, res) =>
+  workplace.listJobRolesOfEstablishment(req, res),
+);
 router.post("/api/job-roles", write, (req, res) =>
   workplace.createJobRole(req, res),
 );
