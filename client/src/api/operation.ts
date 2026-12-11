@@ -1,4 +1,5 @@
 import type { PodeArquivar } from "@/lib/arquivar";
+import type { FuncaoDaFilial } from "@/lib/funcoes-da-filial";
 import { ApiError, request } from "./client";
 
 export type Establishment = {
@@ -32,6 +33,8 @@ export type JobRole = {
   position?: number;
   /** Para não casar função pelo nome na empresa inteira. [CB-6] */
   sector_name?: string;
+  /** O setor está arquivado: a função não aparece na Operação. */
+  sector_archived?: boolean;
   establishment?: { id: string; name: string };
   /** Os cargos da folha juntados a esta função (chave do cargo). [C6-4] */
   aliases?: { id: string; chave: string; grafia: string }[];
@@ -210,4 +213,13 @@ export async function updateActivity(
 
 export async function archiveActivity(id: string) {
   return request(`/api/activities/${id}`, { method: "DELETE" });
+}
+
+/** Todas as funções ativas de uma filial, com pessoas e atividades. */
+export async function fetchJobRolesOfEstablishment(establishmentId: string) {
+  return request<{
+    establishment: { id: string; name: string };
+    truncated: boolean;
+    job_roles: FuncaoDaFilial[];
+  }>(`/api/job-roles/da-filial?establishment_id=${encodeURIComponent(establishmentId)}`);
 }

@@ -75,6 +75,20 @@ describe("a planilha casa o cargo pela chave, dentro da filial", () => {
     ]);
   });
 
+  it("duas iguais em setores diferentes: a mensagem diz o setor de cada uma, e se está arquivado", () => {
+    const lido = ler(
+      [
+        { ...f("f-1", "CAIXA", LOJA), sector_name: "Loja" },
+        { ...f("f-2", "CAIXA", LOJA), sector_name: "Frente de caixa", sector_archived: true },
+      ],
+      "Ana;CAIXA;Loja",
+    );
+    expect(lido.rows).toEqual([]);
+    expect(lido.problems).toEqual([
+      'Linha 2: há duas funções equivalentes a "CAIXA" nesta filial (CAIXA (setor Loja) e CAIXA (setor Frente de caixa, arquivado)). Arquive uma em Operação e confira de novo.',
+    ]);
+  });
+
   it("o apelido casa quando nenhuma função casa, e só na filial dele", () => {
     const caixa = { ...f("f-caixa", "Caixa", LOJA), aliases: [{ chave: "com op caixo" }] };
     const lido = ler([caixa], "Ana;COM OP CAIXA;Loja\nBia;COM OP CAIXA;AG");

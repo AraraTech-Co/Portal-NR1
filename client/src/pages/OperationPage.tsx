@@ -35,6 +35,7 @@ import { ActivityCard, EstablishmentCard, NameActions } from "./OperationEditors
 import { ApelidosDaFuncao } from "./ApelidosDaFuncao";
 import { AjudaSolta, ComAjuda, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import type { ChaveDeAjuda } from "@/lib/ajuda";
+import { FuncoesDaFilial } from "./FuncoesDaFilial";
 
 function Column({
   title,
@@ -162,6 +163,8 @@ export function OperationPage() {
 
   const [establishmentId, setEstablishmentId] = useState<string | null>(null);
   const [sectorId, setSectorId] = useState<string | null>(null);
+  /* "Por setor" (as colunas) ou "Todas as funções" da filial numa tabela. */
+  const [visao, setVisao] = useState<"setor" | "funcoes">("setor");
 
   const [activityName, setActivityName] = useState("");
   const [activityDescription, setActivityDescription] = useState("");
@@ -306,7 +309,41 @@ export function OperationPage() {
         description="Mapa da empresa: estabelecimento → setor → função → atividade. É a base do inventário de riscos."
       />
 
-      {establishments.length === 0 ? (
+      {canEdit && establishments.length > 0 && (
+        <div className="op-view-toggle" role="group" aria-label="Como ver">
+          <button
+            type="button"
+            className={`filter-toggle${visao === "setor" ? " is-active" : ""}`}
+            aria-pressed={visao === "setor"}
+            onClick={() => setVisao("setor")}
+          >
+            Por setor
+          </button>
+          <button
+            type="button"
+            className={`filter-toggle${visao === "funcoes" ? " is-active" : ""}`}
+            aria-pressed={visao === "funcoes"}
+            onClick={() => setVisao("funcoes")}
+          >
+            Todas as funções
+          </button>
+        </div>
+      )}
+
+      {canEdit && visao === "funcoes" && establishments.length > 0 ? (
+        <FuncoesDaFilial
+          establishments={establishments}
+          establishmentId={establishmentId}
+          onEstablishment={setEstablishmentId}
+          onIrAoSetor={(id) => {
+            /* A tabela pode ter arquivado uma função: a visão por setor recarrega. */
+            void reload().then(() => {
+              setSectorId(id);
+              setVisao("setor");
+            });
+          }}
+        />
+      ) : establishments.length === 0 ? (
         <EmptyState
           title="Nenhum estabelecimento"
           description="Comece cadastrando o local onde o trabalho acontece."
