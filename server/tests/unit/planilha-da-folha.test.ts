@@ -365,6 +365,45 @@ describe("o .xlsx é lido sem biblioteca [PF-1]", () => {
     expect(lido).toEqual([["Cód. Empresa", "Cód. Func."], [], [], ["682", "", "José & Filhos"]]);
   });
 
+  it("o .xlsx com as tags prefixadas (`<x:row>`, como gravam outros sistemas de folha) é lido igual", async () => {
+    const xml = '<?xml version="1.0" encoding="utf-8"?>';
+    const ns = 'xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    const arquivos: [string, string][] = [
+      [
+        "xl/workbook.xml",
+        `${xml}<x:workbook ${ns}><x:sheets><x:sheet name="Funcionários" sheetId="1" r:id="R6c" xmlns:r="r" /></x:sheets></x:workbook>`,
+      ],
+      ["xl/_rels/workbook.xml.rels", `﻿${xml}<Relationships><Relationship Target="/xl/worksheets/sheet1.xml" Id="R6c" /></Relationships>`],
+      ["xl/sharedStrings.xml", `${xml}<x:sst ${ns} />`],
+      [
+        "xl/worksheets/sheet1.xml",
+        `${xml}<x:worksheet ${ns}><x:sheetData>` +
+          `<x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:t xml:space="preserve">Cód. Empresa</x:t></x:is></x:c><x:c r="B1" t="inlineStr"><x:is><x:t>Nome</x:t></x:is></x:c></x:row>` +
+          `<x:row r="3"><x:c r="A3" t="inlineStr"><x:is><x:t>0682</x:t></x:is></x:c><x:c r="C3"><x:v>43270</x:v></x:c></x:row>` +
+          `</x:sheetData></x:worksheet>`,
+      ],
+    ];
+    const lido = await lerXlsx(zipComprimido(arquivos));
+    expect(lido).toEqual([["Cód. Empresa", "Nome"], [], ["0682", "", "43270"]]);
+  });
+
+  it("a planilha da folha com as tags prefixadas chega à prévia como a do Excel", async () => {
+    const xml = '<?xml version="1.0" encoding="utf-8"?>';
+    const celula = (ref: string, v: string) => `<x:c r="${ref}" t="inlineStr"><x:is><x:t xml:space="preserve">${v}</x:t></x:is></x:c>`;
+    const letra = (i: number) => String.fromCharCode(65 + i);
+    const linha = (r: number, valores: string[]) => `<x:row r="${r}">${valores.map((v, i) => (v ? celula(`${letra(i)}${r}`, v) : "")).join("")}</x:row>`;
+    const pessoa = linhaDaFolha({ codEmpresa: "0682", matricula: "1", nome: "ANA", cpf: ANA, nascimento: "30827", admissao: "43270", cargo: "REPOSITOR" });
+    const arquivos: [string, string][] = [
+      ["xl/workbook.xml", `${xml}<x:workbook xmlns:x="m"><x:sheets><x:sheet name="F" sheetId="1" r:id="R1" xmlns:r="r" /></x:sheets></x:workbook>`],
+      ["xl/_rels/workbook.xml.rels", `${xml}<Relationships><Relationship Target="/xl/worksheets/sheet1.xml" Id="R1" /></Relationships>`],
+      ["xl/worksheets/sheet1.xml", `${xml}<x:worksheet xmlns:x="m"><x:sheetData>${linha(1, [...CABECALHO_DA_FOLHA].slice(0, 26))}${linha(2, pessoa.slice(0, 26))}</x:sheetData></x:worksheet>`],
+    ];
+    const lido = lerTabela(await lerXlsx(zipComprimido(arquivos)), FUNCOES, [], ROTULOS, FILIAIS);
+    expect(lido.problems).toEqual([]);
+    expect(lido.numeros).toEqual([2]);
+    expect(lido.rows).toHaveLength(1);
+  });
+
   it("arquivo protegido por senha (ou .xls antigo) e arquivo que não é planilha dão o mesmo aviso", async () => {
     const ole = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...new Array(600).fill(0)]);
     await expect(lerXlsx(ole)).rejects.toBeInstanceOf(PlanilhaIlegivel);
