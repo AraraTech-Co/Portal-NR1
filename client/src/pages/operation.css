@@ -255,3 +255,40 @@
   gap: 0.25rem;
   overflow-wrap: anywhere;
 }
+
+/* Todas as funções da filial: uma tabela só, com as repetidas marcadas. */
+.op-view-toggle {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.op-funcoes {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.op-funcoes-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+
+.op-funcoes-filtros .form-field {
+  min-width: 14rem;
+}
+
+.op-funcoes-aviso {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--sem-warning-bd);
+  border-left: 3px solid var(--sem-warning-bd);
+  border-radius: var(--radius);
+  background: var(--sem-warning);
+  font-size: 0.875rem;
+}
+
+.op-funcao-repetida td:first-child {
+  box-shadow: inset 3px 0 0 var(--sem-warning-bd);
+}

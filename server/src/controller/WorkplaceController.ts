@@ -28,6 +28,9 @@ function textOrNull(raw: string | null | undefined): string | null {
 
 type Impedimento = { message: string; code: string };
 
+/** Teto da lista "Todas as funções" de uma filial: dezenas no normal; acima disto, avisa. */
+const TETO_FUNCOES_DA_FILIAL = 1000;
+
 /*
   Função equivalente na mesma filial: "Repositor" e "Repositora", ou o nome
   que a folha já usa como apelido de outra função. O servidor recusa com 409
@@ -587,6 +590,68 @@ class WorkplaceController {
           ...r,
           sector_name: r.sector.name,
           establishment: r.sector.establishment,
+        })),
+      });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /*
+    Todas as funções ativas de uma filial numa lista só, inclusive as de
+    setor arquivado (que a Operação, setor a setor, não mostra), com quantas
+    pessoas e atividades cada uma tem. Rota própria: a lista de funções é
+    lida por cinco telas, e as contagens encareceriam todas.
+  */
+  async listJobRolesOfEstablishment(req: Request, res: Response) {
+    try {
+      const orgId = actorOrgId(req as AuthRequest);
+      const establishmentId = typeof req.query.establishment_id === "string" ? req.query.establishment_id : "";
+      const filial = establishmentId
+        ? await prisma.establishment.findFirst({
+            where: { id: establishmentId, organizationId: orgId, archivedAt: null },
+            select: { id: true, name: true },
+          })
+        : null;
+      if (!filial) {
+        res.status(404).json({ message: "Filial não encontrada." });
+        return;
+      }
+      const rows = await prisma.jobRole.findMany({
+        where: { organizationId: orgId, archivedAt: null, sector: { establishmentId: filial.id } },
+        orderBy: [{ name: "asc" }, { createdAt: "asc" }],
+        take: TETO_FUNCOES_DA_FILIAL + 1,
+        select: {
+          id: true,
+          name: true,
+          cbo2002: true,
+          sectorId: true,
+          createdAt: true,
+          sector: { select: { name: true, archivedAt: true } },
+          aliases: { select: { id: true, grafia: true }, orderBy: { chave: "asc" } },
+          _count: {
+            select: {
+              employees: { where: { organizationId: orgId, dismissedAt: null } },
+              activities: { where: { activity: { organizationId: orgId, archivedAt: null } } },
+            },
+          },
+        },
+      });
+      const cortada = rows.length > TETO_FUNCOES_DA_FILIAL;
+      res.json({
+        establishment: filial,
+        truncated: cortada,
+        job_roles: rows.slice(0, TETO_FUNCOES_DA_FILIAL).map((r) => ({
+          id: r.id,
+          name: r.name,
+          cbo2002: r.cbo2002,
+          sector_id: r.sectorId,
+          sector_name: r.sector.name,
+          sector_archived: r.sector.archivedAt !== null,
+          created_at: r.createdAt,
+          people: r._count.employees,
+          activities: r._count.activities,
+          aliases: r.aliases.map((a) => a.grafia),
         })),
       });
     } catch (err) {
