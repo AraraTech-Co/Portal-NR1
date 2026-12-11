@@ -30,7 +30,7 @@ export const rotuloDoDomingo = (m: ModoDeDomingo | null) => MODOS_DE_DOMINGO.fin
 export const domingoNoMeio = (m: ModoDeDomingo) => MODOS_DE_DOMINGO.find((x) => x.id === m)?.noMeio ?? "";
 
 export const AVISO_DA_JORNADA =
-  "Parâmetros A VALIDAR PELO RH, conforme legislação, contrato e convenção coletiva. Ainda não entram na geração da escala.";
+  "Parâmetros A VALIDAR PELO RH, conforme legislação, contrato e convenção coletiva. Os descansos viram alertas na escala; o domingo de referência decide quem é o grupo A e o B na 5x2.";
 
 /** "42", "42:00" ou "8:24" em minutos; vazio = null; inválido = undefined. */
 export function minutosDoTexto(texto: string): number | null | undefined {

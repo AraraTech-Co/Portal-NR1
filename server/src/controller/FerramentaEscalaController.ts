@@ -31,6 +31,16 @@ import {
   type Regras,
   type TipoDeDia,
 } from "../helper/escala";
+import {
+  NOME_DO_5X2,
+  alertasDaJornada,
+  alertasDoCadastro,
+  e5x2,
+  gerarGrade5x2,
+  type Padrao5x2,
+  type Regra5x2DaPessoa,
+} from "../helper/escala-5x2-gerar";
+import { folgaFixaQueVale } from "../helper/escala-5x2";
 import type { AuthRequest } from "../types/auth";
 import { canWriteModule } from "../helper/module-access";
 import {
@@ -65,7 +75,13 @@ const SETOR_NAO_ENCONTRADO = "Setor não encontrado nesta filial.";
 const ESCALA_PUBLICADA = "A escala está publicada. Volte para rascunho para mudar.";
 const MOTIVO_DA_RETIRADA = "A escala voltou para rascunho para ajustes.";
 
-const ROTULO_DO_AFASTAMENTO: Record<LeaveKind, string> = { VACATION: "Férias", LEAVE: "Afastamento", DAY_OFF: "Folga" };
+/** O atestado aparece só como "Ausente": nem o motivo nem o CID. [5x2-2] */
+const ROTULO_DO_AFASTAMENTO: Record<LeaveKind | "CERTIFICATE", string> = {
+  VACATION: "Férias",
+  LEAVE: "Afastamento",
+  DAY_OFF: "Folga",
+  CERTIFICATE: "Ausente",
+};
 const AFASTAMENTO_NAO_ENCONTRADO = "afastamento não encontrado";
 
 function fail(res: Response, err: unknown) {
@@ -148,11 +164,85 @@ async function afastamentosAprovados(
     },
     select: { userId: true, startDate: true, endDate: true, kind: true },
   });
-  return fichas.flatMap((f) =>
-    pedidos
+  // Atestado aprovado com dias: do dia de início ao último dia coberto. Só de horas não tira o dia. [5x2-2]
+  const atestados = await db.medicalCertificate.findMany({
+    where: {
+      organizationId,
+      userId: { in: fichas.map((f) => f.userId) },
+      status: "APPROVED",
+      days: { gt: 0 },
+      startDate: { lte: new Date(ultimo.getTime() + 2 * DIA), gte: new Date(primeiro.getTime() - 366 * DIA) },
+    },
+    select: { userId: true, startDate: true, days: true },
+  });
+  const deAtestado = atestados.map((c) => {
+    const inicio = diaDoDesligamento(c.startDate);
+    return { userId: c.userId, inicio, fim: new Date(inicio.getTime() + (c.days - 1) * DIA), tipo: "CERTIFICATE" as const };
+  });
+  return fichas.flatMap((f) => [
+    ...pedidos
       .filter((p) => p.userId === f.userId)
-      .map((p) => ({ profileId: f.id, inicio: diaDoDesligamento(p.startDate), fim: diaDoDesligamento(p.endDate), tipo: p.kind })),
-  );
+      .map((p) => ({ profileId: f.id, inicio: diaDoDesligamento(p.startDate), fim: diaDoDesligamento(p.endDate), tipo: p.kind as LeaveKind | "CERTIFICATE" })),
+    ...deAtestado.filter((c) => c.userId === f.userId && c.fim.getTime() >= primeiro.getTime()).map((c) => ({ profileId: f.id, inicio: c.inicio, fim: c.fim, tipo: c.tipo })),
+  ]);
+}
+
+/**
+ * O cadastro da 5x2 de agora, para as pessoas na ordem dada: ficha de
+ * escala, regra de folga da função e o domingo de referência. Turno
+ * desativado conta como sem turno. [5x2-2]
+ */
+async function cadastro5x2(
+  db: Prisma.TransactionClient | typeof prisma,
+  organizationId: string,
+  pessoas: { id: string; jobRoleId: string | null; funcao: string | null }[],
+): Promise<Padrao5x2> {
+  const funcoes = [...new Set(pessoas.map((p) => p.jobRoleId).filter((x): x is string => x !== null))];
+  const [jornada, fichas, regras] = await Promise.all([
+    db.scheduleRuleSet.findUnique({ where: { organizationId }, select: { sundayAnchor: true } }),
+    db.scheduleProfile.findMany({
+      where: { organizationId, profileId: { in: pessoas.map((p) => p.id) } },
+      select: { profileId: true, weeklyMinutes: true, fixedDayOff: true, sundayGroup: true, shift: true },
+    }),
+    db.dayOffRule.findMany({
+      where: { organizationId, jobRoleId: { in: funcoes } },
+      select: { jobRoleId: true, fixedDayOff: true, sundayMode: true, complementDays: true },
+    }),
+  ]);
+  const porPessoa: Record<string, Regra5x2DaPessoa> = {};
+  for (const p of pessoas) {
+    const ficha = fichas.find((f) => f.profileId === p.id) ?? null;
+    const regra = regras.find((r) => r.jobRoleId === p.jobRoleId) ?? null;
+    const turno = ficha?.shift && ficha.shift.active && ficha.shift.organizationId === organizationId ? ficha.shift : null;
+    porPessoa[p.id] = {
+      funcao: p.jobRoleId,
+      temFicha: ficha !== null,
+      domingo: regra?.sundayMode ?? null,
+      folgaFixa: folgaFixaQueVale(ficha, regra).dia,
+      complementares: regra?.complementDays ?? [],
+      grupo: ficha?.sundayGroup ?? null,
+      turno: turno ? { nome: turno.name, entrada: turno.start, saida: turno.end, almocoMinutos: turno.breakMinutes } : null,
+      cargaSemanal: ficha?.weeklyMinutes ?? null,
+    };
+  }
+  return {
+    nome: NOME_DO_5X2,
+    tipo: "FIVE_TWO",
+    diasDaSemana: [],
+    ciclo: null,
+    minutosPorDia: null,
+    ancora: jornada?.sundayAnchor ? diaTexto(jornada.sundayAnchor) : null,
+    pessoas: porPessoa,
+  };
+}
+
+/** Os limites de descanso da empresa, vazios por padrão. [5x2-2] */
+async function jornadaDa(organizationId: string) {
+  const r = await prisma.scheduleRuleSet.findUnique({
+    where: { organizationId },
+    select: { minRestBetweenShiftsMinutes: true, minWeeklyRestMinutes: true },
+  });
+  return { descansoEntreJornadas: r?.minRestBetweenShiftsMinutes ?? null, descansoSemanal: r?.minWeeklyRestMinutes ?? null };
 }
 
 /** Trava a linha da escala na transação, por id e empresa, e relê. Sem linha, 404 sem gravar. [D1] */
@@ -177,6 +267,7 @@ async function membrosDa(tx: Prisma.TransactionClient | typeof prisma, scheduleI
         select: {
           userId: true,
           dismissedAt: true,
+          jobRoleId: true,
           user: { select: { name: true } },
           jobRole: { select: { name: true } },
         },
@@ -188,12 +279,29 @@ async function membrosDa(tx: Prisma.TransactionClient | typeof prisma, scheduleI
     userId: m.profile.userId,
     nome: m.profile.user.name,
     funcao: m.profile.jobRole?.name ?? null,
+    jobRoleId: m.profile.jobRoleId,
     defasagem: m.cycleOffset,
     desligadoEm: m.profile.dismissedAt ? diaDoDesligamento(m.profile.dismissedAt) : null,
   }));
 }
 
-const padraoCongelado = (snapshot: Prisma.JsonValue): Padrao => snapshot as unknown as Padrao;
+/** O snapshot guardado: o padrão semanal ou em ciclo, ou a 5x2 pelas regras de folga. [5x2-2] */
+type PadraoGuardado = Padrao | Padrao5x2;
+const padraoCongelado = (snapshot: Prisma.JsonValue): PadraoGuardado => snapshot as unknown as PadraoGuardado;
+
+/** O turno de cada pessoa da 5x2, para o aviso; vazio nos outros padrões. [5x2-2] */
+const turnosDoSnapshot = (p: PadraoGuardado) =>
+  e5x2(p)
+    ? Object.fromEntries(Object.entries((p as Padrao5x2).pessoas ?? {}).map(([id, r]) => [id, r.turno ? { entrada: r.turno.entrada, saida: r.turno.saida } : null]))
+    : undefined;
+
+/** As células para gravar: a 5x2 leva o horário e o almoço do turno. [5x2-2] */
+const dadosDaCelula = (c: { tipo: TipoDeDia; inicio?: string | null; fim?: string | null; intervalo?: number | null }) => ({
+  type: c.tipo,
+  startTime: c.inicio ?? null,
+  endTime: c.fim ?? null,
+  breakMinutes: c.intervalo ?? null,
+});
 
 /**
  * Quem publicou, quando, e o aviso no mural: "lido por N de M" conta só os
@@ -433,7 +541,7 @@ class FerramentaEscalaController {
         dismissedAt: null,
         ...(setor ? { jobRole: { sectorId: setor, organizationId } } : {}),
       },
-      select: { id: true, userId: true, user: { select: { name: true } }, jobRole: { select: { name: true } } },
+      select: { id: true, userId: true, jobRoleId: true, user: { select: { name: true } }, jobRole: { select: { name: true } } },
       orderBy: { user: { name: "asc" } },
     });
   }
@@ -493,16 +601,19 @@ class FerramentaEscalaController {
       const a = ator(req);
       const pedido = validarPedidoDeEscala(req.body);
       const { est, sec } = await this.filialESetor(a.organizationId, pedido.filial, pedido.setor);
-      const modelo = await prisma.shiftPattern.findFirst({ where: { id: pedido.padrao, organizationId: a.organizationId } });
-      if (!modelo) throw new Erro(404, PADRAO_NAO_ENCONTRADO);
-      if (!modelo.active) throw new Recusa("Este padrão está desativado.");
+      let modelo: PadraoDoBanco | null = null;
+      if (pedido.padrao !== null) {
+        modelo = await prisma.shiftPattern.findFirst({ where: { id: pedido.padrao, organizationId: a.organizationId } });
+        if (!modelo) throw new Erro(404, PADRAO_NAO_ENCONTRADO);
+        if (!modelo.active) throw new Recusa("Este padrão está desativado.");
+      }
       const criada = await prisma.$transaction((tx) =>
         this.criarComGrade(tx, a, {
           est,
           sec,
           mes: pedido.mes,
-          patternId: modelo.id,
-          padrao: padraoDoBanco(modelo),
+          patternId: modelo?.id ?? null,
+          padrao: modelo ? padraoDoBanco(modelo) : "5X2",
           pessoas: pedido.pessoas,
           trabalhaFeriado: pedido.trabalhaFeriado,
           coberturaMinima: pedido.coberturaMinima,
@@ -530,14 +641,15 @@ class FerramentaEscalaController {
       sec: { id: string } | null;
       mes: string;
       patternId: string | null;
-      padrao: Padrao;
+      /** "5X2": a 5x2 pelas regras de folga, lida do cadastro de agora. [5x2-2] */
+      padrao: Padrao | "5X2";
       pessoas: { id: string; defasagem: number | null }[];
       trabalhaFeriado: boolean;
       coberturaMinima: number | null;
       copiadoDe: string | null;
     },
   ) {
-    const offs = defasagens(d.pessoas, tamanhoDoCiclo(d.padrao));
+    const offs = defasagens(d.pessoas, d.padrao === "5X2" ? 1 : tamanhoDoCiclo(d.padrao));
     const candidatos = new Map((await this.candidatos(a.organizationId, d.est.id, d.sec?.id ?? null)).map((c) => [c.id, c]));
     const fora = d.pessoas.find((p) => !candidatos.has(p.id));
     if (fora) throw new Recusa("Há pessoa fora da filial ou do setor, desligada ou de outra empresa.");
@@ -546,14 +658,12 @@ class FerramentaEscalaController {
     const calendario = await holidayCalendarFor(a.organizationId, d.est.id);
     const afastamentos = await afastamentosAprovados(prisma, a.organizationId, d.mes, fichas);
     const pessoas: PessoaDaGrade[] = fichas.map((f, i) => ({ profileId: f.id, defasagem: offs[i], desligadoEm: null }));
-    const celulas = gerarGrade({
-      mes: d.mes,
-      padrao: d.padrao,
-      pessoas,
-      calendario,
-      afastamentos: afastamentos as Afastamento[],
-      trabalhaFeriado: d.trabalhaFeriado,
-    });
+    const padrao: PadraoGuardado =
+      d.padrao === "5X2"
+        ? await cadastro5x2(tx, a.organizationId, fichas.map((f) => ({ id: f.id, jobRoleId: f.jobRoleId, funcao: f.jobRole?.name ?? null })))
+        : d.padrao;
+    const comum = { mes: d.mes, pessoas, calendario, afastamentos: afastamentos as Afastamento[], trabalhaFeriado: d.trabalhaFeriado };
+    const celulas = e5x2(padrao) ? gerarGrade5x2({ ...comum, padrao: padrao as Padrao5x2 }) : gerarGrade({ ...comum, padrao: padrao as Padrao });
 
     const escala = await tx.schedule.create({
       data: {
@@ -562,7 +672,7 @@ class FerramentaEscalaController {
         sectorId: d.sec?.id ?? null,
         month: d.mes,
         patternId: d.patternId,
-        patternSnapshot: d.padrao as unknown as Prisma.InputJsonValue,
+        patternSnapshot: padrao as unknown as Prisma.InputJsonValue,
         worksHolidays: d.trabalhaFeriado,
         minCoverage: d.coberturaMinima,
         slot: `${d.est.id}:${d.sec?.id ?? "*"}:${d.mes}`,
@@ -574,7 +684,7 @@ class FerramentaEscalaController {
       data: pessoas.map((p, i) => ({ scheduleId: escala.id, profileId: p.profileId, order: i, cycleOffset: p.defasagem })),
     });
     await tx.scheduleAssignment.createMany({
-      data: celulas.map((c) => ({ scheduleId: escala.id, profileId: c.profileId, day: c.dia, type: c.tipo, updatedById: a.userId })),
+      data: celulas.map((c) => ({ scheduleId: escala.id, profileId: c.profileId, day: c.dia, ...dadosDaCelula(c), updatedById: a.userId })),
     });
     const auditoria = {
       organizationId: a.organizationId,
@@ -586,7 +696,7 @@ class FerramentaEscalaController {
         filial: d.est.id,
         setor: d.sec?.id ?? null,
         mes: d.mes,
-        padrao: d.padrao,
+        padrao,
         pessoas: pessoas.map((p) => ({ id: p.profileId, defasagem: p.defasagem })),
         trabalha_feriado: d.trabalhaFeriado,
         cobertura_minima: d.coberturaMinima,
@@ -624,7 +734,9 @@ class FerramentaEscalaController {
         where: { scheduleId: e.id },
         orderBy: [{ day: "asc" }],
       });
-      const [calendario, regras, afastamentos, outras] = await Promise.all([
+      const { primeiro, ultimo } = limitesDoMes(e.month);
+      const QUATORZE_DIAS = 14 * 86_400_000;
+      const [calendario, regras, afastamentos, outras, vizinhas, jornada] = await Promise.all([
         holidayCalendarFor(a.organizationId, e.establishmentId),
         regrasDa(a.organizationId),
         publicada
@@ -646,6 +758,20 @@ class FerramentaEscalaController {
             schedule: { select: { establishment: { select: { name: true } }, sector: { select: { name: true } } } },
           },
         }),
+        // As células das outras escalas da mesma pessoa, até 14 dias antes e depois do mês: a conta atravessa o mês. [5x2-2]
+        prisma.scheduleAssignment.findMany({
+          where: {
+            profileId: { in: membros.map((m) => m.profileId) },
+            scheduleId: { not: e.id },
+            member: { schedule: { organizationId: a.organizationId } },
+            OR: [
+              { day: { gte: new Date(primeiro.getTime() - QUATORZE_DIAS), lt: primeiro } },
+              { day: { gt: ultimo, lte: new Date(ultimo.getTime() + QUATORZE_DIAS) } },
+            ],
+          },
+          select: { profileId: true, day: true, type: true, startTime: true, endTime: true, breakMinutes: true },
+        }),
+        jornadaDa(a.organizationId),
       ]);
       const nomeDaEscala = (s: { establishment: { name: string }; sector: { name: string } | null }) =>
         s.sector ? `${s.establishment.name} — ${s.sector.name}` : s.establishment.name;
@@ -653,14 +779,38 @@ class FerramentaEscalaController {
         ...m,
         outrasEscalas: outras.filter((o) => o.profileId === m.profileId).map((o) => nomeDaEscala(o.schedule)),
       }));
+      const daGrade = (c: { profileId: string; day: Date; type: string; startTime: string | null; endTime: string | null; breakMinutes: number | null }) => ({
+        profileId: c.profileId,
+        dia: c.day,
+        tipo: c.type as TipoDeDia,
+        inicio: c.startTime,
+        fim: c.endTime,
+        intervalo: c.breakMinutes,
+      });
+      const grade = celulas.map(daGrade);
+      const daVizinha = vizinhas.map(daGrade);
       const avaliacao = avaliarGrade({
         mes: e.month,
         pessoas,
-        celulas: celulas.map((c) => ({ profileId: c.profileId, dia: c.day, tipo: c.type as TipoDeDia, inicio: c.startTime, fim: c.endTime })),
+        celulas: grade,
         minutosDoPadrao: padrao.minutosPorDia,
         regras,
         coberturaMinima: e.minCoverage,
+        vizinhas: daVizinha,
       });
+      const do5x2 = e5x2(padrao) ? (padrao as Padrao5x2) : null;
+      const alertas = [
+        ...avaliacao.alertas,
+        ...(do5x2 ? alertasDoCadastro(e.month, membros.map((m) => m.profileId), do5x2) : []),
+        ...alertasDaJornada({
+          mes: e.month,
+          pessoas: membros,
+          celulas: grade,
+          vizinhas: daVizinha,
+          jornada,
+          cargaSemanal: (id) => do5x2?.pessoas?.[id]?.cargaSemanal ?? null,
+        }),
+      ];
       const feriados = feriadosDoMes(e.month, calendario);
       const tipoDoAfastamento = (profileId: string, dia: Date) => {
         const t = dia.getTime();
@@ -702,11 +852,12 @@ class FerramentaEscalaController {
               tipo: c.type,
               inicio: c.startTime,
               fim: c.endTime,
+              intervalo: c.breakMinutes,
               observacao: observacao(c),
               manual: c.manual,
               ...(c.type === "LEAVE" && !publicada ? { afastamento: tipoDoAfastamento(c.profileId, c.day) } : {}),
             })),
-          ...(impressao ? {} : { regras: regrasParaSaida(regras), ...avaliacao }),
+          ...(impressao ? {} : { regras: regrasParaSaida(regras), ...avaliacao, alertas }),
         },
       });
     } catch (err) {
@@ -740,20 +891,28 @@ class FerramentaEscalaController {
           e.month,
           membros.map((m) => ({ id: m.profileId, userId: m.userId })),
         );
-        const celulas = gerarGrade({
+        // A 5x2 relê o cadastro de agora (o cadastro é a fonte); o padrão semanal ou em ciclo continua congelado. [5x2-2]
+        const congelado = padraoCongelado(e.patternSnapshot);
+        const padrao: PadraoGuardado = e5x2(congelado)
+          ? await cadastro5x2(tx, a.organizationId, membros.map((m) => ({ id: m.profileId, jobRoleId: m.jobRoleId, funcao: m.funcao })))
+          : congelado;
+        const comum = {
           mes: e.month,
-          padrao: padraoCongelado(e.patternSnapshot),
           pessoas: membros,
           calendario,
           afastamentos: afastamentos as Afastamento[],
           trabalhaFeriado: e.worksHolidays,
           manuais: new Set(manuais.map((c) => chaveDaCelula(c.profileId, c.day))),
-        });
+        };
+        const celulas = e5x2(padrao) ? gerarGrade5x2({ ...comum, padrao: padrao as Padrao5x2 }) : gerarGrade({ ...comum, padrao: padrao as Padrao });
         await tx.scheduleAssignment.deleteMany({ where: { scheduleId: e.id, OR: [{ manual: false }, { id: { in: foraIds } }] } });
         await tx.scheduleAssignment.createMany({
-          data: celulas.map((c) => ({ scheduleId: e.id, profileId: c.profileId, day: c.dia, type: c.tipo, updatedById: a.userId })),
+          data: celulas.map((c) => ({ scheduleId: e.id, profileId: c.profileId, day: c.dia, ...dadosDaCelula(c), updatedById: a.userId })),
         });
-        await tx.schedule.update({ where: { id: e.id }, data: { updatedById: a.userId } });
+        await tx.schedule.update({
+          where: { id: e.id },
+          data: { updatedById: a.userId, ...(e5x2(padrao) ? { patternSnapshot: padrao as unknown as Prisma.InputJsonValue } : {}) },
+        });
         return { manuais: manuais.length, fora: foraIds.length };
       });
       await writeAudit({
@@ -791,10 +950,12 @@ class FerramentaEscalaController {
         });
         for (const c of lote) {
           const dados = { type: c.tipo, startTime: c.inicio, endTime: c.fim, note: c.observacao, manual: true, updatedById: a.userId };
+          // O almoço do turno fica enquanto a célula tem horário; sem horário, sai. [5x2-2]
+          const almoco = c.inicio && c.fim ? {} : { breakMinutes: null };
           await tx.scheduleAssignment.upsert({
             where: { scheduleId_profileId_day: { scheduleId: e.id, profileId: c.pessoa, day: c.dia } },
             create: { scheduleId: e.id, profileId: c.pessoa, day: c.dia, ...dados },
-            update: dados,
+            update: { ...dados, ...almoco },
           });
         }
         await tx.schedule.update({ where: { id: e.id }, data: { updatedById: a.userId } });
@@ -888,6 +1049,7 @@ class FerramentaEscalaController {
               padrao: padraoCongelado(e.patternSnapshot).nome,
               pessoas: membros.map((m) => ({ profileId: m.profileId, nome: m.nome, desligadoEm: m.desligadoEm })),
               celulas: celulas.map((c) => ({ profileId: c.profileId, dia: c.day, tipo: c.type as TipoDeDia, inicio: c.startTime, fim: c.endTime })),
+              turnos: turnosDoSnapshot(padraoCongelado(e.patternSnapshot)),
             }),
             happensAt: null,
             expiresAt: null,
@@ -975,7 +1137,7 @@ class FerramentaEscalaController {
           sec,
           mes: pedido.mes,
           patternId: origem.patternId,
-          padrao: padraoCongelado(origem.patternSnapshot),
+          padrao: ((p) => (e5x2(p) ? ("5X2" as const) : (p as Padrao)))(padraoCongelado(origem.patternSnapshot)),
           pessoas: pedido.pessoas,
           trabalhaFeriado: origem.worksHolidays,
           coberturaMinima: pedido.coberturaMinima === undefined ? origem.minCoverage : pedido.coberturaMinima,

@@ -164,6 +164,8 @@ export type CelulaDaGrade = {
   tipo: TipoDeDia;
   inicio: string | null;
   fim: string | null;
+  /** O almoço do turno, em minutos; sai das horas do dia. [5x2-2] */
+  intervalo?: number | null;
 };
 
 export type Regras = {
@@ -178,13 +180,14 @@ const minutosDoHorario = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.sl
 
 /**
  * Os minutos de um dia de trabalho. Com início e fim, a duração da célula,
- * atravessando a meia-noite quando o fim vem antes do início; sem horário, o
- * padrão; sem os dois, null ("sem horas"). [E5]
+ * atravessando a meia-noite quando o fim vem antes do início, menos o almoço
+ * guardado na célula; sem horário, o padrão; sem os dois, null ("sem
+ * horas"). [E5] [5x2-2]
  */
-export function minutosDoDia(c: Pick<CelulaDaGrade, "inicio" | "fim">, minutosDoPadrao: number | null): number | null {
+export function minutosDoDia(c: Pick<CelulaDaGrade, "inicio" | "fim" | "intervalo">, minutosDoPadrao: number | null): number | null {
   if (c.inicio && c.fim) {
     const d = minutosDoHorario(c.fim) - minutosDoHorario(c.inicio);
-    return d > 0 ? d : d + 1440;
+    return (d > 0 ? d : d + 1440) - (c.intervalo ?? 0);
   }
   return minutosDoPadrao;
 }
@@ -203,6 +206,8 @@ export function avaliarGrade(e: {
   minutosDoPadrao: number | null;
   regras: Regras;
   coberturaMinima: number | null;
+  /** As células das outras escalas da mesma pessoa, até 14 dias antes e depois do mês. [5x2-2] */
+  vizinhas?: CelulaDaGrade[];
 }) {
   const dias = diasDoMes(e.mes);
   const porChave = new Map(e.celulas.map((c) => [chave(c.profileId, c.dia), c]));
@@ -234,31 +239,10 @@ export function avaliarGrade(e: {
   }));
 
   for (const p of e.pessoas) {
-    // Dias seguidos de trabalho: dia sem célula, folga e afastamento interrompem.
+    // Dias seguidos de trabalho: dia sem célula, folga e afastamento interrompem. Com as
+    // escalas vizinhas, a sequência atravessa o mês. [5x2-2]
     if (e.regras.maxDiasSeguidos !== null) {
-      let seguidos = 0;
-      let inicio: Date | null = null;
-      let avisado = false;
-      for (const dia of dias) {
-        if (trabalha(celulaDe(p, dia)?.tipo)) {
-          if (seguidos === 0) {
-            inicio = dia;
-            avisado = false;
-          }
-          seguidos++;
-          if (seguidos > e.regras.maxDiasSeguidos && !avisado) {
-            avisado = true;
-            alertas.push({
-              tipo: "DIAS_SEGUIDOS",
-              pessoa: p.profileId,
-              dia: diaTexto(inicio!),
-              mensagem: `Mais de ${e.regras.maxDiasSeguidos} dias seguidos de trabalho a partir de ${ddmm(inicio!)} (contados só dentro do mês).`,
-            });
-          }
-        } else {
-          seguidos = 0;
-        }
-      }
+      alertas.push(...diasSeguidos({ mes: e.mes, pessoa: p, celulas: e.celulas, vizinhas: e.vizinhas ?? [], max: e.regras.maxDiasSeguidos }));
     }
     // Domingos trabalhados seguidos.
     if (e.regras.maxDomingosSeguidos !== null) {
@@ -337,6 +321,51 @@ export function avaliarGrade(e: {
   }
 
   return { resumo: { pessoas: e.pessoas.length, dias: dias.length, por_pessoa: porPessoa, por_dia: porDia }, alertas };
+}
+
+/**
+ * Dias seguidos de trabalho de uma pessoa. Fora do mês, só contam os dias com
+ * célula de escala vizinha; o alerta sai só para a sequência que tem dia no
+ * mês, uma vez por sequência. [5x2-2]
+ */
+export function diasSeguidos(e: { mes: string; pessoa: PessoaDaGrade; celulas: CelulaDaGrade[]; vizinhas: CelulaDaGrade[]; max: number }): Alerta[] {
+  const dias = diasDoMes(e.mes);
+  const primeiro = dias[0].getTime();
+  const ultimo = dias[dias.length - 1].getTime();
+  const p = e.pessoa;
+  const tipoDe = new Map<number, TipoDeDia>();
+  for (const c of e.vizinhas) {
+    const t = c.dia.getTime();
+    if (c.profileId === p.profileId && (t < primeiro || t > ultimo)) tipoDe.set(t, c.tipo);
+  }
+  for (const c of e.celulas) if (c.profileId === p.profileId && !foraDaEscala(p, c.dia)) tipoDe.set(c.dia.getTime(), c.tipo);
+  const comVizinhas = e.vizinhas.some((c) => c.profileId === p.profileId);
+  const alertas: Alerta[] = [];
+  let seguidos = 0;
+  let inicio = 0;
+  let avisado = false;
+  for (let t = primeiro - 14 * DIA_MS; t <= ultimo + 14 * DIA_MS; t += DIA_MS) {
+    if (!trabalha(tipoDe.get(t))) {
+      seguidos = 0;
+      continue;
+    }
+    if (seguidos === 0) {
+      inicio = t;
+      avisado = false;
+    }
+    seguidos++;
+    if (seguidos > e.max && !avisado && t >= primeiro && inicio <= ultimo) {
+      avisado = true;
+      const d = new Date(inicio);
+      alertas.push({
+        tipo: "DIAS_SEGUIDOS",
+        pessoa: p.profileId,
+        dia: diaTexto(d),
+        mensagem: `Mais de ${e.max} dias seguidos de trabalho a partir de ${ddmm(d)} (${comVizinhas ? "contando as escalas dos meses vizinhos" : "contados só dentro do mês"}).`,
+      });
+    }
+  }
+  return alertas;
 }
 
 // ---------------------------------------------------------------- validar
@@ -424,13 +453,15 @@ export function validarRegras(raw: unknown): Regras {
   };
 }
 
-const CHAVES_DA_ESCALA = ["filial", "setor", "mes", "padrao", "pessoas", "trabalha_feriado", "cobertura_minima"] as const;
+const CHAVES_DA_ESCALA = ["filial", "setor", "mes", "padrao", "geracao", "pessoas", "trabalha_feriado", "cobertura_minima"] as const;
 
 export type PedidoDeEscala = {
   filial: string;
   setor: string | null;
   mes: string;
-  padrao: string;
+  /** null quando a geração é a 5x2 pelas regras de folga. [5x2-2] */
+  padrao: string | null;
+  geracao: "5X2" | null;
   pessoas: { id: string; defasagem: number | null }[];
   trabalhaFeriado: boolean;
   coberturaMinima: number | null;
@@ -468,7 +499,11 @@ export function validarPedidoDeEscala(raw: unknown): PedidoDeEscala {
   if (!id(raw.filial)) throw new Recusa("Escolha a filial.");
   if (raw.setor !== undefined && raw.setor !== null && !id(raw.setor)) throw new Recusa("Setor inválido.");
   if (!lerMes(raw.mes)) throw new Recusa("Mês inválido: use AAAA-MM.");
-  if (!id(raw.padrao)) throw new Recusa("Escolha o padrão.");
+  const geracao = raw.geracao === undefined || raw.geracao === null ? null : raw.geracao;
+  if (geracao !== null && geracao !== "5X2") throw new Recusa("Geração inválida: use 5X2, ou nada.");
+  if (geracao === "5X2") {
+    if (raw.padrao !== undefined && raw.padrao !== null) throw new Recusa("A 5x2 pelas regras de folga não usa padrão.");
+  } else if (!id(raw.padrao)) throw new Recusa("Escolha o padrão.");
   if (typeof raw.trabalha_feriado !== "boolean") throw new Recusa("Diga se a filial trabalha em feriado.");
   const cob = validarCobertura(raw.cobertura_minima);
   const pessoas = validarPessoas(raw.pessoas);
@@ -476,7 +511,8 @@ export function validarPedidoDeEscala(raw: unknown): PedidoDeEscala {
     filial: raw.filial as string,
     setor: (raw.setor ?? null) as string | null,
     mes: raw.mes as string,
-    padrao: raw.padrao as string,
+    padrao: geracao === "5X2" ? null : (raw.padrao as string),
+    geracao,
     pessoas,
     trabalhaFeriado: raw.trabalha_feriado,
     coberturaMinima: cob,
@@ -652,6 +688,8 @@ export function corpoDoAviso(e: {
   padrao: string;
   pessoas: { profileId: string; nome: string; desligadoEm: Date | null }[];
   celulas: Pick<CelulaDaGrade, "profileId" | "dia" | "tipo" | "inicio" | "fim">[];
+  /** O turno de cada pessoa (5x2): dito uma vez, e o horário dele não vira "horário especial". [5x2-2] */
+  turnos?: Record<string, { entrada: string; saida: string } | null>;
 }): string {
   const linhas: string[] = [];
   const onde = `${escaparMarkdown(e.filial)}${e.setor ? `, setor ${escaparMarkdown(e.setor)}` : ""}`;
@@ -664,8 +702,10 @@ export function corpoDoAviso(e: {
       const dias = minhas.filter((c) => c.tipo === tipo).map((c) => c.dia.getUTCDate());
       if (dias.length > 0) partes.push(`${rotulo} ${diasPorExtenso(dias)}`);
     }
+    const turno = e.turnos?.[p.profileId] ?? null;
+    if (turno) partes.unshift(`turno ${turno.entrada}–${turno.saida}`);
     const especiais = minhas
-      .filter((c) => c.inicio && c.fim)
+      .filter((c) => c.inicio && c.fim && !(turno && c.inicio === turno.entrada && c.fim === turno.saida))
       .sort((a, b) => a.dia.getTime() - b.dia.getTime())
       .map((c) => `${String(c.dia.getUTCDate()).padStart(2, "0")} (${c.inicio}–${c.fim})`);
     if (especiais.length > 0) partes.push(`horário especial ${especiais.join(", ")}`);

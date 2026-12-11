@@ -4,7 +4,7 @@ import { fetchEscalaParaImprimir, type EscalaParaImprimir } from "@/api/ferramen
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/Button";
 import { LoadingState } from "@/components/LoadingState";
-import { AVISO_DE_APOIO, INICIAL_DO_DIA, TIPOS, descricaoDoPadrao, mesPorExtenso, rotuloNaLegenda, siglaDoTipo } from "@/lib/escala";
+import { AVISO_DE_APOIO, INICIAL_DO_DIA, TIPOS, descricaoDoPadrao, horarioEspecial, mesPorExtenso, rotuloNaLegenda, siglaDoTipo } from "@/lib/escala";
 import { formatDay } from "@/lib/labels";
 import "./document-view.css";
 import "./escala.css";
@@ -46,9 +46,14 @@ export function EscalaImpressaoPage() {
 
   const especiais = escala.pessoas.flatMap((p) =>
     escala.celulas
-      .filter((c) => c.pessoa === p.id && c.inicio && c.fim)
+      .filter((c) => c.pessoa === p.id && horarioEspecial(c, escala.padrao))
       .map((c) => `${p.nome}, ${c.dia.slice(8, 10)}: ${c.inicio}–${c.fim}`),
   );
+  /* Na 5x2, o turno de cada pessoa fica ao lado do nome; o "*" é só o horário diferente dele. [5x2-2] */
+  const turnoDe = (id: string) => {
+    const t = escala.padrao.tipo === "FIVE_TWO" ? escala.padrao.pessoas?.[id]?.turno ?? null : null;
+    return t ? `${t.entrada}–${t.saida}` : null;
+  };
   const onde = [escala.filial.name, escala.setor ? `setor ${escala.setor.name}` : null].filter(Boolean).join(" · ");
   const colunas = escala.dias.length + 1;
 
@@ -104,6 +109,7 @@ export function EscalaImpressaoPage() {
             <tr key={p.id}>
               <th scope="row" className="escala-impressao-nome">
                 {p.nome}
+                {turnoDe(p.id) && <span className="muted"> · {turnoDe(p.id)}</span>}
               </th>
               {escala.dias.map((d) => {
                 const fora = Boolean(p.desligado_em && d.dia > p.desligado_em);
@@ -111,7 +117,7 @@ export function EscalaImpressaoPage() {
                 return (
                   <td key={d.dia} className={`${d.dia_da_semana === 0 ? "escala-domingo" : ""} ${c && !fora ? `escala-${c.tipo}` : ""}`}>
                     {fora || !c ? "—" : siglaDoTipo(c.tipo)}
-                    {!fora && c?.inicio && c.fim ? "*" : ""}
+                    {!fora && c && horarioEspecial(c, escala.padrao) ? "*" : ""}
                   </td>
                 );
               })}

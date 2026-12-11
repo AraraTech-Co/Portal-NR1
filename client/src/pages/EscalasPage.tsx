@@ -17,7 +17,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
 import { AprendaComoFazer } from "@/components/AprendaComoFazer";
-import { AVISO_DE_APOIO, descricaoDoPadrao, mesPorExtenso, proximoMes } from "@/lib/escala";
+import { AVISO_DE_APOIO, DESCRICAO_DO_5X2, NOME_DO_5X2, OPCAO_5X2, descricaoDoPadrao, mesPorExtenso, proximoMes } from "@/lib/escala";
 import { useModuleAccess } from "@/lib/module-access";
 import "@/components/data-table.css";
 import "./escala.css";
@@ -161,23 +161,14 @@ function NovaEscala() {
   }, [filial, setor]);
 
   useEffect(() => {
-    if (padroes && !padroes.some((p) => p.id === padrao)) setPadrao(padroes[0]?.id ?? "");
+    if (padroes && padrao !== OPCAO_5X2 && !padroes.some((p) => p.id === padrao)) setPadrao(padroes[0]?.id ?? OPCAO_5X2);
   }, [padroes, padrao]);
 
   const escolhido = padroes?.find((p) => p.id === padrao) ?? null;
   const tamanho = escolhido?.tipo === "CYCLE" && escolhido.ciclo ? escolhido.ciclo.length : 1;
+  const pela5x2 = padrao === OPCAO_5X2;
   const selecionadas = useMemo(() => (pessoas ?? []).filter((p) => marcadas[p.id]), [pessoas, marcadas]);
 
-  if (padroes && padroes.length === 0) {
-    return (
-      <section className="form-section">
-        <h2>Nova escala</h2>
-        <p className="muted">
-          Nenhum padrão ativo. Crie os padrões em <Link to="/escalas/configuracao">Padrões e regras</Link>.
-        </p>
-      </section>
-    );
-  }
 
   async function gerar() {
     setEnviando(true);
@@ -187,8 +178,11 @@ function NovaEscala() {
         filial,
         setor: setor || null,
         mes,
-        padrao,
-        pessoas: selecionadas.map((p) => ({ id: p.id, defasagem: defasagem[p.id] === undefined || defasagem[p.id] === "" ? null : Number(defasagem[p.id]) })),
+        ...(pela5x2 ? { geracao: OPCAO_5X2 } : { padrao }),
+        pessoas: selecionadas.map((p) => ({
+          id: p.id,
+          defasagem: pela5x2 || defasagem[p.id] === undefined || defasagem[p.id] === "" ? null : Number(defasagem[p.id]),
+        })),
         trabalha_feriado: trabalhaFeriado,
         cobertura_minima: cobertura === "" ? null : Number(cobertura),
       });
@@ -238,8 +232,14 @@ function NovaEscala() {
                 {p.nome}
               </option>
             ))}
+            <option value={OPCAO_5X2}>{NOME_DO_5X2}</option>
           </select>
           {escolhido && <span className="muted">{descricaoDoPadrao(escolhido)}</span>}
+          {pela5x2 && (
+            <span className="muted">
+              {DESCRICAO_DO_5X2}. O cadastro fica em <Link to="/escalas/configuracao">Padrões e regras</Link>.
+            </span>
+          )}
         </label>
         <label className="form-field">
           <RotuloDoCampo ajuda={ajuda.cobertura}>Cobertura mínima por dia (opcional)</RotuloDoCampo>

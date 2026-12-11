@@ -328,7 +328,7 @@ export function EscalaPage() {
 
       <section className="form-section">
         <h2>Alertas</h2>
-        <p className="muted">{AVISO_DAS_REGRAS} Contam só os dias deste mês.</p>
+        <p className="muted">{AVISO_DAS_REGRAS} Os dias seguidos e os descansos contam também as escalas da pessoa nos meses vizinhos.</p>
         {escala.alertas.length === 0 && <p>Nenhum alerta com as regras atuais.</p>}
         {alertasGerais.length > 0 && (
           <ul className="escala-alertas">
