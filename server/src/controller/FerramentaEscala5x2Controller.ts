@@ -1,0 +1,507 @@
+import { Prisma } from "@prisma/client";
+import { Request, Response } from "express";
+import prisma from "../model/prisma";
+import { writeAudit } from "../helper/audit";
+import { Recusa } from "../helper/checklist-de-desligamento";
+import {
+  CHAVES_DO_TURNO,
+  FICHAS_POR_PAGINA,
+  MAX_FUNCOES,
+  TURNOS_DE_REFERENCIA,
+  dataTexto,
+  folgaFixaQueVale,
+  horasDoTurno,
+  validarFicha,
+  validarJornada,
+  validarRegraDeFolga,
+  validarTurno,
+  type Jornada,
+} from "../helper/escala-5x2";
+import type { AuthRequest } from "../types/auth";
+import { responderErroInesperado } from "../helper/falha";
+
+/**
+ * Escala 5x2, cadastro (fatia 5x2-1): turnos da loja, folga por função,
+ * ficha de escala e parâmetros da jornada. A empresa é sempre a do ator; a
+ * loja, a função, o turno e a pessoa de outra empresa dão 404. Só grava nas
+ * tabelas desta fatia e nas colunas novas do `ScheduleRuleSet`. [5x2-1]
+ */
+
+class Erro extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const FILIAL_NAO_ENCONTRADA = "Filial não encontrada.";
+const TURNO_NAO_ENCONTRADO = "Turno não encontrado.";
+const FUNCAO_NAO_ENCONTRADA = "Função não encontrada nesta filial.";
+const PESSOA_NAO_ENCONTRADA = "Pessoa não encontrada.";
+const NOME_REPETIDO = "Já existe um turno ativo com este nome nesta loja.";
+
+function fail(res: Response, err: unknown) {
+  if (err instanceof Erro) return void res.status(err.status).json({ message: err.message });
+  if (err instanceof Recusa) return void res.status(400).json({ message: err.message });
+  responderErroInesperado(res, err);
+}
+
+const ator = (req: Request) => (req as AuthRequest).actor!;
+
+type TurnoDoBanco = Prisma.ShiftDefinitionGetPayload<object>;
+const turnoParaSaida = (t: TurnoDoBanco) => {
+  const h = horasDoTurno({ entrada: t.start, saida: t.end, almocoMinutos: t.breakMinutes });
+  return {
+    id: t.id,
+    filial: t.establishmentId,
+    nome: t.name,
+    entrada: t.start,
+    saida: t.end,
+    almoco_minutos: t.breakMinutes,
+    ativo: t.active,
+    presenca_minutos: h.presenca,
+    trabalho_minutos: h.trabalho,
+  };
+};
+
+const regraParaSaida = (r: { fixedDayOff: number | null; sundayMode: string; complementDays: number[] }) => ({
+  folga_fixa: r.fixedDayOff,
+  domingo: r.sundayMode,
+  dias_complementares: r.complementDays,
+});
+
+const jornadaParaSaida = (j: Jornada) => ({
+  nome: "Parâmetros da jornada — A VALIDAR PELO RH",
+  descanso_entre_jornadas_minutos: j.descansoEntreJornadas,
+  descanso_semanal_minutos: j.descansoSemanal,
+  minutos_por_dia: j.minutosPorDia,
+  domingo_ancora: dataTexto(j.domingoAncora),
+});
+
+const SEM_JORNADA: Jornada = { descansoEntreJornadas: null, descansoSemanal: null, minutosPorDia: null, domingoAncora: null };
+
+async function jornadaDa(organizationId: string): Promise<Jornada> {
+  const r = await prisma.scheduleRuleSet.findUnique({ where: { organizationId } });
+  if (!r) return SEM_JORNADA;
+  return {
+    descansoEntreJornadas: r.minRestBetweenShiftsMinutes,
+    descansoSemanal: r.minWeeklyRestMinutes,
+    minutosPorDia: r.dailyMinutes,
+    domingoAncora: r.sundayAnchor,
+  };
+}
+
+/** Filial da empresa e não arquivada. */
+async function filialDa(organizationId: string, filial: unknown) {
+  if (typeof filial !== "string" || !filial) throw new Recusa("Escolha a filial.");
+  const est = await prisma.establishment.findFirst({ where: { id: filial, organizationId, archivedAt: null }, select: { id: true } });
+  if (!est) throw new Erro(404, FILIAL_NAO_ENCONTRADA);
+  return est.id;
+}
+
+/** Outro turno ativo com o mesmo nome na loja, sem diferença de maiúscula. */
+async function nomeRepetido(establishmentId: string, nome: string, menos?: string) {
+  const outro = await prisma.shiftDefinition.findFirst({
+    where: { establishmentId, active: true, name: { equals: nome, mode: "insensitive" }, ...(menos ? { id: { not: menos } } : {}) },
+    select: { id: true },
+  });
+  return outro !== null;
+}
+
+class FerramentaEscala5x2Controller {
+  // ---------------------------------------------------------------- turnos
+
+  async listarTurnos(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const filial = await filialDa(a.organizationId, req.query.filial);
+      const turnos = await prisma.shiftDefinition.findMany({
+        where: { organizationId: a.organizationId, establishmentId: filial },
+        orderBy: [{ active: "desc" }, { start: "asc" }, { name: "asc" }],
+      });
+      res.json({ turnos: turnos.map(turnoParaSaida) });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  async criarTurno(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const b = req.body;
+      if (typeof b !== "object" || b === null || Array.isArray(b)) throw new Recusa("Corpo inválido.");
+      const { filial: f, ...resto } = b as Record<string, unknown>;
+      const filial = await filialDa(a.organizationId, f);
+      const t = validarTurno(resto);
+      if (t.ativo && (await nomeRepetido(filial, t.nome))) throw new Erro(409, NOME_REPETIDO);
+      const criado = await prisma.shiftDefinition.create({
+        data: {
+          organizationId: a.organizationId,
+          establishmentId: filial,
+          name: t.nome,
+          start: t.entrada,
+          end: t.saida,
+          breakMinutes: t.almocoMinutos,
+          active: t.ativo,
+          createdById: a.userId,
+        },
+      });
+      const saida = turnoParaSaida(criado);
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SHIFT_DEFINITION_CREATED",
+        entityType: "ShiftDefinition",
+        entityId: criado.id,
+        after: saida,
+      });
+      res.status(201).json({ turno: saida });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** Os turnos de referência do PRD que a loja ainda não tem ativos, pelo nome. */
+  async criarTurnosDeReferencia(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const b = req.body;
+      if (typeof b !== "object" || b === null || Array.isArray(b)) throw new Recusa("Corpo inválido.");
+      const filial = await filialDa(a.organizationId, (b as Record<string, unknown>).filial);
+      const ativos = await prisma.shiftDefinition.findMany({ where: { establishmentId: filial, active: true }, select: { name: true } });
+      const nomes = new Set(ativos.map((t) => t.name.toLowerCase()));
+      const faltam = TURNOS_DE_REFERENCIA.filter((t) => !nomes.has(t.nome.toLowerCase()));
+      const criados = await prisma.$transaction(
+        faltam.map((t) =>
+          prisma.shiftDefinition.create({
+            data: {
+              organizationId: a.organizationId,
+              establishmentId: filial,
+              name: t.nome,
+              start: t.entrada,
+              end: t.saida,
+              breakMinutes: t.almocoMinutos,
+              createdById: a.userId,
+            },
+          }),
+        ),
+      );
+      const saida = criados.map(turnoParaSaida);
+      for (const t of saida) {
+        await writeAudit({
+          organizationId: a.organizationId,
+          actorId: a.userId,
+          action: "SHIFT_DEFINITION_CREATED",
+          entityType: "ShiftDefinition",
+          entityId: t.id,
+          after: t,
+          context: { referencia: true },
+        });
+      }
+      res.status(201).json({ turnos: saida });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** Junta o atual com o que mudou e valida o turno inteiro. A loja não muda. */
+  async atualizarTurno(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const b = req.body;
+      if (typeof b !== "object" || b === null || Array.isArray(b)) throw new Recusa("Corpo inválido.");
+      const estranha = Object.keys(b).find((k) => !(CHAVES_DO_TURNO as readonly string[]).includes(k));
+      if (estranha !== undefined) throw new Recusa(`Campo desconhecido: ${estranha}.`);
+      const atual = await prisma.shiftDefinition.findFirst({ where: { id: req.params.id, organizationId: a.organizationId } });
+      if (!atual) throw new Erro(404, TURNO_NAO_ENCONTRADO);
+      const antes = turnoParaSaida(atual);
+      const t = validarTurno({
+        nome: atual.name,
+        entrada: atual.start,
+        saida: atual.end,
+        almoco_minutos: atual.breakMinutes,
+        ativo: atual.active,
+        ...b,
+      });
+      if (t.ativo && (await nomeRepetido(atual.establishmentId, t.nome, atual.id))) throw new Erro(409, NOME_REPETIDO);
+      const salvo = await prisma.shiftDefinition.update({
+        where: { id: atual.id },
+        data: { name: t.nome, start: t.entrada, end: t.saida, breakMinutes: t.almocoMinutos, active: t.ativo, updatedById: a.userId },
+      });
+      const depois = turnoParaSaida(salvo);
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SHIFT_DEFINITION_UPDATED",
+        entityType: "ShiftDefinition",
+        entityId: salvo.id,
+        before: antes,
+        after: depois,
+      });
+      res.json({ turno: depois });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  // ------------------------------------------------------- folga por função
+
+  /** As funções ativas dos setores ativos da filial, com a regra de folga ou nulo. */
+  async listarRegrasDeFolga(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const filial = await filialDa(a.organizationId, req.query.filial);
+      const funcoes = await prisma.jobRole.findMany({
+        where: { organizationId: a.organizationId, archivedAt: null, sector: { establishmentId: filial, archivedAt: null } },
+        select: { id: true, name: true, sector: { select: { name: true } }, regraDeFolga: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: MAX_FUNCOES,
+      });
+      res.json({
+        funcoes: funcoes.map((f) => ({
+          id: f.id,
+          nome: f.name,
+          setor: f.sector.name,
+          regra: f.regraDeFolga ? regraParaSaida(f.regraDeFolga) : null,
+        })),
+      });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  private async funcaoDa(organizationId: string, id: string) {
+    const f = await prisma.jobRole.findFirst({
+      where: { id, organizationId, archivedAt: null },
+      select: { id: true, regraDeFolga: true },
+    });
+    if (!f) throw new Erro(404, "Função não encontrada.");
+    return f;
+  }
+
+  async gravarRegraDeFolga(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const f = await this.funcaoDa(a.organizationId, req.params.funcao);
+      const r = validarRegraDeFolga(req.body);
+      const dados = { fixedDayOff: r.folgaFixa, sundayMode: r.domingo, complementDays: r.diasComplementares };
+      const salvo = await prisma.dayOffRule.upsert({
+        where: { jobRoleId: f.id },
+        create: { organizationId: a.organizationId, jobRoleId: f.id, ...dados, createdById: a.userId },
+        update: { ...dados, updatedById: a.userId },
+      });
+      const depois = regraParaSaida(salvo);
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "DAY_OFF_RULE_UPDATED",
+        entityType: "DayOffRule",
+        entityId: salvo.id,
+        before: f.regraDeFolga ? regraParaSaida(f.regraDeFolga) : null,
+        after: depois,
+        context: { funcao: f.id },
+      });
+      res.json({ regra: depois });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  async removerRegraDeFolga(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const f = await this.funcaoDa(a.organizationId, req.params.funcao);
+      if (!f.regraDeFolga) throw new Erro(404, "Esta função não tem regra de folga.");
+      await prisma.dayOffRule.deleteMany({ where: { id: f.regraDeFolga.id, organizationId: a.organizationId } });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "DAY_OFF_RULE_REMOVED",
+        entityType: "DayOffRule",
+        entityId: f.regraDeFolga.id,
+        before: regraParaSaida(f.regraDeFolga),
+        context: { funcao: f.id },
+      });
+      res.status(204).end();
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  // -------------------------------------------------------- ficha de escala
+
+  /** As pessoas ativas da loja, 50 por página, com a ficha e a folga que vale. */
+  async listarFichas(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const filial = await filialDa(a.organizationId, req.query.filial);
+      const funcao = req.query.funcao;
+      if (funcao !== undefined && (typeof funcao !== "string" || !funcao)) throw new Recusa("Função inválida.");
+      if (typeof funcao === "string") {
+        const existe = await prisma.jobRole.findFirst({
+          where: { id: funcao, organizationId: a.organizationId, sector: { establishmentId: filial } },
+          select: { id: true },
+        });
+        if (!existe) throw new Erro(404, FUNCAO_NAO_ENCONTRADA);
+      }
+      const pagina = req.query.pagina === undefined ? 1 : Number(req.query.pagina);
+      if (!Number.isInteger(pagina) || pagina < 1 || pagina > 10000) throw new Recusa("Página inválida.");
+      const where: Prisma.EmployeeProfileWhereInput = {
+        organizationId: a.organizationId,
+        establishmentId: filial,
+        dismissedAt: null,
+        ...(typeof funcao === "string" ? { jobRoleId: funcao } : {}),
+      };
+      const [total, lista] = await Promise.all([
+        prisma.employeeProfile.count({ where }),
+        prisma.employeeProfile.findMany({
+          where,
+          orderBy: [{ user: { name: "asc" } }, { id: "asc" }],
+          skip: (pagina - 1) * FICHAS_POR_PAGINA,
+          take: FICHAS_POR_PAGINA,
+          select: {
+            id: true,
+            user: { select: { name: true } },
+            jobRole: { select: { id: true, name: true, regraDeFolga: { select: { fixedDayOff: true, sundayMode: true } } } },
+            fichaDeEscala: { include: { shift: { select: { name: true, active: true } } } },
+          },
+        }),
+      ]);
+      res.json({
+        total,
+        pagina,
+        por_pagina: FICHAS_POR_PAGINA,
+        pessoas: lista.map((p) => {
+          const ficha = p.fichaDeEscala;
+          const regra = p.jobRole?.regraDeFolga ?? null;
+          return {
+            id: p.id,
+            nome: p.user.name,
+            funcao: p.jobRole ? { id: p.jobRole.id, nome: p.jobRole.name } : null,
+            domingo_da_funcao: regra?.sundayMode ?? null,
+            folga_fixa: folgaFixaQueVale(ficha, regra),
+            ficha: ficha
+              ? {
+                  carga_semanal_minutos: ficha.weeklyMinutes,
+                  turno: ficha.shiftId ? { id: ficha.shiftId, nome: ficha.shift?.name ?? null, ativo: ficha.shift?.active ?? false } : null,
+                  folga_fixa: ficha.fixedDayOff,
+                  grupo_domingo: ficha.sundayGroup,
+                  restricoes: ficha.restrictions,
+                }
+              : null,
+          };
+        }),
+      });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  async gravarFicha(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const pessoa = await prisma.employeeProfile.findFirst({
+        where: { id: req.params.pessoa, organizationId: a.organizationId, dismissedAt: null },
+        select: { id: true, establishmentId: true, fichaDeEscala: true },
+      });
+      if (!pessoa) throw new Erro(404, PESSOA_NAO_ENCONTRADA);
+      const f = validarFicha(req.body);
+      const atual = pessoa.fichaDeEscala;
+      if (f.turno !== null) {
+        const turno = pessoa.establishmentId
+          ? await prisma.shiftDefinition.findFirst({
+              where: { id: f.turno, organizationId: a.organizationId, establishmentId: pessoa.establishmentId },
+              select: { id: true, active: true },
+            })
+          : null;
+        if (!turno) throw new Recusa("O turno tem de ser da loja da pessoa.");
+        if (!turno.active && turno.id !== atual?.shiftId) throw new Recusa("Este turno está desativado.");
+      }
+      const dados = {
+        weeklyMinutes: f.cargaSemanalMinutos,
+        shiftId: f.turno,
+        fixedDayOff: f.folgaFixa,
+        sundayGroup: f.grupoDomingo,
+        restrictions: f.restricoes,
+      };
+      const salvo = await prisma.scheduleProfile.upsert({
+        where: { profileId: pessoa.id },
+        create: { organizationId: a.organizationId, profileId: pessoa.id, ...dados, createdById: a.userId },
+        update: { ...dados, updatedById: a.userId },
+      });
+      /* A restrição pode ter dado pessoal: a auditoria registra só que mudou. */
+      const resumo = (x: typeof atual) =>
+        x
+          ? { carga_semanal_minutos: x.weeklyMinutes, turno: x.shiftId, folga_fixa: x.fixedDayOff, grupo_domingo: x.sundayGroup, tem_restricoes: x.restrictions !== null }
+          : null;
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_PROFILE_UPDATED",
+        entityType: "ScheduleProfile",
+        entityId: salvo.id,
+        before: resumo(atual),
+        after: resumo(salvo),
+        context: { pessoa: pessoa.id, restricoes_mudaram: (atual?.restrictions ?? null) !== salvo.restrictions },
+      });
+      res.json({
+        ficha: {
+          carga_semanal_minutos: salvo.weeklyMinutes,
+          turno: salvo.shiftId,
+          folga_fixa: salvo.fixedDayOff,
+          grupo_domingo: salvo.sundayGroup,
+          restricoes: salvo.restrictions,
+        },
+      });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  // ---------------------------------------------------- parâmetros da jornada
+
+  async lerJornada(req: Request, res: Response) {
+    try {
+      res.json({ jornada: jornadaParaSaida(await jornadaDa(ator(req).organizationId)) });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** Grava só as colunas da jornada; os limites dos alertas da escala não mudam. */
+  async gravarJornada(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const j = validarJornada(req.body);
+      const antes = await jornadaDa(a.organizationId);
+      const dados = {
+        minRestBetweenShiftsMinutes: j.descansoEntreJornadas,
+        minWeeklyRestMinutes: j.descansoSemanal,
+        dailyMinutes: j.minutosPorDia,
+        sundayAnchor: j.domingoAncora,
+        updatedById: a.userId,
+      };
+      const salvo = await prisma.scheduleRuleSet.upsert({
+        where: { organizationId: a.organizationId },
+        create: { organizationId: a.organizationId, ...dados },
+        update: dados,
+      });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_WORKDAY_RULES_UPDATED",
+        entityType: "ScheduleRuleSet",
+        entityId: salvo.id,
+        before: jornadaParaSaida(antes),
+        after: jornadaParaSaida(j),
+      });
+      res.json({ jornada: jornadaParaSaida(j) });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+}
+
+export default new FerramentaEscala5x2Controller();

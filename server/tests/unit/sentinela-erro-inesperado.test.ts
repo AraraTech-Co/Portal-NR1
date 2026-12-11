@@ -95,6 +95,7 @@ describe("sentinela do erro inesperado", () => {
       "controller/PeopleImportController.ts": 1,
       "controller/FerramentaContratoController.ts": 3,
       "controller/FerramentaDesligamentoController.ts": 2,
+      "controller/FerramentaEscala5x2Controller.ts": 2,
       "controller/FerramentaEscalaController.ts": 2,
       "controller/FerramentaTrilhaController.ts": 1,
       "helper/checklist-de-desligamento.ts": 1,

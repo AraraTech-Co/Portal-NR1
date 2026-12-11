@@ -17,6 +17,7 @@ import { Chip } from "@/components/Chip";
 import { Dialog } from "@/components/Dialog";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
+import { Cadastro5x2, Jornada5x2 } from "./EscalaCadastro5x2";
 import {
   AVISO_DAS_REGRAS,
   AVISO_DE_APOIO,
@@ -67,7 +68,7 @@ export function EscalasConfiguracaoPage() {
 
   return (
     <div className="escala-pagina">
-      <PageHeader title="Padrões e regras da escala" description="Os formatos de escala da empresa e os limites dos alertas." />
+      <PageHeader title="Padrões e regras da escala" description="Os formatos de escala da empresa, os limites dos alertas e o cadastro da escala 5x2 por loja." />
       <p className="escala-aviso">{AVISO_DE_APOIO}</p>
       <div className="form-actions">
         <Link className="btn btn-secondary" to="/escalas">
@@ -161,6 +162,8 @@ export function EscalasConfiguracaoPage() {
       </section>
 
       <Regras podeGravar={canWrite} />
+      <Jornada5x2 podeGravar={canWrite} />
+      <Cadastro5x2 podeGravar={canWrite} />
     </div>
   );
 }

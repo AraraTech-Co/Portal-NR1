@@ -30,6 +30,9 @@
 .escala-campo-curto {
   max-width: 12rem;
 }
+.escala-campo-medio {
+  max-width: 22rem;
+}
 .escala-check {
   display: inline-flex;
   align-items: center;

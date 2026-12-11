@@ -3,6 +3,7 @@ import custo from "../../controller/FerramentaCustoController";
 import rescisao from "../../controller/FerramentaRescisaoController";
 import desligamento from "../../controller/FerramentaDesligamentoController";
 import escala from "../../controller/FerramentaEscalaController";
+import escala5x2 from "../../controller/FerramentaEscala5x2Controller";
 import contrato from "../../controller/FerramentaContratoController";
 import trilha from "../../controller/FerramentaTrilhaController";
 import { verifyModule } from "../../model/lib/Auth";
@@ -71,6 +72,19 @@ router.delete(`${E}/escalas/:id`, escGravar, (req, res) => escala.excluirEscala(
 router.post(`${E}/escalas/:id/publicar`, escGravar, (req, res) => escala.publicar(req, res));
 router.post(`${E}/escalas/:id/rascunho`, escGravar, (req, res) => escala.voltarParaRascunho(req, res));
 router.post(`${E}/escalas/:id/duplicar`, escGravar, (req, res) => escala.duplicar(req, res));
+
+/* Escala 5x2, cadastro: turnos da loja, folga por função, ficha e jornada. [5x2-1] */
+router.get(`${E}/turnos`, escLer, (req, res) => escala5x2.listarTurnos(req, res));
+router.post(`${E}/turnos`, escGravar, (req, res) => escala5x2.criarTurno(req, res));
+router.post(`${E}/turnos/referencia`, escGravar, (req, res) => escala5x2.criarTurnosDeReferencia(req, res));
+router.patch(`${E}/turnos/:id`, escGravar, (req, res) => escala5x2.atualizarTurno(req, res));
+router.get(`${E}/folgas`, escLer, (req, res) => escala5x2.listarRegrasDeFolga(req, res));
+router.put(`${E}/folgas/:funcao`, escGravar, (req, res) => escala5x2.gravarRegraDeFolga(req, res));
+router.delete(`${E}/folgas/:funcao`, escGravar, (req, res) => escala5x2.removerRegraDeFolga(req, res));
+router.get(`${E}/fichas`, escLer, (req, res) => escala5x2.listarFichas(req, res));
+router.put(`${E}/fichas/:pessoa`, escGravar, (req, res) => escala5x2.gravarFicha(req, res));
+router.get(`${E}/jornada`, escLer, (req, res) => escala5x2.lerJornada(req, res));
+router.put(`${E}/jornada`, escGravar, (req, res) => escala5x2.gravarJornada(req, res));
 
 /* Contrato e regimento. "modelos-base" antes de ":id". [F3] */
 const C = "/api/ferramentas/contrato";

@@ -142,3 +142,64 @@ export const duplicarEscala = (
   corpo: { mes: string; pessoas: { id: string; defasagem: number | null }[]; cobertura_minima?: number | null },
 ) => request<{ escala: { id: string } }>(`${E}/escalas/${id(escala)}/duplicar`, json("POST", corpo));
 export const excluirEscala = (escala: string) => request<{ ok: true }>(`${E}/escalas/${id(escala)}`, { method: "DELETE" });
+
+// ------------------------------------------------ escala 5x2, cadastro [5x2-1]
+
+export type ModoDeDomingo = "FIXED_OFF" | "ALTERNATE" | "WORKS";
+
+export type TurnoDaLoja = {
+  id: string;
+  filial: string;
+  nome: string;
+  entrada: string;
+  saida: string;
+  almoco_minutos: number;
+  ativo: boolean;
+  presenca_minutos: number;
+  trabalho_minutos: number;
+};
+export type CorpoDoTurno = { nome: string; entrada: string; saida: string; almoco_minutos: number; ativo?: boolean };
+
+export type RegraDeFolga = { folga_fixa: number | null; domingo: ModoDeDomingo; dias_complementares: number[] };
+export type FuncaoComFolga = { id: string; nome: string; setor: string; regra: RegraDeFolga | null };
+
+export type FichaDeEscala = {
+  carga_semanal_minutos: number | null;
+  turno: string | null;
+  folga_fixa: number | null;
+  grupo_domingo: "A" | "B" | null;
+  restricoes: string | null;
+};
+export type PessoaComFicha = {
+  id: string;
+  nome: string;
+  funcao: { id: string; nome: string } | null;
+  domingo_da_funcao: ModoDeDomingo | null;
+  folga_fixa: { dia: number | null; origem: "pessoa" | "funcao" | null };
+  ficha: (Omit<FichaDeEscala, "turno"> & { turno: { id: string; nome: string | null; ativo: boolean } | null }) | null;
+};
+export type PaginaDeFichas = { total: number; pagina: number; por_pagina: number; pessoas: PessoaComFicha[] };
+
+export type JornadaDaEscala = {
+  nome: string;
+  descanso_entre_jornadas_minutos: number | null;
+  descanso_semanal_minutos: number | null;
+  minutos_por_dia: number | null;
+  domingo_ancora: string | null;
+};
+
+export const fetchTurnos = (filial: string) => request<{ turnos: TurnoDaLoja[] }>(`${E}/turnos?filial=${id(filial)}`);
+export const criarTurno = (filial: string, t: CorpoDoTurno) => request<{ turno: TurnoDaLoja }>(`${E}/turnos`, json("POST", { filial, ...t }));
+export const criarTurnosDeReferencia = (filial: string) => request<{ turnos: TurnoDaLoja[] }>(`${E}/turnos/referencia`, json("POST", { filial }));
+export const atualizarTurno = (turno: string, t: Partial<CorpoDoTurno>) => request<{ turno: TurnoDaLoja }>(`${E}/turnos/${id(turno)}`, json("PATCH", t));
+
+export const fetchFolgas = (filial: string) => request<{ funcoes: FuncaoComFolga[] }>(`${E}/folgas?filial=${id(filial)}`);
+export const gravarFolga = (funcao: string, r: RegraDeFolga) => request<{ regra: RegraDeFolga }>(`${E}/folgas/${id(funcao)}`, json("PUT", r));
+export const removerFolga = (funcao: string) => request<void>(`${E}/folgas/${id(funcao)}`, { method: "DELETE" });
+
+export const fetchFichas = (filial: string, funcao: string | null, pagina: number) =>
+  request<PaginaDeFichas>(`${E}/fichas?filial=${id(filial)}${funcao ? `&funcao=${id(funcao)}` : ""}&pagina=${pagina}`);
+export const gravarFicha = (pessoa: string, f: FichaDeEscala) => request<{ ficha: FichaDeEscala }>(`${E}/fichas/${id(pessoa)}`, json("PUT", f));
+
+export const fetchJornada = () => request<{ jornada: JornadaDaEscala }>(`${E}/jornada`);
+export const gravarJornada = (j: Omit<JornadaDaEscala, "nome">) => request<{ jornada: JornadaDaEscala }>(`${E}/jornada`, json("PUT", j));
