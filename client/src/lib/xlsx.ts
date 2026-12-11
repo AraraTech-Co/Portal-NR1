@@ -99,6 +99,15 @@ function textoDosT(xml: string): string {
   return out;
 }
 
+/**
+ * Tira o prefixo de namespace dos nomes de tag: `<x:row>` vira `<row>`. Há
+ * sistemas que gravam a planilha assim (é XML válido), e a leitura procura
+ * as tags sem prefixo. Atributos (`r:id`, `xml:space`) ficam como estão.
+ */
+function semPrefixo(xml: string): string {
+  return xml.replace(/<(\/?)[A-Za-z_][\w.-]*:(?=[A-Za-z_])/g, "<$1");
+}
+
 /** "AB12" → 27 (base zero). */
 function colunaDe(ref: string): number {
   const letras = /^[A-Z]+/.exec(ref.toUpperCase())?.[0] ?? "";
@@ -133,7 +142,7 @@ function caminhoDaPrimeiraAba(arquivos: Map<string, Uint8Array>, ler: (n: string
 export async function lerXlsx(bytes: Uint8Array): Promise<string[][]> {
   const arquivos = await abrirZip(bytes);
   const decoder = new TextDecoder("utf-8");
-  const ler = (nome: string) => decoder.decode(arquivos.get(nome) ?? new Uint8Array());
+  const ler = (nome: string) => semPrefixo(decoder.decode(arquivos.get(nome) ?? new Uint8Array()));
 
   const compartilhados: string[] = [];
   if (arquivos.has("xl/sharedStrings.xml")) {
