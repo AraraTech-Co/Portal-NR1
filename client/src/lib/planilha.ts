@@ -43,7 +43,20 @@ export type FuncaoDaEmpresa = {
   cbo2002?: string | null;
   /** Os cargos da folha juntados a esta função, pela chave do cargo. [C6-4] */
   aliases?: { chave: string }[];
+  /** O setor, para a mensagem de função repetida dizer onde está cada uma. */
+  sector_name?: string;
+  sector_archived?: boolean;
 };
+
+/**
+ * A função com o setor: a tela de Operação mostra um setor por vez, e duas
+ * funções iguais em setores diferentes não aparecem juntas. Setor arquivado
+ * não aparece na Operação, e a mensagem diz.
+ */
+function funcaoComSetor(f: FuncaoDaEmpresa): string {
+  if (!f.sector_name) return f.name;
+  return `${f.name} (setor ${f.sector_name}${f.sector_archived ? ", arquivado" : ""})`;
+}
 
 /**
  * Um cargo da planilha que não casou com nenhuma função da filial: uma
@@ -750,7 +763,7 @@ export function lerTabela(
           "Repositora" criadas à mão): não dá para escolher por ela. [C6-1]
         */
         if (unidades.length === 1) {
-          const nomes = candidatas.map((f) => f.name);
+          const nomes = candidatas.map(funcaoComSetor);
           problems.push(
             `Linha ${numero}: há duas funções equivalentes a "${nomeDaFuncao}" nesta filial (${nomes
               .slice(0, -1)

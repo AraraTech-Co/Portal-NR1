@@ -32,6 +32,8 @@ export type JobRole = {
   position?: number;
   /** Para não casar função pelo nome na empresa inteira. [CB-6] */
   sector_name?: string;
+  /** O setor está arquivado: a função não aparece na Operação. */
+  sector_archived?: boolean;
   establishment?: { id: string; name: string };
   /** Os cargos da folha juntados a esta função (chave do cargo). [C6-4] */
   aliases?: { id: string; chave: string; grafia: string }[];
