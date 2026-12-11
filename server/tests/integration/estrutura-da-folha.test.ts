@@ -398,3 +398,19 @@ describe("RH e Gerente geral na Operação", () => {
     expect(setor).not.toBeNull();
   });
 });
+
+describe("a lista de funções diz o setor", () => {
+  it("traz o nome do setor e se ele está arquivado, para a mensagem de função repetida dizer onde procurar", async () => {
+    const velho = await prisma.sector.create({
+      data: { organizationId: orgId, establishmentId: loja, name: "Setor velho", archivedAt: new Date() },
+    });
+    const escondida = await prisma.jobRole.create({ data: { organizationId: orgId, sectorId: velho.id, name: "Caixa" } });
+    const res = await request(app).get("/api/job-roles").set(as(token.Mia!));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const porId = new Map(
+      (res.body.job_roles as { id: string; sector_name: string; sector_archived: boolean }[]).map((j) => [j.id, j]),
+    );
+    expect(porId.get(caixa)).toMatchObject({ sector_name: "Frente", sector_archived: false });
+    expect(porId.get(escondida.id)).toMatchObject({ sector_name: "Setor velho", sector_archived: true });
+  });
+});
