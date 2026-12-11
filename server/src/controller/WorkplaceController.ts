@@ -575,6 +575,7 @@ class WorkplaceController {
             select: {
               id: true,
               name: true,
+              archivedAt: true,
               establishment: { select: { id: true, name: true } },
             },
           },
@@ -586,6 +587,8 @@ class WorkplaceController {
         job_roles: rows.map((r) => ({
           ...r,
           sector_name: r.sector.name,
+          /* Função ativa em setor arquivado não aparece na Operação. */
+          sector_archived: r.sector.archivedAt !== null,
           establishment: r.sector.establishment,
         })),
       });
