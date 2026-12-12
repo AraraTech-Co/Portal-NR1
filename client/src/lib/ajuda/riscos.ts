@@ -12,6 +12,8 @@ export const AJUDA_RISCOS = {
   "operacao.codigo_folha": "O número que a folha de pagamento imprime para esta filial. No envio de holerites, é por ele que o portal acha a filial de cada página. Cada filial tem o seu: 0682 e 682 contam como o mesmo.",
   "operacao.endereco": "Sai na ordem de serviço das funções desta filial. Os contratos e o regimento o trazem quando o modelo usa o campo.",
   "operacao.copiar_de": "Só aparecem as outras filiais ativas. Escolher monta a prévia do que será criado e atualizado; nada muda antes de clicar em Copiar. Não leva plano de ação, PGR, AEP, pessoas nem ocorrências.",
+  "operacao.funcoes_filial": "Mostra as funções ativas desta filial, de todos os setores. Inclui as de setor arquivado, que não aparecem em Por setor. A marca Repetida só compara funções da mesma filial: ter a mesma função em duas filiais é normal.",
+  "operacao.funcoes_busca": "Procura no nome da função, sem diferença de acento, maiúscula ou gênero: repositora acha Repositor. Não procura nos cargos da folha. O aviso acima da tabela continua contando a filial inteira.",
   "aep.unidade": "A avaliação fica nesta unidade. Depois de concluída, a unidade deixa de contar como sem avaliação ergonômica concluída no Início e no Painel da fiscalização.",
   "aep.metodo": "Aparece na coluna Método da lista. Com Questionário, o portal pede como o anonimato das respostas foi garantido e não abre a avaliação sem isso.",
   "aep.anonimato": "Só aparece com o método Questionário, e aí é obrigatório: sem ele o portal não abre a avaliação. Fica gravado com ela.",
