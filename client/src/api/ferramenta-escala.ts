@@ -56,6 +56,8 @@ export type CelulaDaEscala = {
   fim: string | null;
   /** O almoço do turno, em minutos (5x2). [5x2-2] */
   intervalo?: number | null;
+  /** "HH:MM" em que o almoço começa; ausente na impressão. [5x2-3] */
+  almoco?: string | null;
   observacao: string | null;
   manual: boolean;
   /** Só nas células de afastamento: o tipo lido do pedido na hora. */
@@ -63,7 +65,7 @@ export type CelulaDaEscala = {
 };
 
 /** O turno de cada pessoa na 5x2, como ficou guardado ao gerar. [5x2-2] */
-export type TurnoNaEscala = { nome: string; entrada: string; saida: string; almocoMinutos: number };
+export type TurnoNaEscala = { nome: string; entrada: string; saida: string; almocoMinutos: number; almocos?: string[] };
 
 /** O padrão guardado na escala: o semanal ou em ciclo, ou a 5x2 pelas regras de folga. [5x2-2] */
 export type PadraoGuardado = {
@@ -98,7 +100,7 @@ export type Escala = {
   publicada_por?: string | null;
   aviso?: AvisoDaEscala | null;
   dias: { dia: string; dia_da_semana: number; feriado: boolean }[];
-  pessoas: { id: string; nome: string; funcao: string | null; defasagem: number; desligado_em: string | null }[];
+  pessoas: { id: string; nome: string; funcao: string | null; defasagem: number; admitido_em: string | null; desligado_em: string | null }[];
   celulas: CelulaDaEscala[];
   regras: RegrasDaEscala;
   resumo: {
@@ -113,7 +115,7 @@ export type Escala = {
 /** A versão de impressão: só da publicada, sem observação, sem tipo de afastamento, sem resumo nem alertas. [P2] */
 export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas">;
 
-export type CelulaEditada = { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; observacao: string | null };
+export type CelulaEditada = { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; almoco?: string | null; observacao: string | null };
 
 const id = (x: string) => encodeURIComponent(x);
 const json = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
@@ -172,11 +174,13 @@ export type TurnoDaLoja = {
   entrada: string;
   saida: string;
   almoco_minutos: number;
+  /** Os horários em que o almoço pode começar, uma turma em cada. [5x2-3] */
+  almoco_inicios: string[];
   ativo: boolean;
   presenca_minutos: number;
   trabalho_minutos: number;
 };
-export type CorpoDoTurno = { nome: string; entrada: string; saida: string; almoco_minutos: number; ativo?: boolean };
+export type CorpoDoTurno = { nome: string; entrada: string; saida: string; almoco_minutos: number; almoco_inicios?: string[]; ativo?: boolean };
 
 export type RegraDeFolga = { folga_fixa: number | null; domingo: ModoDeDomingo; dias_complementares: number[] };
 export type FuncaoComFolga = { id: string; nome: string; setor: string; regra: RegraDeFolga | null };
@@ -187,6 +191,8 @@ export type FichaDeEscala = {
   folga_fixa: number | null;
   grupo_domingo: "A" | "B" | null;
   restricoes: string | null;
+  /** A turma fixa do almoço, pelo horário. [5x2-3] */
+  turma_almoco: string | null;
 };
 export type PessoaComFicha = {
   id: string;
@@ -221,3 +227,43 @@ export const gravarFicha = (pessoa: string, f: FichaDeEscala) => request<{ ficha
 
 export const fetchJornada = () => request<{ jornada: JornadaDaEscala }>(`${E}/jornada`);
 export const gravarJornada = (j: Omit<JornadaDaEscala, "nome">) => request<{ jornada: JornadaDaEscala }>(`${E}/jornada`, json("PUT", j));
+
+// ------------------------------------------------ cobertura da loja [5x2-3]
+
+export type FaixaDaLoja = { id: string; filial: string; nome: string; inicio: string; fim: string; dias_da_semana: number[]; ativa: boolean };
+export type CorpoDaFaixa = { nome: string; inicio: string; fim: string; dias_da_semana: number[]; ativa?: boolean };
+export type MinimoDaFaixa = { faixa: string; funcao: string; minimo: number };
+export type CadastroDaCobertura = {
+  faixas: FaixaDaLoja[];
+  funcoes: { id: string; nome: string; setor: string; arquivada: boolean }[];
+  minimos: MinimoDaFaixa[];
+  repetidas: string[];
+};
+
+export type FuncaoNaLoja = { funcao: string; setor: string };
+export type CoberturaDoMes = {
+  filial: { id: string; name: string };
+  mes: string;
+  tem_minimos: boolean;
+  escalas: { id: string; setor: string | null; situacao: SituacaoDaEscala }[];
+  dias: { dia: string; trechos: number; maior_falta: number; funcoes: string[] }[];
+  feriados_sem_trabalho: string[];
+  funcoes_sem_ninguem: FuncaoNaLoja[];
+  funcoes_arquivadas: FuncaoNaLoja[];
+  funcoes_repetidas: string[];
+  sem_horario: string[];
+  sem_almoco: string[];
+  ausentes_na_grade: string[];
+};
+export type TrechoEmFalta = FuncaoNaLoja & { faixa: string; inicio: string; fim: string; minimo: number; disponiveis: number; faltam: number; no_almoco: number };
+
+export const fetchCadastroDaCobertura = (filial: string) => request<CadastroDaCobertura>(`${E}/cobertura?filial=${id(filial)}`);
+export const criarFaixa = (filial: string, f: CorpoDaFaixa) => request<{ faixa: FaixaDaLoja }>(`${E}/cobertura/faixas`, json("POST", { filial, ...f }));
+export const atualizarFaixa = (faixa: string, f: Partial<CorpoDaFaixa>) => request<{ faixa: FaixaDaLoja }>(`${E}/cobertura/faixas/${id(faixa)}`, json("PATCH", f));
+/** Só os que mudaram; `minimo` nulo apaga. */
+export const gravarMinimos = (filial: string, minimos: { faixa: string; funcao: string; minimo: number | null }[]) =>
+  request<{ minimos: number }>(`${E}/cobertura/minimos`, json("PATCH", { filial, minimos }));
+
+export const fetchCobertura = (escala: string) => request<{ cobertura: CoberturaDoMes }>(`${E}/escalas/${id(escala)}/cobertura`);
+export const fetchCoberturaDoDia = (escala: string, dia: string) =>
+  request<{ dia: string; trechos: TrechoEmFalta[] }>(`${E}/escalas/${id(escala)}/cobertura?dia=${id(dia)}`);

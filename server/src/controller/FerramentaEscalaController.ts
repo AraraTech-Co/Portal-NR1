@@ -6,6 +6,7 @@ import { Recusa, diaDoDesligamento } from "../helper/checklist-de-desligamento";
 import { holidayCalendarFor } from "../helper/ethics-deadline";
 import {
   NOME_DAS_REGRAS,
+  antesDaAdmissao,
   avaliarGrade,
   chaveDaCelula,
   corpoDoAviso,
@@ -19,6 +20,7 @@ import {
   lerMes,
   tamanhoDoCiclo,
   tituloDoAviso,
+  trabalha,
   validarCelulas,
   validarDuplicacao,
   validarPadrao,
@@ -40,7 +42,7 @@ import {
   type Padrao5x2,
   type Regra5x2DaPessoa,
 } from "../helper/escala-5x2-gerar";
-import { folgaFixaQueVale } from "../helper/escala-5x2";
+import { almocoCabe, folgaFixaQueVale } from "../helper/escala-5x2";
 import type { AuthRequest } from "../types/auth";
 import { canWriteModule } from "../helper/module-access";
 import {
@@ -144,7 +146,7 @@ function limitesDoMes(mes: string) {
  * pelo usuário da ficha E pela empresa do pedido, porque a mesma pessoa pode
  * ter ficha em duas empresas. O dia de início e de fim segue o [D4]. [E7]
  */
-async function afastamentosAprovados(
+export async function afastamentosAprovados(
   db: Prisma.TransactionClient | typeof prisma,
   organizationId: string,
   mes: string,
@@ -202,7 +204,7 @@ async function cadastro5x2(
     db.scheduleRuleSet.findUnique({ where: { organizationId }, select: { sundayAnchor: true } }),
     db.scheduleProfile.findMany({
       where: { organizationId, profileId: { in: pessoas.map((p) => p.id) } },
-      select: { profileId: true, weeklyMinutes: true, fixedDayOff: true, sundayGroup: true, shift: true },
+      select: { profileId: true, weeklyMinutes: true, fixedDayOff: true, sundayGroup: true, breakStart: true, shift: true },
     }),
     db.dayOffRule.findMany({
       where: { organizationId, jobRoleId: { in: funcoes } },
@@ -221,8 +223,9 @@ async function cadastro5x2(
       folgaFixa: folgaFixaQueVale(ficha, regra).dia,
       complementares: regra?.complementDays ?? [],
       grupo: ficha?.sundayGroup ?? null,
-      turno: turno ? { nome: turno.name, entrada: turno.start, saida: turno.end, almocoMinutos: turno.breakMinutes } : null,
+      turno: turno ? { nome: turno.name, entrada: turno.start, saida: turno.end, almocoMinutos: turno.breakMinutes, almocos: turno.breakStarts } : null,
       cargaSemanal: ficha?.weeklyMinutes ?? null,
+      turma: ficha?.breakStart ?? null,
     };
   }
   return {
@@ -255,7 +258,7 @@ async function travar(tx: Prisma.TransactionClient, id: string, organizationId: 
   return escala;
 }
 
-/** Os membros da escala com o dia do desligamento atual da ficha. [E4] */
+/** Os membros da escala com os dias de admissão e de desligamento atuais da ficha. [E4] [5x2-3] */
 async function membrosDa(tx: Prisma.TransactionClient | typeof prisma, scheduleId: string, organizationId: string) {
   const membros = await tx.scheduleMember.findMany({
     where: { scheduleId, profile: { organizationId } },
@@ -266,6 +269,7 @@ async function membrosDa(tx: Prisma.TransactionClient | typeof prisma, scheduleI
       profile: {
         select: {
           userId: true,
+          admittedAt: true,
           dismissedAt: true,
           jobRoleId: true,
           user: { select: { name: true } },
@@ -281,6 +285,7 @@ async function membrosDa(tx: Prisma.TransactionClient | typeof prisma, scheduleI
     funcao: m.profile.jobRole?.name ?? null,
     jobRoleId: m.profile.jobRoleId,
     defasagem: m.cycleOffset,
+    admitidoEm: m.profile.admittedAt ? diaDoDesligamento(m.profile.admittedAt) : null,
     desligadoEm: m.profile.dismissedAt ? diaDoDesligamento(m.profile.dismissedAt) : null,
   }));
 }
@@ -296,12 +301,36 @@ const turnosDoSnapshot = (p: PadraoGuardado) =>
     : undefined;
 
 /** As células para gravar: a 5x2 leva o horário e o almoço do turno. [5x2-2] */
-const dadosDaCelula = (c: { tipo: TipoDeDia; inicio?: string | null; fim?: string | null; intervalo?: number | null }) => ({
+const dadosDaCelula = (c: { tipo: TipoDeDia; inicio?: string | null; fim?: string | null; intervalo?: number | null; almoco?: string | null }) => ({
   type: c.tipo,
   startTime: c.inicio ?? null,
   endTime: c.fim ?? null,
   breakMinutes: c.intervalo ?? null,
+  breakStart: c.almoco ?? null,
 });
+
+/**
+ * O almoço da célula editada. Sem horário, o almoço sai. Com horário, a
+ * duração fica a da célula, ou a do turno da pessoa quando ela não tinha; o
+ * início é o pedido ou, sem pedido, o que já estava, se ainda couber. [5x2-3]
+ */
+function almocoDaCelula(
+  c: { tipo: TipoDeDia; inicio: string | null; fim: string | null; almoco?: string | null },
+  atual: { breakMinutes: number | null; breakStart: string | null } | null,
+  doTurno: number | null,
+  numero: number,
+): { breakMinutes: number | null; breakStart: string | null } {
+  if (!c.inicio || !c.fim) return { breakMinutes: null, breakStart: null };
+  const minutos = atual?.breakMinutes ?? (c.almoco ? doTurno : null);
+  const jornada = { entrada: c.inicio, saida: c.fim, almocoMinutos: minutos ?? 0 };
+  if (c.almoco) {
+    if (!minutos) throw new Recusa(`A pessoa da célula ${numero} não tem almoço no turno da ficha.`);
+    if (!almocoCabe(jornada, c.almoco)) throw new Recusa(`O almoço da célula ${numero} não cabe no horário do dia.`);
+    return { breakMinutes: minutos, breakStart: c.almoco };
+  }
+  const fica = c.almoco === undefined && atual?.breakStart && trabalha(c.tipo) && almocoCabe(jornada, atual.breakStart);
+  return { breakMinutes: minutos, breakStart: fica ? atual!.breakStart : null };
+}
 
 /**
  * Quem publicou, quando, e o aviso no mural: "lido por N de M" conta só os
@@ -541,7 +570,7 @@ class FerramentaEscalaController {
         dismissedAt: null,
         ...(setor ? { jobRole: { sectorId: setor, organizationId } } : {}),
       },
-      select: { id: true, userId: true, jobRoleId: true, user: { select: { name: true } }, jobRole: { select: { name: true } } },
+      select: { id: true, userId: true, jobRoleId: true, admittedAt: true, user: { select: { name: true } }, jobRole: { select: { name: true } } },
       orderBy: { user: { name: "asc" } },
     });
   }
@@ -657,7 +686,12 @@ class FerramentaEscalaController {
 
     const calendario = await holidayCalendarFor(a.organizationId, d.est.id);
     const afastamentos = await afastamentosAprovados(prisma, a.organizationId, d.mes, fichas);
-    const pessoas: PessoaDaGrade[] = fichas.map((f, i) => ({ profileId: f.id, defasagem: offs[i], desligadoEm: null }));
+    const pessoas: PessoaDaGrade[] = fichas.map((f, i) => ({
+      profileId: f.id,
+      defasagem: offs[i],
+      admitidoEm: f.admittedAt ? diaDoDesligamento(f.admittedAt) : null,
+      desligadoEm: null,
+    }));
     const padrao: PadraoGuardado =
       d.padrao === "5X2"
         ? await cadastro5x2(tx, a.organizationId, fichas.map((f) => ({ id: f.id, jobRoleId: f.jobRoleId, funcao: f.jobRole?.name ?? null })))
@@ -729,7 +763,8 @@ class FerramentaEscalaController {
       const publicada = e.status === "PUBLISHED";
       if (impressao && !publicada) throw new Erro(409, "Publique a escala para imprimir.");
       const padrao = padraoCongelado(e.patternSnapshot);
-      const membros = await membrosDa(prisma, e.id, a.organizationId);
+      /* A publicada não muda com a admissão da ficha: publicar já tirou os dias antes dela. [5x2-3] */
+      const membros = (await membrosDa(prisma, e.id, a.organizationId)).map((m) => (publicada ? { ...m, admitidoEm: null } : m));
       const celulas = await prisma.scheduleAssignment.findMany({
         where: { scheduleId: e.id },
         orderBy: [{ day: "asc" }],
@@ -842,6 +877,7 @@ class FerramentaEscalaController {
             nome: m.nome,
             funcao: m.funcao,
             defasagem: m.defasagem,
+            admitido_em: m.admitidoEm ? diaTexto(m.admitidoEm) : null,
             desligado_em: m.desligadoEm ? diaTexto(m.desligadoEm) : null,
           })),
           celulas: celulas
@@ -853,6 +889,7 @@ class FerramentaEscalaController {
               inicio: c.startTime,
               fim: c.endTime,
               intervalo: c.breakMinutes,
+              ...(impressao ? {} : { almoco: c.breakStart }),
               observacao: observacao(c),
               manual: c.manual,
               ...(c.type === "LEAVE" && !publicada ? { afastamento: tipoDoAfastamento(c.profileId, c.day) } : {}),
@@ -867,8 +904,8 @@ class FerramentaEscalaController {
 
   /**
    * Refaz as células não manuais com o padrão congelado, os feriados e os
-   * afastamentos de agora. Os dias depois do desligamento saem, inclusive os
-   * manuais. [E4]
+   * afastamentos de agora. Os dias depois do desligamento e antes da admissão
+   * saem, inclusive os manuais. [E4] [5x2-3]
    */
   async gerarDeNovo(req: Request, res: Response) {
     try {
@@ -879,7 +916,7 @@ class FerramentaEscalaController {
         const membros = await membrosDa(tx, e.id, a.organizationId);
         const existentes = await tx.scheduleAssignment.findMany({
           where: { scheduleId: e.id },
-          select: { id: true, profileId: true, day: true, manual: true },
+          select: { id: true, profileId: true, day: true, manual: true, type: true, startTime: true, breakMinutes: true, breakStart: true },
         });
         const porPessoa = new Map(membros.map((m) => [m.profileId, m]));
         const foraIds = existentes.filter((c) => foraDaEscala(porPessoa.get(c.profileId)!, c.day)).map((c) => c.id);
@@ -904,7 +941,15 @@ class FerramentaEscalaController {
           trabalhaFeriado: e.worksHolidays,
           manuais: new Set(manuais.map((c) => chaveDaCelula(c.profileId, c.day))),
         };
-        const celulas = e5x2(padrao) ? gerarGrade5x2({ ...comum, padrao: padrao as Padrao5x2 }) : gerarGrade({ ...comum, padrao: padrao as Padrao });
+        const celulasManuais = manuais.map((c) => ({
+          profileId: c.profileId,
+          dia: c.day,
+          tipo: c.type as TipoDeDia,
+          inicio: c.startTime,
+          intervalo: c.breakMinutes,
+          almoco: c.breakStart,
+        }));
+        const celulas = e5x2(padrao) ? gerarGrade5x2({ ...comum, padrao: padrao as Padrao5x2, celulasManuais }) : gerarGrade({ ...comum, padrao: padrao as Padrao });
         await tx.scheduleAssignment.deleteMany({ where: { scheduleId: e.id, OR: [{ manual: false }, { id: { in: foraIds } }] } });
         await tx.scheduleAssignment.createMany({
           data: celulas.map((c) => ({ scheduleId: e.id, profileId: c.profileId, day: c.dia, ...dadosDaCelula(c), updatedById: a.userId })),
@@ -943,25 +988,28 @@ class FerramentaEscalaController {
           const m = membros.get(c.pessoa);
           if (!m) throw new Recusa(`A pessoa da célula ${i + 1} não está nesta escala.`);
           if (!doMes.has(diaTexto(c.dia))) throw new Recusa(`O dia da célula ${i + 1} não é do mês da escala.`);
+          if (antesDaAdmissao(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é antes da admissão.`);
           if (foraDaEscala(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é depois do desligamento.`);
         });
         const antes = await tx.scheduleAssignment.findMany({
           where: { scheduleId: e.id, OR: lote.map((c) => ({ profileId: c.pessoa, day: c.dia })) },
         });
-        for (const c of lote) {
+        const doSnapshot = padraoCongelado(e.patternSnapshot);
+        const turnoDe = (id: string) => (e5x2(doSnapshot) ? (doSnapshot as Padrao5x2).pessoas?.[id]?.turno ?? null : null);
+        for (const [i, c] of lote.entries()) {
           const dados = { type: c.tipo, startTime: c.inicio, endTime: c.fim, note: c.observacao, manual: true, updatedById: a.userId };
-          // O almoço do turno fica enquanto a célula tem horário; sem horário, sai. [5x2-2]
-          const almoco = c.inicio && c.fim ? {} : { breakMinutes: null };
+          const atual = antes.find((x) => x.profileId === c.pessoa && x.day.getTime() === c.dia.getTime());
+          const almoco = almocoDaCelula(c, atual ?? null, turnoDe(c.pessoa)?.almocoMinutos ?? null, i + 1);
           await tx.scheduleAssignment.upsert({
             where: { scheduleId_profileId_day: { scheduleId: e.id, profileId: c.pessoa, day: c.dia } },
-            create: { scheduleId: e.id, profileId: c.pessoa, day: c.dia, ...dados },
+            create: { scheduleId: e.id, profileId: c.pessoa, day: c.dia, ...dados, ...almoco },
             update: { ...dados, ...almoco },
           });
         }
         await tx.schedule.update({ where: { id: e.id }, data: { updatedById: a.userId } });
         return antes;
       });
-      const saida = (c: { pessoa: string; dia: string; tipo: string; inicio: string | null; fim: string | null; observacao: string | null }) => c;
+      const saida = (c: { pessoa: string; dia: string; tipo: string; inicio: string | null; fim: string | null; almoco?: string | null; observacao: string | null }) => c;
       await writeAudit({
         organizationId: a.organizationId,
         actorId: a.userId,
@@ -969,9 +1017,9 @@ class FerramentaEscalaController {
         entityType: "Schedule",
         entityId: req.params.id,
         before: r.map((c) =>
-          saida({ pessoa: c.profileId, dia: diaTexto(c.day), tipo: c.type, inicio: c.startTime, fim: c.endTime, observacao: c.note }),
+          saida({ pessoa: c.profileId, dia: diaTexto(c.day), tipo: c.type, inicio: c.startTime, fim: c.endTime, almoco: c.breakStart, observacao: c.note }),
         ),
-        after: lote.map((c) => saida({ pessoa: c.pessoa, dia: diaTexto(c.dia), tipo: c.tipo, inicio: c.inicio, fim: c.fim, observacao: c.observacao })),
+        after: lote.map((c) => saida({ pessoa: c.pessoa, dia: diaTexto(c.dia), tipo: c.tipo, inicio: c.inicio, fim: c.fim, ...(c.almoco === undefined ? {} : { almoco: c.almoco }), observacao: c.observacao })),
       });
       res.json({ celulas: lote.length });
     } catch (err) {
@@ -1021,6 +1069,11 @@ class FerramentaEscalaController {
       const r = await prisma.$transaction(async (tx) => {
         const e = await travar(tx, req.params.id, a.organizationId);
         if (e.status === "PUBLISHED") throw new Erro(409, "A escala já está publicada.");
+        /* Publica o que o rascunho mostra: os dias antes da admissão saem. [5x2-3] */
+        const membros = await membrosDa(tx, e.id, a.organizationId);
+        for (const m of membros) {
+          if (m.admitidoEm) await tx.scheduleAssignment.deleteMany({ where: { scheduleId: e.id, profileId: m.profileId, day: { lt: m.admitidoEm } } });
+        }
         let aviso: Awaited<ReturnType<typeof criarAvisoNaTransacao>> | null = null;
         let novo: Parameters<typeof criarAvisoNaTransacao>[1] | null = null;
         if (mural) {
@@ -1032,7 +1085,6 @@ class FerramentaEscalaController {
           const sec = e.sectorId
             ? await tx.sector.findFirst({ where: { id: e.sectorId, organizationId: a.organizationId }, select: { name: true } })
             : null;
-          const membros = await membrosDa(tx, e.id, a.organizationId);
           const celulas = await tx.scheduleAssignment.findMany({
             where: { scheduleId: e.id },
             select: { profileId: true, day: true, type: true, startTime: true, endTime: true },
@@ -1047,7 +1099,7 @@ class FerramentaEscalaController {
               filial: est.name,
               setor: sec?.name ?? null,
               padrao: padraoCongelado(e.patternSnapshot).nome,
-              pessoas: membros.map((m) => ({ profileId: m.profileId, nome: m.nome, desligadoEm: m.desligadoEm })),
+              pessoas: membros.map((m) => ({ profileId: m.profileId, nome: m.nome, admitidoEm: m.admitidoEm, desligadoEm: m.desligadoEm })),
               celulas: celulas.map((c) => ({ profileId: c.profileId, dia: c.day, tipo: c.type as TipoDeDia, inicio: c.startTime, fim: c.endTime })),
               turnos: turnosDoSnapshot(padraoCongelado(e.patternSnapshot)),
             }),

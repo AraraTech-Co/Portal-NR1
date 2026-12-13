@@ -35,12 +35,12 @@ const CATALOGO = CATALOGO_DE_AJUDA as Record<string, string>;
 
 describe("catálogo do i", () => {
   it("tem as chaves de cada inventário, sem repetir entre áreas, e nenhum problema", () => {
-    expect(Object.keys(AJUDA_FERRAMENTAS)).toHaveLength(77);
+    expect(Object.keys(AJUDA_FERRAMENTAS)).toHaveLength(85);
     expect(Object.keys(AJUDA_RISCOS)).toHaveLength(81);
     expect(Object.keys(AJUDA_PESSOAS)).toHaveLength(72);
     expect(Object.keys(AJUDA_SAUDE_ESCUTA)).toHaveLength(105);
     expect(Object.keys(AJUDA_ADMINISTRACAO)).toHaveLength(49);
-    expect(Object.keys(CATALOGO)).toHaveLength(77 + 81 + 72 + 105 + 49);
+    expect(Object.keys(CATALOGO)).toHaveLength(85 + 81 + 72 + 105 + 49);
     expect(problemasDoCatalogo(CATALOGO, EXCECOES_DE_PRAZO)).toEqual([]);
   });
 
@@ -389,7 +389,7 @@ describe("fiação nas telas", () => {
         if (!/aria-label=/.test(atributos)) semNome.push(`${f}:${abre[1]}`);
       }
     }
-    expect(achados.length).toBe(67);
+    expect(achados.length).toBe(68);
     expect(semNome).toEqual([]);
   });
 

@@ -603,3 +603,25 @@ button.escala-celula:focus-visible {
 .padrao-editor .escala-form {
   align-items: start;
 }
+
+/* Cobertura da loja: a tabela de mínimos e os horários em falta do dia. [5x2-3] */
+.cobertura-cadastro .escala-cabeca,
+.cobertura-cadastro .data-table-wrap {
+  margin-bottom: 0.75rem;
+}
+.cobertura-minimo {
+  width: 4.5rem;
+}
+.cobertura-trechos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.cobertura-trechos li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  font-variant-numeric: tabular-nums;
+}

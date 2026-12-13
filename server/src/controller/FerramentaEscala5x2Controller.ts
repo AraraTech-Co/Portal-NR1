@@ -27,7 +27,7 @@ import { responderErroInesperado } from "../helper/falha";
  * tabelas desta fatia e nas colunas novas do `ScheduleRuleSet`. [5x2-1]
  */
 
-class Erro extends Error {
+export class Erro extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -42,13 +42,13 @@ const FUNCAO_NAO_ENCONTRADA = "Função não encontrada nesta filial.";
 const PESSOA_NAO_ENCONTRADA = "Pessoa não encontrada.";
 const NOME_REPETIDO = "Já existe um turno ativo com este nome nesta loja.";
 
-function fail(res: Response, err: unknown) {
+export function fail(res: Response, err: unknown) {
   if (err instanceof Erro) return void res.status(err.status).json({ message: err.message });
   if (err instanceof Recusa) return void res.status(400).json({ message: err.message });
   responderErroInesperado(res, err);
 }
 
-const ator = (req: Request) => (req as AuthRequest).actor!;
+export const ator = (req: Request) => (req as AuthRequest).actor!;
 
 type TurnoDoBanco = Prisma.ShiftDefinitionGetPayload<object>;
 const turnoParaSaida = (t: TurnoDoBanco) => {
@@ -60,6 +60,7 @@ const turnoParaSaida = (t: TurnoDoBanco) => {
     entrada: t.start,
     saida: t.end,
     almoco_minutos: t.breakMinutes,
+    almoco_inicios: t.breakStarts,
     ativo: t.active,
     presenca_minutos: h.presenca,
     trabalho_minutos: h.trabalho,
@@ -94,7 +95,7 @@ async function jornadaDa(organizationId: string): Promise<Jornada> {
 }
 
 /** Filial da empresa e não arquivada. */
-async function filialDa(organizationId: string, filial: unknown) {
+export async function filialDa(organizationId: string, filial: unknown) {
   if (typeof filial !== "string" || !filial) throw new Recusa("Escolha a filial.");
   const est = await prisma.establishment.findFirst({ where: { id: filial, organizationId, archivedAt: null }, select: { id: true } });
   if (!est) throw new Erro(404, FILIAL_NAO_ENCONTRADA);
@@ -144,6 +145,7 @@ class FerramentaEscala5x2Controller {
           start: t.entrada,
           end: t.saida,
           breakMinutes: t.almocoMinutos,
+          breakStarts: t.almocoInicios,
           active: t.ativo,
           createdById: a.userId,
         },
@@ -222,13 +224,14 @@ class FerramentaEscala5x2Controller {
         entrada: atual.start,
         saida: atual.end,
         almoco_minutos: atual.breakMinutes,
+        almoco_inicios: atual.breakStarts,
         ativo: atual.active,
         ...b,
       });
       if (t.ativo && (await nomeRepetido(atual.establishmentId, t.nome, atual.id))) throw new Erro(409, NOME_REPETIDO);
       const salvo = await prisma.shiftDefinition.update({
         where: { id: atual.id },
-        data: { name: t.nome, start: t.entrada, end: t.saida, breakMinutes: t.almocoMinutos, active: t.ativo, updatedById: a.userId },
+        data: { name: t.nome, start: t.entrada, end: t.saida, breakMinutes: t.almocoMinutos, breakStarts: t.almocoInicios, active: t.ativo, updatedById: a.userId },
       });
       const depois = turnoParaSaida(salvo);
       await writeAudit({
@@ -389,6 +392,7 @@ class FerramentaEscala5x2Controller {
                   folga_fixa: ficha.fixedDayOff,
                   grupo_domingo: ficha.sundayGroup,
                   restricoes: ficha.restrictions,
+                  turma_almoco: ficha.breakStart,
                 }
               : null,
           };
@@ -413,11 +417,16 @@ class FerramentaEscala5x2Controller {
         const turno = pessoa.establishmentId
           ? await prisma.shiftDefinition.findFirst({
               where: { id: f.turno, organizationId: a.organizationId, establishmentId: pessoa.establishmentId },
-              select: { id: true, active: true },
+              select: { id: true, active: true, breakStarts: true },
             })
           : null;
         if (!turno) throw new Recusa("O turno tem de ser da loja da pessoa.");
         if (!turno.active && turno.id !== atual?.shiftId) throw new Recusa("Este turno está desativado.");
+        // A turma que saiu do turno pode ficar como está; trocar, só por um horário do turno. [5x2-3]
+        const igual = turno.id === atual?.shiftId && f.turmaAlmoco === atual.breakStart;
+        if (f.turmaAlmoco !== null && !igual && !turno.breakStarts.includes(f.turmaAlmoco)) {
+          throw new Recusa("A turma do almoço tem de ser um dos horários de almoço do turno.");
+        }
       }
       const dados = {
         weeklyMinutes: f.cargaSemanalMinutos,
@@ -425,6 +434,7 @@ class FerramentaEscala5x2Controller {
         fixedDayOff: f.folgaFixa,
         sundayGroup: f.grupoDomingo,
         restrictions: f.restricoes,
+        breakStart: f.turmaAlmoco,
       };
       const salvo = await prisma.scheduleProfile.upsert({
         where: { profileId: pessoa.id },
@@ -434,7 +444,7 @@ class FerramentaEscala5x2Controller {
       /* A restrição pode ter dado pessoal: a auditoria registra só que mudou. */
       const resumo = (x: typeof atual) =>
         x
-          ? { carga_semanal_minutos: x.weeklyMinutes, turno: x.shiftId, folga_fixa: x.fixedDayOff, grupo_domingo: x.sundayGroup, tem_restricoes: x.restrictions !== null }
+          ? { carga_semanal_minutos: x.weeklyMinutes, turno: x.shiftId, folga_fixa: x.fixedDayOff, grupo_domingo: x.sundayGroup, turma_almoco: x.breakStart, tem_restricoes: x.restrictions !== null }
           : null;
       await writeAudit({
         organizationId: a.organizationId,
@@ -453,6 +463,7 @@ class FerramentaEscala5x2Controller {
           folga_fixa: salvo.fixedDayOff,
           grupo_domingo: salvo.sundayGroup,
           restricoes: salvo.restrictions,
+          turma_almoco: salvo.breakStart,
         },
       });
     } catch (err) {

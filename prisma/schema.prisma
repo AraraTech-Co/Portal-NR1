@@ -222,6 +222,7 @@ model Organization {
   escalas         Schedule[]
   /// Escala 5x2: turnos, folga por função e ficha de escala. [5x2-1]
   turnosDeEscala  ShiftDefinition[]
+  faixasDeCobertura CoverageBand[]
   regrasDeFolga   DayOffRule[]
   fichasDeEscala  ScheduleProfile[]
   /// Contrato e regimento. [F3]
@@ -496,6 +497,7 @@ model Establishment {
   jobRoleAliases JobRoleAlias[]
   escalas        Schedule[]
   turnosDeEscala ShiftDefinition[]
+  faixasDeCobertura CoverageBand[]
   documentosGerados GeneratedDocument[]
 
   @@index([organizationId, archivedAt])
@@ -564,6 +566,7 @@ model JobRole {
   aliases       JobRoleAlias[]
   /// A folga da função na escala 5x2. [5x2-1]
   regraDeFolga  DayOffRule?
+  minimosDeCobertura CoverageMinimum[]
 
   @@index([organizationId, archivedAt])
   @@index([sectorId])
@@ -3312,6 +3315,8 @@ model ScheduleAssignment {
   endTime     String?
   /// O almoço do turno, em minutos: as horas do dia são a presença menos ele. [5x2-2]
   breakMinutes Int?
+  /// "HH:MM" em que o almoço começa; vazio: sem almoço marcado. [5x2-3]
+  breakStart  String?
   note        String?
   manual      Boolean         @default(false)
   updatedById String?
@@ -3348,6 +3353,8 @@ model ShiftDefinition {
   start           String
   end             String
   breakMinutes    Int
+  /// "HH:MM" em que o almoço pode começar: as turmas. Vazio: sem almoço marcado. [5x2-3]
+  breakStarts     String[] @default([])
   active          Boolean  @default(true)
   createdById     String
   updatedById     String?
@@ -3359,6 +3366,49 @@ model ShiftDefinition {
   fichas        ScheduleProfile[]
 
   @@index([organizationId, establishmentId])
+}
+
+/// Faixa de horário da loja para conferir a cobertura. Mudar uma loja não
+/// muda outra. [5x2-3]
+model CoverageBand {
+  id              String   @id @default(uuid())
+  organizationId  String
+  establishmentId String
+  name            String
+  /// "HH:MM"; o fim é sempre depois do início, no mesmo dia.
+  start           String
+  end             String
+  /// 0 = domingo … 6 = sábado.
+  weekDays        Int[]    @default([])
+  active          Boolean  @default(true)
+  createdById     String
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment Establishment     @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  minimos       CoverageMinimum[]
+
+  @@index([organizationId, establishmentId])
+}
+
+/// Quantas pessoas da função a faixa precisa. Sem linha: sem mínimo. [5x2-3]
+model CoverageMinimum {
+  id          String   @id @default(uuid())
+  bandId      String
+  jobRoleId   String
+  minimum     Int
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  band    CoverageBand @relation(fields: [bandId], references: [id], onDelete: Cascade)
+  jobRole JobRole      @relation(fields: [jobRoleId], references: [id], onDelete: Cascade)
+
+  @@unique([bandId, jobRoleId])
+  @@index([jobRoleId])
 }
 
 /// A folga da função: o dia fixo, o domingo e os dias permitidos para a folga complementar.
@@ -3392,6 +3442,8 @@ model ScheduleProfile {
   fixedDayOff    Int?
   sundayGroup    SundayGroup?
   restrictions   String?
+  /// A turma fixa do almoço, pelo horário ("HH:MM"). [5x2-3]
+  breakStart     String?
   createdById    String
   updatedById    String?
   createdAt      DateTime     @default(now())

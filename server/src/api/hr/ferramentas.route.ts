@@ -4,6 +4,7 @@ import rescisao from "../../controller/FerramentaRescisaoController";
 import desligamento from "../../controller/FerramentaDesligamentoController";
 import escala from "../../controller/FerramentaEscalaController";
 import escala5x2 from "../../controller/FerramentaEscala5x2Controller";
+import cobertura from "../../controller/FerramentaCoberturaController";
 import contrato from "../../controller/FerramentaContratoController";
 import trilha from "../../controller/FerramentaTrilhaController";
 import { verifyModule } from "../../model/lib/Auth";
@@ -85,6 +86,13 @@ router.get(`${E}/fichas`, escLer, (req, res) => escala5x2.listarFichas(req, res)
 router.put(`${E}/fichas/:pessoa`, escGravar, (req, res) => escala5x2.gravarFicha(req, res));
 router.get(`${E}/jornada`, escLer, (req, res) => escala5x2.lerJornada(req, res));
 router.put(`${E}/jornada`, escGravar, (req, res) => escala5x2.gravarJornada(req, res));
+
+/* Cobertura da loja: faixas, mínimos por função e a conta do mês. [5x2-3] */
+router.get(`${E}/cobertura`, escLer, (req, res) => cobertura.ler(req, res));
+router.post(`${E}/cobertura/faixas`, escGravar, (req, res) => cobertura.criarFaixa(req, res));
+router.patch(`${E}/cobertura/faixas/:id`, escGravar, (req, res) => cobertura.atualizarFaixa(req, res));
+router.patch(`${E}/cobertura/minimos`, escGravar, (req, res) => cobertura.gravarMinimos(req, res));
+router.get(`${E}/escalas/:id/cobertura`, escLer, (req, res) => cobertura.daEscala(req, res));
 
 /* Contrato e regimento. "modelos-base" antes de ":id". [F3] */
 const C = "/api/ferramentas/contrato";

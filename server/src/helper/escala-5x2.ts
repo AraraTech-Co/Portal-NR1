@@ -13,6 +13,11 @@ export const MAX_RESTRICOES = 500;
 export const MAX_MINUTOS = 10000;
 export const FICHAS_POR_PAGINA = 50;
 export const MAX_FUNCOES = 500;
+export const MAX_TURMAS = 10;
+export const MAX_NOME_DA_FAIXA = 60;
+export const MAX_FAIXAS = 20;
+export const MAX_MINIMO = 200;
+export const MAX_MUDANCAS_DE_MINIMO = 500;
 
 export const MODOS_DE_DOMINGO = ["FIXED_OFF", "ALTERNATE", "WORKS"] as const;
 export type ModoDeDomingo = (typeof MODOS_DE_DOMINGO)[number];
@@ -62,24 +67,42 @@ export function horasDoTurno(t: { entrada: string; saida: string; almocoMinutos:
   return { presenca, trabalho: presenca - t.almocoMinutos };
 }
 
-function nome(v: unknown): string {
-  if (typeof v !== "string") throw new Recusa("Informe o nome do turno.");
-  if (/[\u0000-\u001f\u007f]/.test(v)) throw new Recusa("O nome do turno não pode ter caractere de controle.");
+/** O almoço inteiro cabe na jornada que vai da entrada à saída. [5x2-3] */
+export function almocoCabe(t: { entrada: string; saida: string; almocoMinutos: number }, inicio: string): boolean {
+  return presencaDoTurno(t.entrada, inicio) + t.almocoMinutos <= presencaDoTurno(t.entrada, t.saida);
+}
+
+function nome(v: unknown, de: "do turno" | "da faixa", max: number): string {
+  if (typeof v !== "string") throw new Recusa(`Informe o nome ${de}.`);
+  if (/[\u0000-\u001f\u007f]/.test(v)) throw new Recusa(`O nome ${de} não pode ter caractere de controle.`);
   const t = v.trim().replace(/\s+/g, " ");
-  if (!t) throw new Recusa("Informe o nome do turno.");
-  if (t.length > MAX_NOME_DO_TURNO) throw new Recusa(`Nome do turno: até ${MAX_NOME_DO_TURNO} caracteres.`);
+  if (!t) throw new Recusa(`Informe o nome ${de}.`);
+  if (t.length > max) throw new Recusa(`Nome ${de}: até ${max} caracteres.`);
   return t;
 }
 
-export const CHAVES_DO_TURNO = ["nome", "entrada", "saida", "almoco_minutos", "ativo"] as const;
+export const CHAVES_DO_TURNO = ["nome", "entrada", "saida", "almoco_minutos", "almoco_inicios", "ativo"] as const;
 
-export type TurnoValidado = { nome: string; entrada: string; saida: string; almocoMinutos: number; ativo: boolean };
+export type TurnoValidado = { nome: string; entrada: string; saida: string; almocoMinutos: number; almocoInicios: string[]; ativo: boolean };
+
+/** Os horários em que o almoço pode começar, na ordem do turno. Vazio: sem almoço marcado. [5x2-3] */
+function iniciosDoAlmoco(v: unknown, t: { entrada: string; saida: string; almocoMinutos: number }): string[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.some((h) => minutosDoHorario(h) === null)) throw new Recusa("Horários de almoço: use HH:MM.");
+  const lista = v as string[];
+  if (lista.length > MAX_TURMAS) throw new Recusa(`Horários de almoço: até ${MAX_TURMAS}.`);
+  if (new Set(lista).size !== lista.length) throw new Recusa("Horários de almoço: horário repetido.");
+  if (lista.length > 0 && t.almocoMinutos === 0) throw new Recusa("O turno não tem almoço: deixe os horários de almoço vazios.");
+  const fora = lista.find((h) => !almocoCabe(t, h));
+  if (fora !== undefined) throw new Recusa(`O almoço das ${fora} não cabe no turno.`);
+  return [...lista].sort((a, b) => presencaDoTurno(t.entrada, a) - presencaDoTurno(t.entrada, b));
+}
 
 /** O turno inteiro. Na edição, quem chama junta o atual com o que mudou. */
 export function validarTurno(raw: unknown): TurnoValidado {
   if (!objeto(raw)) throw new Recusa("Corpo inválido.");
   semCamposEstranhos(raw, CHAVES_DO_TURNO);
-  const n = nome(raw.nome);
+  const n = nome(raw.nome, "do turno", MAX_NOME_DO_TURNO);
   if (minutosDoHorario(raw.entrada) === null) throw new Recusa("Entrada: use HH:MM, de 00:00 a 23:59.");
   if (minutosDoHorario(raw.saida) === null) throw new Recusa("Saída: use HH:MM, de 00:00 a 23:59.");
   const entrada = raw.entrada as string;
@@ -91,8 +114,9 @@ export function validarTurno(raw: unknown): TurnoValidado {
   }
   const almocoMinutos = raw.almoco_minutos as number;
   if (almocoMinutos >= presenca) throw new Recusa("O almoço tem de ser menor que a jornada.");
+  const almocoInicios = iniciosDoAlmoco(raw.almoco_inicios, { entrada, saida, almocoMinutos });
   if (raw.ativo !== undefined && typeof raw.ativo !== "boolean") throw new Recusa("Ativo: sim ou não.");
-  return { nome: n, entrada, saida, almocoMinutos, ativo: raw.ativo ?? true };
+  return { nome: n, entrada, saida, almocoMinutos, almocoInicios, ativo: raw.ativo ?? true };
 }
 
 function diaDaFolga(v: unknown, campo: string): number | null {
@@ -128,7 +152,7 @@ export function validarRegraDeFolga(raw: unknown): RegraDeFolga {
   return { folgaFixa, domingo, diasComplementares: dias };
 }
 
-export const CHAVES_DA_FICHA = ["carga_semanal_minutos", "turno", "folga_fixa", "grupo_domingo", "restricoes"] as const;
+export const CHAVES_DA_FICHA = ["carga_semanal_minutos", "turno", "folga_fixa", "grupo_domingo", "restricoes", "turma_almoco"] as const;
 
 export type FichaDeEscala = {
   cargaSemanalMinutos: number | null;
@@ -136,6 +160,8 @@ export type FichaDeEscala = {
   folgaFixa: number | null;
   grupoDomingo: GrupoDeDomingo | null;
   restricoes: string | null;
+  /** A turma fixa do almoço, pelo horário; vazio: entra na distribuição. [5x2-3] */
+  turmaAlmoco: string | null;
 };
 
 /** A ficha de escala da pessoa, inteira. Sem salário e sem dado da folha. [5x2-1] */
@@ -159,12 +185,16 @@ export function validarFicha(raw: unknown): FichaDeEscala {
     if (t.length > MAX_RESTRICOES) throw new Recusa(`Restrições: até ${MAX_RESTRICOES} caracteres.`);
     restricoes = t || null;
   }
+  const turma = raw.turma_almoco;
+  if (turma !== null && minutosDoHorario(turma) === null) throw new Recusa("Turma do almoço: use HH:MM, ou vazio.");
+  if (turma !== null && turno === null) throw new Recusa("A turma do almoço depende do turno: escolha o turno.");
   return {
     cargaSemanalMinutos: carga as number | null,
     turno: turno as string | null,
     folgaFixa,
     grupoDomingo: grupo as GrupoDeDomingo | null,
     restricoes,
+    turmaAlmoco: turma as string | null,
   };
 }
 
@@ -221,4 +251,54 @@ export function folgaFixaQueVale(ficha: { fixedDayOff: number | null } | null, r
   if (ficha?.fixedDayOff != null) return { dia: ficha.fixedDayOff, origem: "pessoa" as const };
   if (regra?.fixedDayOff != null) return { dia: regra.fixedDayOff, origem: "funcao" as const };
   return { dia: null, origem: null };
+}
+
+// ------------------------------------------------------ cobertura [5x2-3]
+
+export const CHAVES_DA_FAIXA = ["nome", "inicio", "fim", "dias_da_semana", "ativa"] as const;
+
+export type FaixaValidada = { nome: string; inicio: string; fim: string; diasDaSemana: number[]; ativa: boolean };
+
+/** A faixa inteira. Na edição, quem chama junta a atual com o que mudou. [5x2-3] */
+export function validarFaixa(raw: unknown): FaixaValidada {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, CHAVES_DA_FAIXA);
+  const n = nome(raw.nome, "da faixa", MAX_NOME_DA_FAIXA);
+  const inicio = minutosDoHorario(raw.inicio);
+  const fim = minutosDoHorario(raw.fim);
+  if (inicio === null) throw new Recusa("Início da faixa: use HH:MM, de 00:00 a 23:59.");
+  if (fim === null) throw new Recusa("Fim da faixa: use HH:MM, de 00:00 a 23:59.");
+  if (fim <= inicio) throw new Recusa("O fim da faixa tem de ser depois do início, no mesmo dia.");
+  const dias = raw.dias_da_semana;
+  if (!Array.isArray(dias) || dias.length === 0 || dias.some((d) => !inteiroEntre(d, 0, 6)) || new Set(dias).size !== dias.length) {
+    throw new Recusa("Dias da faixa: ao menos um, de domingo (0) a sábado (6), sem repetir.");
+  }
+  if (raw.ativa !== undefined && typeof raw.ativa !== "boolean") throw new Recusa("Ativa: sim ou não.");
+  return { nome: n, inicio: raw.inicio as string, fim: raw.fim as string, diasDaSemana: [...(dias as number[])].sort((a, b) => a - b), ativa: raw.ativa ?? true };
+}
+
+export type MudancaDeMinimo = { faixa: string; funcao: string; minimo: number | null };
+
+/** Só os mínimos que mudaram; `minimo` vazio apaga. [5x2-3] */
+export function validarMinimos(raw: unknown): { filial: string; minimos: MudancaDeMinimo[] } {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, ["filial", "minimos"]);
+  if (typeof raw.filial !== "string" || !raw.filial) throw new Recusa("Escolha a filial.");
+  const lista = raw.minimos;
+  if (!Array.isArray(lista) || lista.length < 1 || lista.length > MAX_MUDANCAS_DE_MINIMO) {
+    throw new Recusa(`Envie de 1 a ${MAX_MUDANCAS_DE_MINIMO} mínimos.`);
+  }
+  const texto = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 64;
+  const vistos = new Set<string>();
+  const minimos = lista.map((m, i) => {
+    if (!objeto(m)) throw new Recusa(`Mínimo ${i + 1} inválido.`);
+    semCamposEstranhos(m, ["faixa", "funcao", "minimo"]);
+    if (!texto(m.faixa) || !texto(m.funcao)) throw new Recusa(`Mínimo ${i + 1} inválido.`);
+    if (m.minimo !== null && !inteiroEntre(m.minimo, 1, MAX_MINIMO)) throw new Recusa(`Mínimo: inteiro de 1 a ${MAX_MINIMO}, ou vazio.`);
+    const k = `${m.faixa}|${m.funcao}`;
+    if (vistos.has(k)) throw new Recusa("A mesma função e faixa aparecem duas vezes.");
+    vistos.add(k);
+    return { faixa: m.faixa, funcao: m.funcao, minimo: m.minimo as number | null };
+  });
+  return { filial: raw.filial, minimos };
 }
