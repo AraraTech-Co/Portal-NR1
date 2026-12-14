@@ -68,6 +68,8 @@ router.post(`${E}/escalas`, escGravar, (req, res) => escala.criarEscala(req, res
 router.get(`${E}/escalas/:id`, escLer, (req, res) => escala.verEscala(req, res));
 router.post(`${E}/escalas/:id/gerar-de-novo`, escGravar, (req, res) => escala.gerarDeNovo(req, res));
 router.patch(`${E}/escalas/:id/celulas`, escGravar, (req, res) => escala.editarCelulas(req, res));
+router.post(`${E}/escalas/:id/pessoas`, escGravar, (req, res) => escala.incluirPessoa(req, res));
+router.delete(`${E}/escalas/:id/pessoas/:pessoa`, escGravar, (req, res) => escala.tirarPessoa(req, res));
 router.delete(`${E}/escalas/:id`, escGravar, (req, res) => escala.excluirEscala(req, res));
 /* Publicar, voltar para rascunho e duplicar. [F2-2] */
 router.get(`${E}/escalas/:id/conferencia`, escLer, (req, res) => escala.conferencia(req, res));

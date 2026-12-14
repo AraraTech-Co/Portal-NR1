@@ -33,7 +33,7 @@ export type RegrasDaEscala = {
   max_minutos_na_semana: number | null;
 };
 
-export type PessoaCandidata = { id: string; nome: string; funcao: string | null };
+export type PessoaCandidata = { id: string; nome: string; funcao: string | null; admitido_em: string | null };
 
 export type SituacaoDaEscala = "DRAFT" | "PUBLISHED";
 
@@ -100,7 +100,17 @@ export type Escala = {
   publicada_por?: string | null;
   aviso?: AvisoDaEscala | null;
   dias: { dia: string; dia_da_semana: number; feriado: boolean }[];
-  pessoas: { id: string; nome: string; funcao: string | null; defasagem: number; admitido_em: string | null; desligado_em: string | null }[];
+  pessoas: {
+    id: string;
+    nome: string;
+    funcao: string | null;
+    defasagem: number;
+    /** O dia em que começa: a admissão ou, se for depois, a entrada na escala. [5x2-4C] */
+    admitido_em: string | null;
+    desligado_em: string | null;
+    /** Só no rascunho: não está em nenhuma versão guardada. [5x2-4C] */
+    pode_tirar?: boolean;
+  }[];
   celulas: CelulaDaEscala[];
   regras: RegrasDaEscala;
   resumo: {
@@ -202,6 +212,10 @@ export const duplicarEscala = (
   escala: string,
   corpo: { mes: string; pessoas: { id: string; defasagem: number | null }[]; cobertura_minima?: number | null },
 ) => request<{ escala: { id: string } }>(`${E}/escalas/${id(escala)}/duplicar`, json("POST", corpo));
+export const incluirPessoaNaEscala = (escala: string, corpo: { pessoa: string; entra_em: string; defasagem: number | null }) =>
+  request<{ pessoa: { id: string; entra_em: string; defasagem: number; dias: number } }>(`${E}/escalas/${id(escala)}/pessoas`, json("POST", corpo));
+export const tirarPessoaDaEscala = (escala: string, pessoa: string) =>
+  request<{ ok: true }>(`${E}/escalas/${id(escala)}/pessoas/${id(pessoa)}`, { method: "DELETE" });
 export const excluirEscala = (escala: string) => request<{ ok: true }>(`${E}/escalas/${id(escala)}`, { method: "DELETE" });
 
 // ------------------------------------------------ escala 5x2, cadastro [5x2-1]

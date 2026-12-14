@@ -102,7 +102,10 @@ export type PessoaDaGrade = {
   defasagem: number;
   /** O dia do desligamento ([D4]); os dias depois dele ficam fora da escala. [E4] */
   desligadoEm: Date | null;
-  /** O dia da admissão; os dias antes dele ficam fora da escala. Vazio: sem data na ficha. [5x2-3] */
+  /**
+   * O dia em que a pessoa começa: a admissão ou, se for depois, o dia em que
+   * entrou na escala. Os dias antes dele ficam fora. Vazio: sem data. [5x2-3] [5x2-4C]
+   */
   admitidoEm?: Date | null;
 };
 
@@ -112,7 +115,7 @@ export type CelulaGerada = { profileId: string; dia: Date; tipo: TipoDeDia };
 
 export const antesDaAdmissao = (p: Pick<PessoaDaGrade, "admitidoEm">, dia: Date) => p.admitidoEm != null && dia.getTime() < p.admitidoEm.getTime();
 
-/** O dia está fora da escala da pessoa: depois do desligamento ou antes da admissão. [E4] [5x2-3] */
+/** O dia está fora da escala da pessoa: depois do desligamento, ou antes da admissão ou da entrada na escala. [E4] [5x2-3] [5x2-4C] */
 export const foraDaEscala = (p: Pick<PessoaDaGrade, "desligadoEm" | "admitidoEm">, dia: Date) =>
   antesDaAdmissao(p, dia) || (p.desligadoEm !== null && dia.getTime() > p.desligadoEm.getTime());
 

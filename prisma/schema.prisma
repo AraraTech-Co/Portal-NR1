@@ -3320,6 +3320,8 @@ model ScheduleMember {
   order       Int
   /// De 0 ao tamanho do ciclo − 1; 0 no padrão semanal.
   cycleOffset Int
+  /// O dia em que a pessoa entrou na escala; vazio: desde o começo do mês. [5x2-4C]
+  startsOn    DateTime?
 
   schedule    Schedule             @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   profile     EmployeeProfile      @relation(fields: [profileId], references: [id], onDelete: Cascade)

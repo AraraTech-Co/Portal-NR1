@@ -35,6 +35,7 @@ import {
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 import { ChipDoNivel, CoberturaNaEscala, SituacaoDaEscala, useCobertura } from "./EscalaCobertura";
+import { IncluirPessoa, TirarPessoa } from "./EscalaPessoas";
 import { PublicarEscala, VersoesDaEscala } from "./EscalaPublicar";
 import "./escala.css";
 
@@ -54,7 +55,7 @@ export function EscalaPage() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [editando, setEditando] = useState<{ pessoa: string; dia: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [janela, setJanela] = useState<"publicar" | "duplicar" | null>(null);
+  const [janela, setJanela] = useState<"publicar" | "duplicar" | "incluir" | "tirar" | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -87,7 +88,7 @@ export function EscalaPage() {
       const r = await gerarEscalaDeNovo(id);
       setAviso(
         `Escala gerada de novo. ${r.manuais_mantidas} célula(s) editada(s) à mão mantida(s)` +
-          (r.apagadas_fora_da_escala ? `; ${r.apagadas_fora_da_escala} dia(s) antes da admissão ou depois do desligamento retirado(s).` : "."),
+          (r.apagadas_fora_da_escala ? `; ${r.apagadas_fora_da_escala} dia(s) antes da entrada ou depois do desligamento retirado(s).` : "."),
       );
       await carregar();
     } catch (e) {
@@ -114,6 +115,14 @@ export function EscalaPage() {
     } finally {
       setOcupado(false);
     }
+  }
+
+  async function mudouQuemEsta(mensagem: string) {
+    setJanela(null);
+    setEditando(null);
+    setErro(null);
+    setAviso(mensagem);
+    await carregar();
   }
 
   async function excluir() {
@@ -163,6 +172,14 @@ export function EscalaPage() {
             <Button type="button" variant="secondary" onClick={deNovo} disabled={ocupado}>
               Gerar de novo
             </Button>
+            <Button type="button" variant="secondary" onClick={() => setJanela("incluir")} disabled={ocupado}>
+              Incluir pessoa
+            </Button>
+            {escala.pessoas.some((p) => p.pode_tirar) && (
+              <Button type="button" variant="secondary" onClick={() => setJanela("tirar")} disabled={ocupado}>
+                Tirar da escala
+              </Button>
+            )}
             {escala.versoes === 0 && (
               <Button type="button" variant="secondary" onClick={excluir} disabled={ocupado}>
                 Excluir rascunho
@@ -202,7 +219,7 @@ export function EscalaPage() {
             {t.sigla} <span className="muted">{rotuloNaLegenda(t.id, publicada)}</span>
           </span>
         ))}
-        <span className="muted">• editada à mão · — fora da escala (antes da admissão ou depois do desligamento)</span>
+        <span className="muted">• editada à mão · — fora da escala (antes da entrada ou depois do desligamento)</span>
       </div>
 
       <div className="escala-grade-wrap">
@@ -337,6 +354,8 @@ export function EscalaPage() {
           }}
         />
       )}
+      {janela === "incluir" && <IncluirPessoa escala={escala} aoFechar={() => setJanela(null)} aoIncluir={mudouQuemEsta} />}
+      {janela === "tirar" && <TirarPessoa escala={escala} aoFechar={() => setJanela(null)} aoTirar={mudouQuemEsta} />}
       {janela === "duplicar" && <DuplicarEscala escala={escala} aoFechar={() => setJanela(null)} />}
 
       <CoberturaNaEscala escala={escala} cobertura={cobertura} />
