@@ -20,6 +20,10 @@
   gap: 0.75rem;
   align-items: end;
 }
+/* Sem texto entre os campos e os botões, eles ficariam colados. [5x2-4C] */
+.dlg .escala-form + .form-actions {
+  margin-top: 1rem;
+}
 .escala-cabeca {
   display: flex;
   flex-wrap: wrap;

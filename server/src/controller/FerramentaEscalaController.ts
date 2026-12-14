@@ -8,6 +8,7 @@ import {
   conferirParaPublicar,
   membrosDa,
   padraoCongelado,
+  pessoasNasVersoes,
   regrasDa,
   type PadraoGuardado,
 } from "../helper/escala-dados";
@@ -16,6 +17,7 @@ import { writeAudit } from "../helper/audit";
 import { Recusa, diaDoDesligamento } from "../helper/checklist-de-desligamento";
 import { holidayCalendarFor } from "../helper/ethics-deadline";
 import {
+  MAX_PESSOAS,
   NOME_DAS_REGRAS,
   antesDaAdmissao,
   chaveDaCelula,
@@ -43,6 +45,7 @@ import {
   type Regras,
   type TipoDeDia,
 } from "../helper/escala";
+import { celulasDaNova, comALinhaDela, conferirEntrada, defasagemDaNova, validarInclusao } from "../helper/escala-incluir";
 import { e5x2, gerarGrade5x2, type Padrao5x2 } from "../helper/escala-5x2-gerar";
 import { almocoCabe } from "../helper/escala-5x2";
 import type { AuthRequest } from "../types/auth";
@@ -428,8 +431,8 @@ class FerramentaEscalaController {
   }
 
   /** Fichas ativas da filial e, com setor, do setor da função. */
-  private candidatos(organizationId: string, filial: string, setor: string | null) {
-    return prisma.employeeProfile.findMany({
+  private candidatos(organizationId: string, filial: string, setor: string | null, db: Prisma.TransactionClient | typeof prisma = prisma) {
+    return db.employeeProfile.findMany({
       where: {
         organizationId,
         establishmentId: filial,
@@ -446,7 +449,13 @@ class FerramentaEscalaController {
       const a = ator(req);
       const { est, sec } = await this.filialESetor(a.organizationId, req.query.filial, req.query.setor);
       const lista = await this.candidatos(a.organizationId, est.id, sec?.id ?? null);
-      res.json({ pessoas: lista.map((p) => ({ id: p.id, nome: p.user.name, funcao: p.jobRole?.name ?? null })) });
+      res.json({ pessoas: lista.map((p) => ({
+          id: p.id,
+          nome: p.user.name,
+          funcao: p.jobRole?.name ?? null,
+          admitido_em: p.admittedAt ? diaTexto(diaDoDesligamento(p.admittedAt)) : null,
+        })),
+      });
     } catch (err) {
       fail(res, err);
     }
@@ -643,6 +652,9 @@ class FerramentaEscalaController {
         avaliarEscala(prisma, e, membros),
         prisma.scheduleVersion.count({ where: { scheduleId: e.id } }),
       ]);
+      /* No rascunho, quem ainda pode sair: não está em nenhuma versão, e não é a última pessoa. [5x2-4C] */
+      const nasVersoes = publicada || versoes === 0 ? new Set<string>() : await pessoasNasVersoes(prisma, e.id);
+      const podeTirar = (id: string) => membros.length > 1 && !nasVersoes.has(id);
       const { celulas, regras } = conta;
       /* O que ficou sem conferir por falta de limite: a tela nunca chama isso de regular. [5x2-3B] */
       const naoConferido = { limites: limitesVazios(regras, conta.jornada), sem_carga: conta.semCarga };
@@ -679,6 +691,7 @@ class FerramentaEscalaController {
             defasagem: m.defasagem,
             admitido_em: m.admitidoEm ? diaTexto(m.admitidoEm) : null,
             desligado_em: m.desligadoEm ? diaTexto(m.desligadoEm) : null,
+            ...(publicada ? {} : { pode_tirar: podeTirar(m.profileId) }),
           })),
           celulas: celulas
             .filter((c) => !foraDaEscala(membros.find((m) => m.profileId === c.profileId)!, c.day))
@@ -704,7 +717,7 @@ class FerramentaEscalaController {
 
   /**
    * Refaz as células não manuais com o padrão congelado, os feriados e os
-   * afastamentos de agora. Os dias depois do desligamento e antes da admissão
+   * afastamentos de agora. Os dias depois do desligamento e antes do começo
    * saem, inclusive os manuais. [E4] [5x2-3]
    */
   async gerarDeNovo(req: Request, res: Response) {
@@ -788,7 +801,7 @@ class FerramentaEscalaController {
           const m = membros.get(c.pessoa);
           if (!m) throw new Recusa(`A pessoa da célula ${i + 1} não está nesta escala.`);
           if (!doMes.has(diaTexto(c.dia))) throw new Recusa(`O dia da célula ${i + 1} não é do mês da escala.`);
-          if (antesDaAdmissao(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é antes da admissão.`);
+          if (antesDaAdmissao(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é antes da admissão ou da entrada na escala.`);
           if (foraDaEscala(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é depois do desligamento.`);
         });
         const antes = await tx.scheduleAssignment.findMany({
@@ -822,6 +835,117 @@ class FerramentaEscalaController {
         after: lote.map((c) => saida({ pessoa: c.pessoa, dia: diaTexto(c.dia), tipo: c.tipo, inicio: c.inicio, fim: c.fim, ...(c.almoco === undefined ? {} : { almoco: c.almoco }), observacao: c.observacao })),
       });
       res.json({ celulas: lote.length });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /**
+   * Inclui uma pessoa no rascunho, a partir de um dia do mês. Só as células
+   * dela nascem; as dos outros ficam como estão. [5x2-4C]
+   */
+  async incluirPessoa(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const pedido = validarInclusao(req.body);
+      const r = await prisma.$transaction(async (tx) => {
+        const e = await travar(tx, req.params.id, a.organizationId);
+        if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        const membros = await membrosDa(tx, e.id, a.organizationId);
+        if (membros.some((m) => m.profileId === pedido.pessoa)) throw new Erro(409, "A pessoa já está nesta escala.");
+        if (membros.length >= MAX_PESSOAS) throw new Recusa(`A escala já tem ${MAX_PESSOAS} pessoas.`);
+        const ficha = (await this.candidatos(a.organizationId, e.establishmentId, e.sectorId, tx)).find((c) => c.id === pedido.pessoa);
+        if (!ficha) throw new Recusa("A pessoa não é da filial ou do setor desta escala, ou foi desligada.");
+        conferirEntrada(e.month, pedido.entraEm, ficha.admittedAt ? diaDoDesligamento(ficha.admittedAt) : null);
+
+        const congelado = padraoCongelado(e.patternSnapshot);
+        const padrao: PadraoGuardado = e5x2(congelado)
+          ? comALinhaDela(
+              congelado as Padrao5x2,
+              await cadastro5x2(tx, a.organizationId, [{ id: ficha.id, jobRoleId: ficha.jobRoleId, funcao: ficha.jobRole?.name ?? null }]),
+              ficha.id,
+            )
+          : congelado;
+        const defasagem = defasagemDaNova(pedido.defasagem, membros.map((m) => m.defasagem), tamanhoDoCiclo(congelado as Padrao));
+        const naGrade = await tx.scheduleAssignment.findMany({
+          where: { scheduleId: e.id },
+          select: { profileId: true, day: true, type: true, startTime: true, breakMinutes: true, breakStart: true },
+        });
+        const celulas = celulasDaNova({
+          mes: e.month,
+          padrao,
+          membros,
+          nova: { profileId: ficha.id, defasagem, admitidoEm: pedido.entraEm, desligadoEm: null },
+          naGrade: naGrade.map((c) => ({ profileId: c.profileId, dia: c.day, tipo: c.type as TipoDeDia, inicio: c.startTime, intervalo: c.breakMinutes, almoco: c.breakStart })),
+          calendario: await holidayCalendarFor(a.organizationId, e.establishmentId, tx),
+          afastamentos: (await afastamentosAprovados(tx, a.organizationId, e.month, [ficha])) as Afastamento[],
+          trabalhaFeriado: e.worksHolidays,
+        });
+        const ultima = await tx.scheduleMember.aggregate({ where: { scheduleId: e.id }, _max: { order: true } });
+        await tx.scheduleMember.create({
+          data: { scheduleId: e.id, profileId: ficha.id, order: (ultima._max.order ?? -1) + 1, cycleOffset: defasagem, startsOn: pedido.entraEm },
+        });
+        await tx.scheduleAssignment.createMany({
+          data: celulas.map((c) => ({ scheduleId: e.id, profileId: c.profileId, day: c.dia, ...dadosDaCelula(c), updatedById: a.userId })),
+        });
+        await tx.schedule.update({
+          where: { id: e.id },
+          data: { updatedById: a.userId, ...(e5x2(padrao) ? { patternSnapshot: padrao as unknown as Prisma.InputJsonValue } : {}) },
+        });
+        return { id: ficha.id, entra_em: diaTexto(pedido.entraEm), defasagem, dias: celulas.length };
+      });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_MEMBER_ADDED",
+        entityType: "Schedule",
+        entityId: req.params.id,
+        after: { pessoa: r.id, entra_em: r.entra_em, defasagem: r.defasagem },
+      });
+      res.status(201).json({ pessoa: r });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /**
+   * Tira do rascunho quem entrou por engano, com os dias dela. Quem está numa
+   * versão guardada não sai: a escala dela já valeu. [5x2-4C]
+   */
+  async tirarPessoa(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const pessoa = req.params.pessoa;
+      const antes = await prisma.$transaction(async (tx) => {
+        const e = await travar(tx, req.params.id, a.organizationId);
+        if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        const membros = await tx.scheduleMember.findMany({ where: { scheduleId: e.id }, select: { id: true, profileId: true, startsOn: true, cycleOffset: true } });
+        const dela = membros.find((m) => m.profileId === pessoa);
+        if (!dela) throw new Erro(404, "A pessoa não está nesta escala.");
+        if ((await pessoasNasVersoes(tx, e.id)).has(pessoa)) throw new Erro(409, "A pessoa está numa versão publicada desta escala: ela não pode ser tirada.");
+        if (membros.length === 1) throw new Erro(409, "A escala precisa de pelo menos uma pessoa.");
+        await tx.scheduleMember.delete({ where: { id: dela.id } });
+        const congelado = padraoCongelado(e.patternSnapshot);
+        let semEla: Padrao5x2 | null = null;
+        if (e5x2(congelado)) {
+          const { [pessoa]: _saiu, ...pessoas } = (congelado as Padrao5x2).pessoas;
+          semEla = { ...(congelado as Padrao5x2), pessoas };
+        }
+        await tx.schedule.update({
+          where: { id: e.id },
+          data: { updatedById: a.userId, ...(semEla ? { patternSnapshot: semEla as unknown as Prisma.InputJsonValue } : {}) },
+        });
+        return { pessoa, entra_em: dela.startsOn ? diaTexto(dela.startsOn) : null, defasagem: dela.cycleOffset };
+      });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_MEMBER_REMOVED",
+        entityType: "Schedule",
+        entityId: req.params.id,
+        before: antes,
+      });
+      res.json({ ok: true });
     } catch (err) {
       fail(res, err);
     }
@@ -890,7 +1014,7 @@ class FerramentaEscalaController {
       const r = await prisma.$transaction(async (tx) => {
         const e = await travar(tx, req.params.id, a.organizationId);
         if (e.status === "PUBLISHED") throw new Erro(409, JA_PUBLICADA);
-        /* Publica o que o rascunho mostra: os dias antes da admissão saem. [5x2-3] */
+        /* Publica o que o rascunho mostra: os dias antes do começo da pessoa saem. [5x2-3] [5x2-4C] */
         const membros = await membrosDa(tx, e.id, a.organizationId);
         for (const m of membros) {
           if (m.admitidoEm) await tx.scheduleAssignment.deleteMany({ where: { scheduleId: e.id, profileId: m.profileId, day: { lt: m.admitidoEm } } });

@@ -104,7 +104,11 @@ export async function jornadaDa(organizationId: string, db: Db = prisma): Promis
   return { descansoEntreJornadas: r?.minRestBetweenShiftsMinutes ?? null, descansoSemanal: r?.minWeeklyRestMinutes ?? null };
 }
 
-/** Os membros da escala com os dias de admissão e de desligamento atuais da ficha. [E4] [5x2-3] */
+/**
+ * Os membros da escala com os dias de começo e de desligamento atuais. O
+ * começo é o mais tarde entre a admissão da ficha e a entrada na escala.
+ * [E4] [5x2-3] [5x2-4C]
+ */
 export async function membrosDa(tx: Db, scheduleId: string, organizationId: string) {
   const membros = await tx.scheduleMember.findMany({
     where: { scheduleId, profile: { organizationId } },
@@ -112,6 +116,7 @@ export async function membrosDa(tx: Db, scheduleId: string, organizationId: stri
     select: {
       profileId: true,
       cycleOffset: true,
+      startsOn: true,
       profile: {
         select: {
           userId: true,
@@ -131,9 +136,20 @@ export async function membrosDa(tx: Db, scheduleId: string, organizationId: stri
     funcao: m.profile.jobRole?.name ?? null,
     jobRoleId: m.profile.jobRoleId,
     defasagem: m.cycleOffset,
-    admitidoEm: m.profile.admittedAt ? diaDoDesligamento(m.profile.admittedAt) : null,
+    admitidoEm: maisTarde(m.profile.admittedAt ? diaDoDesligamento(m.profile.admittedAt) : null, m.startsOn),
     desligadoEm: m.profile.dismissedAt ? diaDoDesligamento(m.profile.dismissedAt) : null,
   }));
+}
+
+const maisTarde = (a: Date | null, b: Date | null) => (a && b ? (a.getTime() > b.getTime() ? a : b) : (a ?? b));
+
+/** Quem aparece em alguma versão guardada da escala: não sai mais dela. [5x2-4C] */
+export async function pessoasNasVersoes(db: Db, scheduleId: string): Promise<Set<string>> {
+  const linhas = await db.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT p->>'id' AS "id"
+    FROM "ScheduleVersion" v, jsonb_array_elements(v."content"->'pessoas') p
+    WHERE v."scheduleId" = ${scheduleId}`;
+  return new Set(linhas.map((l) => l.id));
 }
 
 /** O snapshot guardado: o padrão semanal ou em ciclo, ou a 5x2 pelas regras de folga. [5x2-2] */
