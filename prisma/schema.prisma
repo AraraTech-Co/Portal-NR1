@@ -220,6 +220,7 @@ model Organization {
   padroesDeEscala ShiftPattern[]
   regrasDeEscala  ScheduleRuleSet?
   escalas         Schedule[]
+  versoesDeEscala ScheduleVersion[]
   /// Escala 5x2: turnos, folga por função e ficha de escala. [5x2-1]
   turnosDeEscala  ShiftDefinition[]
   faixasDeCobertura CoverageBand[]
@@ -3284,8 +3285,32 @@ model Schedule {
   announcement  Announcement?    @relation(fields: [announcementId], references: [id], onDelete: SetNull)
   copiedFrom    Schedule?        @relation("ScheduleCopy", fields: [copiedFromId], references: [id], onDelete: SetNull)
   copies        Schedule[]       @relation("ScheduleCopy")
+  versions      ScheduleVersion[]
 
   @@index([organizationId, month])
+}
+
+/// O que foi publicado, uma linha por publicação. Nunca é editada nem apagada
+/// pelo portal; a escala com versão não pode ser excluída. [5x2-4A]
+model ScheduleVersion {
+  id             String   @id @default(uuid())
+  organizationId String
+  scheduleId     String
+  number         Int
+  /// A grade, os nomes e funções do dia, os limites e as faixas usados.
+  content        Json
+  /// Os pontos que o RH liberou, em grupos; vazio quando não havia nenhum.
+  released       Json
+  justification  String?
+  approvedById   String
+  publishedById  String
+  publishedAt    DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedule     Schedule     @relation(fields: [scheduleId], references: [id], onDelete: NoAction)
+
+  @@unique([scheduleId, number])
+  @@index([organizationId])
 }
 
 model ScheduleMember {

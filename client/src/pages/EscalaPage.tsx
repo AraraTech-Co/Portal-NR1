@@ -7,7 +7,6 @@ import {
   fetchCandidatos,
   fetchEscala,
   gerarEscalaDeNovo,
-  publicarEscala,
   voltarParaRascunho,
   type CelulaDaEscala,
   type Escala,
@@ -27,7 +26,6 @@ import {
   TIPOS,
   descricaoDoPadrao,
   horas,
-  mensagemDePublicada,
   mesPorExtenso,
   mesSeguinte,
   rotuloDaCelula,
@@ -37,6 +35,7 @@ import {
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 import { ChipDoNivel, CoberturaNaEscala, SituacaoDaEscala, useCobertura } from "./EscalaCobertura";
+import { PublicarEscala, VersoesDaEscala } from "./EscalaPublicar";
 import "./escala.css";
 
 /**
@@ -164,9 +163,11 @@ export function EscalaPage() {
             <Button type="button" variant="secondary" onClick={deNovo} disabled={ocupado}>
               Gerar de novo
             </Button>
-            <Button type="button" variant="secondary" onClick={excluir} disabled={ocupado}>
-              Excluir rascunho
-            </Button>
+            {escala.versoes === 0 && (
+              <Button type="button" variant="secondary" onClick={excluir} disabled={ocupado}>
+                Excluir rascunho
+              </Button>
+            )}
           </>
         )}
         {publicada && (
@@ -369,6 +370,8 @@ export function EscalaPage() {
           Limites em <Link to="/escalas/configuracao">Padrões e regras</Link>.
         </p>
       </section>
+
+      <VersoesDaEscala escala={escala} />
     </div>
   );
 }
@@ -497,59 +500,6 @@ function Publicacao({ escala }: { escala: Escala }) {
         </>
       )}
     </section>
-  );
-}
-
-/** A confirmação de publicar, com o aviso no mural marcado. [F2-2] [P4] */
-function PublicarEscala(props: { escala: Escala; aoFechar: () => void; aoPublicar: (mensagem: string) => Promise<void> }) {
-  const { canWrite: escreveNoMural } = useModuleAccess("mural");
-  const [mural, setMural] = useState(escreveNoMural);
-  const [erro, setErro] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-
-  async function publicar() {
-    setEnviando(true);
-    setErro(null);
-    try {
-      const r = await publicarEscala(props.escala.id, mural);
-      await props.aoPublicar(
-        r.aviso ? mensagemDePublicada(r.avisados) : "Escala publicada sem aviso no mural.",
-      );
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível publicar.");
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <Dialog title="Publicar a escala" description="A escala publicada fica só leitura. Para mudar, volte para rascunho." onClose={props.aoFechar}>
-      <label className="escala-check">
-        <input type="checkbox" checked={mural} disabled={!escreveNoMural} onChange={(e) => setMural(e.target.checked)} />
-        Avisar no mural da filial
-      </label>
-      {escreveNoMural ? (
-        <p className="muted">
-          O aviso vai para a filial {props.escala.filial.name} inteira e para quem atende todas as filiais, como no mural
-          {props.escala.setor ? `; a escala do setor ${props.escala.setor.name} também é vista pela filial toda` : ""}. O aviso mostra só
-          "ausente", sem o tipo do afastamento, e nenhuma observação.
-        </p>
-      ) : (
-        <p className="muted">Seu papel não publica no mural: a escala é publicada sem aviso.</p>
-      )}
-      {erro && (
-        <p className="form-error" role="alert">
-          {erro}
-        </p>
-      )}
-      <div className="form-actions">
-        <Button type="button" onClick={publicar} disabled={enviando}>
-          {enviando ? "Publicando…" : "Publicar"}
-        </Button>
-        <Button type="button" variant="secondary" onClick={props.aoFechar} disabled={enviando}>
-          Cancelar
-        </Button>
-      </div>
-    </Dialog>
   );
 }
 

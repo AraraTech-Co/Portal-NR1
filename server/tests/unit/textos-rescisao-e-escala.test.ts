@@ -33,7 +33,7 @@ describe("mensagem de escala publicada", () => {
 
   it("a tela usa a mensagem e explica que o lido conta só as pessoas da escala", () => {
     const escala = tela("EscalaPage.tsx");
-    expect(escala.split("r.aviso ? mensagemDePublicada(r.avisados) :").length - 1).toBe(1);
+    expect(tela("EscalaPublicar.tsx").split("r.aviso ? mensagemDePublicada(r.avisados) :").length - 1).toBe(1);
     expect(escala).not.toContain("pessoas avisadas");
     expect(escala).toContain("Aqui contam só as pessoas da escala; o mural");
     expect(escala).toContain("conta todos que receberam o aviso.");

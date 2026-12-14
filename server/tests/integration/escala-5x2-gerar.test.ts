@@ -118,6 +118,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await prisma.notification.deleteMany({ where: { entityType: "Announcement", entityId: { in: criados.avisos } } });
   await prisma.auditEvent.deleteMany({ where: { entityId: { in: [...criados.escalas, ...criados.avisos] } } });
+  await prisma.scheduleVersion.deleteMany({ where: { scheduleId: { in: criados.escalas } } });
   await prisma.schedule.deleteMany({ where: { id: { in: criados.escalas } } });
   await prisma.announcement.deleteMany({ where: { id: { in: criados.avisos } } });
   await prisma.medicalCertificate.deleteMany({ where: { userId: { in: criados.usuarios } } });
@@ -218,7 +219,18 @@ describe("gerar a 5x2 pelo cadastro [5x2-2]", () => {
   });
 
   it("o aviso no mural diz o turno uma vez e não marca o horário do turno como especial", async () => {
-    const r = await api.post(`/escalas/${dezembro}/publicar`, { mural: true });
+    // A conferência pede os cinco limites e horário em todo dia de trabalho: o Caio, sem turno, ganha à mão. [5x2-4A]
+    const folgados = { maxConsecutiveWorkDays: 31, maxConsecutiveSundaysWorked: 5, maxWeeklyMinutes: 10000, minWeeklyRestMinutes: 1 };
+    const vazios = { maxConsecutiveWorkDays: null, maxConsecutiveSundaysWorked: null, maxWeeklyMinutes: null, minWeeklyRestMinutes: null };
+    await prisma.scheduleRuleSet.update({ where: { organizationId: ORG_ID }, data: folgados });
+    const doCaio = (await ver(dezembro)).celulas.filter((c) => c.pessoa === m.caio && c.tipo === "WORK");
+    const horas = { tipo: "WORK", inicio: "08:10", fim: "17:34", observacao: null };
+    expect((await api.patch(`/escalas/${dezembro}/celulas`, { celulas: doCaio.map((c) => ({ pessoa: m.caio, dia: c.dia, ...horas })) })).status).toBe(200);
+    const { assinatura, libera } = (await api.get(`/escalas/${dezembro}/conferencia`)).body.conferencia;
+    // O Caio não tem ficha: um ponto só, sem repetir que falta a carga.
+    expect(libera.map((g: { tipo: string }) => g.tipo)).toEqual(["LOJA_SEM_CADASTRO", "SEM_ALMOCO", "SEM_FICHA", "SEM_GRUPO"]);
+    const r = await api.post(`/escalas/${dezembro}/publicar`, { mural: true, justificativa: "Loja de teste, sem faixas.", assinatura });
+    await prisma.scheduleRuleSet.update({ where: { organizationId: ORG_ID }, data: vazios });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     criados.avisos.push(r.body.aviso);
     const aviso = await prisma.announcement.findUniqueOrThrow({ where: { id: r.body.aviso } });

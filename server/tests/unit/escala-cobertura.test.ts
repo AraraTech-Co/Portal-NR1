@@ -438,7 +438,6 @@ describe("níveis da escala [5x2-3B]", () => {
       [limpa, null, "não carregou"],
       [limpa, { ...conferida, tem_faixas: false, tem_minimos: false, responsavel: "NINGUEM_MARCADO" }, "não tem faixas"],
       [limpa, { ...conferida, tem_minimos: false }, "mínimo de pessoas"],
-      [limpa, { ...conferida, responsavel: "NINGUEM_MARCADO" }, "Pode responder pela loja"],
       [limpa, { ...conferida, horarios_sem_faixa: [{ inicio: "14:00", fim: "15:00", dias_da_semana: [1, 2] }] }, "Das 14:00 às 15:00 não há faixa (Seg, Ter)"],
       [limpa, { ...conferida, dias_sem_faixa: [0] }, "Dom"],
     ];
@@ -460,6 +459,7 @@ describe("níveis da escala [5x2-3B]", () => {
     expect(critica).toMatchObject({ nivel: "CRITICO", criticos: 3, atencoes: 3 });
     expect(critica.naoConferido).toHaveLength(1);
     expect(situacaoDaEscala(limpa, { ...conferida, responsavel: "FORA_DA_ESCALA" })).toMatchObject({ nivel: "CRITICO", criticos: 1 });
+    expect(situacaoDaEscala(limpa, { ...conferida, responsavel: "NINGUEM_MARCADO" })).toMatchObject({ nivel: "CRITICO", criticos: 1, naoConferido: [] });
     expect(resumoDaSituacao(critica)).toBe("3 pontos críticos e 3 de atenção");
     expect(resumoDaSituacao({ ...critica, criticos: 1, atencoes: 0 })).toBe("1 ponto crítico");
     expect(resumoDaSituacao({ ...critica, criticos: 0, atencoes: 1 })).toBe("1 ponto de atenção");

@@ -633,3 +633,43 @@ button.escala-celula:focus-visible {
 .escala-bloco {
   margin-top: 1rem;
 }
+
+/* A conferência antes de publicar e as versões. [5x2-4A] */
+.conferencia-impede {
+  color: var(--destructive);
+}
+.conferencia-grupos {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 1rem;
+}
+.conferencia-grupos summary {
+  cursor: pointer;
+  padding: 0.35rem 0;
+  font-weight: 600;
+}
+.conferencia-grupos .escala-alertas {
+  max-height: 14rem;
+  overflow: auto;
+}
+.dlg-body textarea.conferencia-motivo {
+  min-height: 5rem;
+}
+.conferencia-citada {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--muted);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.escala-versoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.escala-versoes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  padding: 0.35rem 0;
+}

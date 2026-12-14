@@ -1,6 +1,16 @@
 import { Prisma, type LeaveKind } from "@prisma/client";
 import { Request, Response } from "express";
 import { comNivel, limitesVazios } from "../helper/escala-niveis";
+import {
+  afastamentosAprovados,
+  avaliarEscala,
+  cadastro5x2,
+  conferirParaPublicar,
+  membrosDa,
+  padraoCongelado,
+  regrasDa,
+  type PadraoGuardado,
+} from "../helper/escala-dados";
 import prisma from "../model/prisma";
 import { writeAudit } from "../helper/audit";
 import { Recusa, diaDoDesligamento } from "../helper/checklist-de-desligamento";
@@ -8,7 +18,6 @@ import { holidayCalendarFor } from "../helper/ethics-deadline";
 import {
   NOME_DAS_REGRAS,
   antesDaAdmissao,
-  avaliarGrade,
   chaveDaCelula,
   corpoDoAviso,
   defasagens,
@@ -34,16 +43,8 @@ import {
   type Regras,
   type TipoDeDia,
 } from "../helper/escala";
-import {
-  NOME_DO_5X2,
-  alertasDaJornada,
-  alertasDoCadastro,
-  e5x2,
-  gerarGrade5x2,
-  type Padrao5x2,
-  type Regra5x2DaPessoa,
-} from "../helper/escala-5x2-gerar";
-import { almocoCabe, folgaFixaQueVale } from "../helper/escala-5x2";
+import { e5x2, gerarGrade5x2, type Padrao5x2 } from "../helper/escala-5x2-gerar";
+import { almocoCabe } from "../helper/escala-5x2";
 import type { AuthRequest } from "../types/auth";
 import { canWriteModule } from "../helper/module-access";
 import {
@@ -66,6 +67,8 @@ class Erro extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Vai junto da mensagem na resposta. [5x2-4A] */
+    readonly dados: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -76,6 +79,8 @@ const ESCALA_NAO_ENCONTRADA = "Escala não encontrada.";
 const FILIAL_NAO_ENCONTRADA = "Filial não encontrada.";
 const SETOR_NAO_ENCONTRADO = "Setor não encontrado nesta filial.";
 const ESCALA_PUBLICADA = "A escala está publicada. Volte para rascunho para mudar.";
+const JA_PUBLICADA = "A escala já está publicada.";
+const TEM_VERSAO = "Esta escala já foi publicada e tem versão guardada: ela não pode ser excluída.";
 const MOTIVO_DA_RETIRADA = "A escala voltou para rascunho para ajustes.";
 
 /** O atestado aparece só como "Ausente": nem o motivo nem o CID. [5x2-2] */
@@ -88,7 +93,7 @@ const ROTULO_DO_AFASTAMENTO: Record<LeaveKind | "CERTIFICATE", string> = {
 const AFASTAMENTO_NAO_ENCONTRADO = "afastamento não encontrado";
 
 function fail(res: Response, err: unknown) {
-  if (err instanceof Erro) return void res.status(err.status).json({ message: err.message });
+  if (err instanceof Erro) return void res.status(err.status).json({ ...err.dados, message: err.message });
   if (err instanceof Recusa) return void res.status(400).json({ message: err.message });
   if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
     return void res.status(409).json({ message: "Já existe uma escala desta filial, setor e mês." });
@@ -124,130 +129,6 @@ const regrasParaSaida = (r: Regras) => ({
   max_domingos_seguidos: r.maxDomingosSeguidos,
   max_minutos_na_semana: r.maxMinutosNaSemana,
 });
-const SEM_REGRAS: Regras = { maxDiasSeguidos: null, maxDomingosSeguidos: null, maxMinutosNaSemana: null };
-
-async function regrasDa(organizationId: string, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<Regras> {
-  const r = await db.scheduleRuleSet.findUnique({ where: { organizationId } });
-  if (!r) return SEM_REGRAS;
-  return {
-    maxDiasSeguidos: r.maxConsecutiveWorkDays,
-    maxDomingosSeguidos: r.maxConsecutiveSundaysWorked,
-    maxMinutosNaSemana: r.maxWeeklyMinutes,
-  };
-}
-
-/** O primeiro e o último dia do mês, à meia-noite UTC. */
-function limitesDoMes(mes: string) {
-  const dias = diasDoMes(mes);
-  return { primeiro: dias[0], ultimo: dias[dias.length - 1] };
-}
-
-/**
- * Os afastamentos aprovados das pessoas, da empresa do ator: o pedido é achado
- * pelo usuário da ficha E pela empresa do pedido, porque a mesma pessoa pode
- * ter ficha em duas empresas. O dia de início e de fim segue o [D4]. [E7]
- */
-export async function afastamentosAprovados(
-  db: Prisma.TransactionClient | typeof prisma,
-  organizationId: string,
-  mes: string,
-  fichas: { id: string; userId: string }[],
-) {
-  if (fichas.length === 0) return [];
-  const { primeiro, ultimo } = limitesDoMes(mes);
-  const DIA = 86_400_000;
-  const pedidos = await db.leaveRequest.findMany({
-    where: {
-      organizationId,
-      userId: { in: fichas.map((f) => f.userId) },
-      status: "APPROVED",
-      // Folga de um dia nas pontas: o [D4] pode mover o instante para o dia anterior ou o seguinte.
-      startDate: { lte: new Date(ultimo.getTime() + 2 * DIA) },
-      endDate: { gte: new Date(primeiro.getTime() - DIA) },
-    },
-    select: { userId: true, startDate: true, endDate: true, kind: true },
-  });
-  // Atestado aprovado com dias: do dia de início ao último dia coberto. Só de horas não tira o dia. [5x2-2]
-  const atestados = await db.medicalCertificate.findMany({
-    where: {
-      organizationId,
-      userId: { in: fichas.map((f) => f.userId) },
-      status: "APPROVED",
-      days: { gt: 0 },
-      startDate: { lte: new Date(ultimo.getTime() + 2 * DIA), gte: new Date(primeiro.getTime() - 366 * DIA) },
-    },
-    select: { userId: true, startDate: true, days: true },
-  });
-  const deAtestado = atestados.map((c) => {
-    const inicio = diaDoDesligamento(c.startDate);
-    return { userId: c.userId, inicio, fim: new Date(inicio.getTime() + (c.days - 1) * DIA), tipo: "CERTIFICATE" as const };
-  });
-  return fichas.flatMap((f) => [
-    ...pedidos
-      .filter((p) => p.userId === f.userId)
-      .map((p) => ({ profileId: f.id, inicio: diaDoDesligamento(p.startDate), fim: diaDoDesligamento(p.endDate), tipo: p.kind as LeaveKind | "CERTIFICATE" })),
-    ...deAtestado.filter((c) => c.userId === f.userId && c.fim.getTime() >= primeiro.getTime()).map((c) => ({ profileId: f.id, inicio: c.inicio, fim: c.fim, tipo: c.tipo })),
-  ]);
-}
-
-/**
- * O cadastro da 5x2 de agora, para as pessoas na ordem dada: ficha de
- * escala, regra de folga da função e o domingo de referência. Turno
- * desativado conta como sem turno. [5x2-2]
- */
-async function cadastro5x2(
-  db: Prisma.TransactionClient | typeof prisma,
-  organizationId: string,
-  pessoas: { id: string; jobRoleId: string | null; funcao: string | null }[],
-): Promise<Padrao5x2> {
-  const funcoes = [...new Set(pessoas.map((p) => p.jobRoleId).filter((x): x is string => x !== null))];
-  const [jornada, fichas, regras] = await Promise.all([
-    db.scheduleRuleSet.findUnique({ where: { organizationId }, select: { sundayAnchor: true } }),
-    db.scheduleProfile.findMany({
-      where: { organizationId, profileId: { in: pessoas.map((p) => p.id) } },
-      select: { profileId: true, weeklyMinutes: true, fixedDayOff: true, sundayGroup: true, breakStart: true, shift: true },
-    }),
-    db.dayOffRule.findMany({
-      where: { organizationId, jobRoleId: { in: funcoes } },
-      select: { jobRoleId: true, fixedDayOff: true, sundayMode: true, complementDays: true },
-    }),
-  ]);
-  const porPessoa: Record<string, Regra5x2DaPessoa> = {};
-  for (const p of pessoas) {
-    const ficha = fichas.find((f) => f.profileId === p.id) ?? null;
-    const regra = regras.find((r) => r.jobRoleId === p.jobRoleId) ?? null;
-    const turno = ficha?.shift && ficha.shift.active && ficha.shift.organizationId === organizationId ? ficha.shift : null;
-    porPessoa[p.id] = {
-      funcao: p.jobRoleId,
-      temFicha: ficha !== null,
-      domingo: regra?.sundayMode ?? null,
-      folgaFixa: folgaFixaQueVale(ficha, regra).dia,
-      complementares: regra?.complementDays ?? [],
-      grupo: ficha?.sundayGroup ?? null,
-      turno: turno ? { nome: turno.name, entrada: turno.start, saida: turno.end, almocoMinutos: turno.breakMinutes, almocos: turno.breakStarts } : null,
-      cargaSemanal: ficha?.weeklyMinutes ?? null,
-      turma: ficha?.breakStart ?? null,
-    };
-  }
-  return {
-    nome: NOME_DO_5X2,
-    tipo: "FIVE_TWO",
-    diasDaSemana: [],
-    ciclo: null,
-    minutosPorDia: null,
-    ancora: jornada?.sundayAnchor ? diaTexto(jornada.sundayAnchor) : null,
-    pessoas: porPessoa,
-  };
-}
-
-/** Os limites de descanso da empresa, vazios por padrão. [5x2-2] */
-async function jornadaDa(organizationId: string) {
-  const r = await prisma.scheduleRuleSet.findUnique({
-    where: { organizationId },
-    select: { minRestBetweenShiftsMinutes: true, minWeeklyRestMinutes: true },
-  });
-  return { descansoEntreJornadas: r?.minRestBetweenShiftsMinutes ?? null, descansoSemanal: r?.minWeeklyRestMinutes ?? null };
-}
 
 /** Trava a linha da escala na transação, por id e empresa, e relê. Sem linha, 404 sem gravar. [D1] */
 async function travar(tx: Prisma.TransactionClient, id: string, organizationId: string) {
@@ -258,42 +139,6 @@ async function travar(tx: Prisma.TransactionClient, id: string, organizationId: 
   if (!escala) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
   return escala;
 }
-
-/** Os membros da escala com os dias de admissão e de desligamento atuais da ficha. [E4] [5x2-3] */
-async function membrosDa(tx: Prisma.TransactionClient | typeof prisma, scheduleId: string, organizationId: string) {
-  const membros = await tx.scheduleMember.findMany({
-    where: { scheduleId, profile: { organizationId } },
-    orderBy: { order: "asc" },
-    select: {
-      profileId: true,
-      cycleOffset: true,
-      profile: {
-        select: {
-          userId: true,
-          admittedAt: true,
-          dismissedAt: true,
-          jobRoleId: true,
-          user: { select: { name: true } },
-          jobRole: { select: { name: true } },
-        },
-      },
-    },
-  });
-  return membros.map((m) => ({
-    profileId: m.profileId,
-    userId: m.profile.userId,
-    nome: m.profile.user.name,
-    funcao: m.profile.jobRole?.name ?? null,
-    jobRoleId: m.profile.jobRoleId,
-    defasagem: m.cycleOffset,
-    admitidoEm: m.profile.admittedAt ? diaDoDesligamento(m.profile.admittedAt) : null,
-    desligadoEm: m.profile.dismissedAt ? diaDoDesligamento(m.profile.dismissedAt) : null,
-  }));
-}
-
-/** O snapshot guardado: o padrão semanal ou em ciclo, ou a 5x2 pelas regras de folga. [5x2-2] */
-type PadraoGuardado = Padrao | Padrao5x2;
-const padraoCongelado = (snapshot: Prisma.JsonValue): PadraoGuardado => snapshot as unknown as PadraoGuardado;
 
 /** O turno de cada pessoa da 5x2, para o aviso; vazio nos outros padrões. [5x2-2] */
 const turnosDoSnapshot = (p: PadraoGuardado) =>
@@ -357,6 +202,26 @@ async function publicacao(
     aviso: aviso ? { id: aviso.id, retirado: aviso.withdrawnAt !== null, corrigido: aviso.editedAt !== null, lidos, pessoas: ativos.length } : null,
   };
 }
+
+/** A conferência lê a loja inteira com a escala travada: mais tempo do que o padrão de 5 segundos. [5x2-4A] */
+const TEMPO_DE_PUBLICAR = { maxWait: 10_000, timeout: 30_000 };
+
+const DA_VERSAO = { number: true, released: true, justification: true, approvedById: true, publishedById: true, publishedAt: true } as const;
+type LinhaDaVersao = Prisma.ScheduleVersionGetPayload<{ select: typeof DA_VERSAO }>;
+
+async function nomesDe(linhas: LinhaDaVersao[]) {
+  const ids = [...new Set(linhas.flatMap((v) => [v.approvedById, v.publishedById]))];
+  return new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+}
+
+const versaoParaSaida = (v: LinhaDaVersao, nomes: Map<string, string>) => ({
+  numero: v.number,
+  publicada_em: v.publishedAt,
+  publicada_por: nomes.get(v.publishedById) ?? null,
+  aprovada_por: nomes.get(v.approvedById) ?? null,
+  justificativa: v.justification,
+  liberados: v.released,
+});
 
 class FerramentaEscalaController {
   // ---------------------------------------------------------------- padrões
@@ -763,18 +628,10 @@ class FerramentaEscalaController {
       if (!e) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
       const publicada = e.status === "PUBLISHED";
       if (impressao && !publicada) throw new Erro(409, "Publique a escala para imprimir.");
-      const padrao = padraoCongelado(e.patternSnapshot);
       /* A publicada não muda com a admissão da ficha: publicar já tirou os dias antes dela. [5x2-3] */
       const membros = (await membrosDa(prisma, e.id, a.organizationId)).map((m) => (publicada ? { ...m, admitidoEm: null } : m));
-      const celulas = await prisma.scheduleAssignment.findMany({
-        where: { scheduleId: e.id },
-        orderBy: [{ day: "asc" }],
-      });
-      const { primeiro, ultimo } = limitesDoMes(e.month);
-      const QUATORZE_DIAS = 14 * 86_400_000;
-      const [calendario, regras, afastamentos, outras, vizinhas, jornada] = await Promise.all([
+      const [calendario, afastamentos, conta, versoes] = await Promise.all([
         holidayCalendarFor(a.organizationId, e.establishmentId),
-        regrasDa(a.organizationId),
         publicada
           ? Promise.resolve([])
           : afastamentosAprovados(
@@ -783,75 +640,12 @@ class FerramentaEscalaController {
               e.month,
               membros.map((m) => ({ id: m.profileId, userId: m.userId })),
             ),
-        prisma.scheduleMember.findMany({
-          where: {
-            profileId: { in: membros.map((m) => m.profileId) },
-            scheduleId: { not: e.id },
-            schedule: { organizationId: a.organizationId, month: e.month },
-          },
-          select: {
-            profileId: true,
-            schedule: { select: { establishment: { select: { name: true } }, sector: { select: { name: true } } } },
-          },
-        }),
-        // As células das outras escalas da mesma pessoa, até 14 dias antes e depois do mês: a conta atravessa o mês. [5x2-2]
-        prisma.scheduleAssignment.findMany({
-          where: {
-            profileId: { in: membros.map((m) => m.profileId) },
-            scheduleId: { not: e.id },
-            member: { schedule: { organizationId: a.organizationId } },
-            OR: [
-              { day: { gte: new Date(primeiro.getTime() - QUATORZE_DIAS), lt: primeiro } },
-              { day: { gt: ultimo, lte: new Date(ultimo.getTime() + QUATORZE_DIAS) } },
-            ],
-          },
-          select: { profileId: true, day: true, type: true, startTime: true, endTime: true, breakMinutes: true },
-        }),
-        jornadaDa(a.organizationId),
+        avaliarEscala(prisma, e, membros),
+        prisma.scheduleVersion.count({ where: { scheduleId: e.id } }),
       ]);
-      const nomeDaEscala = (s: { establishment: { name: string }; sector: { name: string } | null }) =>
-        s.sector ? `${s.establishment.name} — ${s.sector.name}` : s.establishment.name;
-      const pessoas = membros.map((m) => ({
-        ...m,
-        outrasEscalas: outras.filter((o) => o.profileId === m.profileId).map((o) => nomeDaEscala(o.schedule)),
-      }));
-      const daGrade = (c: { profileId: string; day: Date; type: string; startTime: string | null; endTime: string | null; breakMinutes: number | null }) => ({
-        profileId: c.profileId,
-        dia: c.day,
-        tipo: c.type as TipoDeDia,
-        inicio: c.startTime,
-        fim: c.endTime,
-        intervalo: c.breakMinutes,
-      });
-      const grade = celulas.map(daGrade);
-      const daVizinha = vizinhas.map(daGrade);
-      const avaliacao = avaliarGrade({
-        mes: e.month,
-        pessoas,
-        celulas: grade,
-        minutosDoPadrao: padrao.minutosPorDia,
-        regras,
-        coberturaMinima: e.minCoverage,
-        vizinhas: daVizinha,
-      });
-      const do5x2 = e5x2(padrao) ? (padrao as Padrao5x2) : null;
-      const alertas = [
-        ...avaliacao.alertas,
-        ...(do5x2 ? alertasDoCadastro(e.month, membros.map((m) => m.profileId), do5x2) : []),
-        ...alertasDaJornada({
-          mes: e.month,
-          pessoas: membros,
-          celulas: grade,
-          vizinhas: daVizinha,
-          jornada,
-          cargaSemanal: (id) => do5x2?.pessoas?.[id]?.cargaSemanal ?? null,
-        }),
-      ];
+      const { celulas, regras } = conta;
       /* O que ficou sem conferir por falta de limite: a tela nunca chama isso de regular. [5x2-3B] */
-      const naoConferido = {
-        limites: limitesVazios(regras, jornada),
-        sem_carga: do5x2 ? membros.filter((m) => (do5x2.pessoas?.[m.profileId]?.cargaSemanal ?? null) === null).map((m) => m.nome) : [],
-      };
+      const naoConferido = { limites: limitesVazios(regras, conta.jornada), sem_carga: conta.semCarga };
       const feriados = feriadosDoMes(e.month, calendario);
       const tipoDoAfastamento = (profileId: string, dia: Date) => {
         const t = dia.getTime();
@@ -866,7 +660,7 @@ class FerramentaEscalaController {
           situacao: e.status,
           filial: e.establishment,
           setor: e.sector,
-          padrao,
+          padrao: conta.padrao,
           trabalha_feriado: e.worksHolidays,
           cobertura_minima: e.minCoverage,
           criada_em: e.createdAt,
@@ -900,7 +694,7 @@ class FerramentaEscalaController {
               manual: c.manual,
               ...(c.type === "LEAVE" && !publicada ? { afastamento: tipoDoAfastamento(c.profileId, c.day) } : {}),
             })),
-          ...(impressao ? {} : { regras: regrasParaSaida(regras), ...avaliacao, alertas: comNivel(alertas), nao_conferido: naoConferido }),
+          ...(impressao ? {} : { regras: regrasParaSaida(regras), resumo: conta.resumo, alertas: comNivel(conta.alertas), nao_conferido: naoConferido, versoes }),
         },
       });
     } catch (err) {
@@ -1039,6 +833,7 @@ class FerramentaEscalaController {
       const antes = await prisma.$transaction(async (tx) => {
         const e = await travar(tx, req.params.id, a.organizationId);
         if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        if ((await tx.scheduleVersion.count({ where: { scheduleId: e.id } })) > 0) throw new Erro(409, TEM_VERSAO);
         const pessoas = await tx.scheduleMember.count({ where: { scheduleId: e.id } });
         await tx.schedule.delete({ where: { id: e.id } });
         return { filial: e.establishmentId, setor: e.sectorId, mes: e.month, pessoas };
@@ -1060,7 +855,27 @@ class FerramentaEscalaController {
   // ------------------------------------------------------ publicar [F2-2]
 
   /**
-   * Rascunho vira publicada (só leitura). Com `mural`, o aviso nasce pelo
+   * O que impede publicar e o que sai com justificativa, com os dados de
+   * agora. É a mesma conta que a publicação refaz com a escala travada. [5x2-4A]
+   */
+  async conferencia(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const e = await prisma.schedule.findFirst({ where: { id: req.params.id, organizationId: a.organizationId } });
+      if (!e) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
+      if (e.status === "PUBLISHED") throw new Erro(409, JA_PUBLICADA);
+      const { conferencia } = await conferirParaPublicar(prisma, e, await membrosDa(prisma, e.id, a.organizationId));
+      res.json({ conferencia });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /**
+   * Rascunho vira publicada (só leitura), depois de conferida aqui, com a
+   * escala travada: o que impede não sai com justificativa nenhuma, e o que
+   * ela libera é a lista que a pessoa viu. Cada publicação guarda uma
+   * versão. [5x2-4A] Com `mural`, o aviso nasce pelo
    * mesmo código do mural, na mesma transação; o público é avisado depois do
    * commit. Publicar no mural exige escrever no mural, conferido antes de
    * tudo. [P1] [P4]
@@ -1068,18 +883,41 @@ class FerramentaEscalaController {
   async publicar(req: Request, res: Response) {
     try {
       const a = ator(req);
-      const { mural } = validarPublicacao(req.body);
+      const { mural, justificativa, assinatura } = validarPublicacao(req.body);
       if (mural && !canWriteModule(a.permission, "mural")) {
         throw new Erro(403, "Seu papel não publica no mural. Publique sem o aviso no mural.");
       }
       const r = await prisma.$transaction(async (tx) => {
         const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status === "PUBLISHED") throw new Erro(409, "A escala já está publicada.");
+        if (e.status === "PUBLISHED") throw new Erro(409, JA_PUBLICADA);
         /* Publica o que o rascunho mostra: os dias antes da admissão saem. [5x2-3] */
         const membros = await membrosDa(tx, e.id, a.organizationId);
         for (const m of membros) {
           if (m.admitidoEm) await tx.scheduleAssignment.deleteMany({ where: { scheduleId: e.id, profileId: m.profileId, day: { lt: m.admitidoEm } } });
         }
+        const conferido = await conferirParaPublicar(tx, e, membros);
+        const { conferencia } = conferido;
+        const recusar = (motivo: string, mensagem: string) => new Erro(409, mensagem, { motivo, conferencia });
+        if (conferencia.impede.length > 0) throw recusar("IMPEDIDA", "Há pontos que impedem a publicação. Corrija cada um e publique de novo.");
+        if (assinatura !== null && assinatura !== conferencia.assinatura) {
+          throw recusar("LISTA_MUDOU", "A lista mudou desde que você a abriu. Confira a nova antes de publicar.");
+        }
+        if (conferencia.libera.length > 0 && justificativa === null) throw recusar("JUSTIFICAR", "Há pontos que só saem com a sua justificativa. Confira a lista.");
+        const liberou = conferencia.libera.length > 0;
+        const ultima = await tx.scheduleVersion.aggregate({ where: { scheduleId: e.id }, _max: { number: true } });
+        const versao = await tx.scheduleVersion.create({
+          data: {
+            organizationId: a.organizationId,
+            scheduleId: e.id,
+            number: (ultima._max.number ?? 0) + 1,
+            content: conferido.conteudo as unknown as Prisma.InputJsonValue,
+            released: conferencia.libera as unknown as Prisma.InputJsonValue,
+            justification: liberou ? justificativa : null,
+            approvedById: a.userId,
+            publishedById: a.userId,
+          },
+          select: { number: true },
+        });
         let aviso: Awaited<ReturnType<typeof criarAvisoNaTransacao>> | null = null;
         let novo: Parameters<typeof criarAvisoNaTransacao>[1] | null = null;
         if (mural) {
@@ -1119,18 +957,61 @@ class FerramentaEscalaController {
           where: { id: e.id },
           data: { status: "PUBLISHED", publishedAt: new Date(), publishedById: a.userId, announcementId: aviso?.id ?? null, updatedById: a.userId },
         });
-        return { aviso, novo };
-      });
+        return { aviso, novo, versao: versao.number, liberados: conferencia.libera, justificativa: liberou ? justificativa : null };
+      }, TEMPO_DE_PUBLICAR);
       await writeAudit({
         organizationId: a.organizationId,
         actorId: a.userId,
         action: "SCHEDULE_PUBLISHED",
         entityType: "Schedule",
         entityId: req.params.id,
-        after: { mural, aviso: r.aviso?.id ?? null },
+        after: {
+          mural,
+          aviso: r.aviso?.id ?? null,
+          versao: r.versao,
+          liberados: Object.fromEntries(r.liberados.map((g) => [g.tipo, g.itens.length])),
+          justificativa: r.justificativa,
+        },
       });
       const avisados = r.aviso && r.novo ? await depoisDeCriarAviso(r.aviso, r.novo) : 0;
-      res.json({ situacao: "PUBLISHED", aviso: r.aviso?.id ?? null, avisados });
+      res.json({ situacao: "PUBLISHED", aviso: r.aviso?.id ?? null, avisados, versao: r.versao });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** As versões publicadas, da mais nova para a mais antiga, sem o conteúdo. [5x2-4A] */
+  async versoes(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const e = await prisma.schedule.findFirst({ where: { id: req.params.id, organizationId: a.organizationId }, select: { id: true } });
+      if (!e) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
+      const linhas = await prisma.scheduleVersion.findMany({
+        where: { scheduleId: e.id, organizationId: a.organizationId },
+        orderBy: { number: "desc" },
+        select: DA_VERSAO,
+      });
+      const nomes = await nomesDe(linhas);
+      res.json({ versoes: linhas.map((v) => versaoParaSaida(v, nomes)) });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** Uma versão, como foi publicada: nada é relido do cadastro de agora. [5x2-4A] */
+  async verVersao(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const numero = /^[1-9]\d{0,5}$/.test(req.params.numero) ? Number(req.params.numero) : null;
+      const v =
+        numero === null
+          ? null
+          : await prisma.scheduleVersion.findFirst({
+              where: { scheduleId: req.params.id, organizationId: a.organizationId, number: numero },
+              select: { ...DA_VERSAO, content: true },
+            });
+      if (!v) throw new Erro(404, "Versão não encontrada.");
+      res.json({ versao: { ...versaoParaSaida(v, await nomesDe([v])), conteudo: v.content } });
     } catch (err) {
       fail(res, err);
     }

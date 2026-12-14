@@ -123,6 +123,7 @@ afterAll(async () => {
   const fichas = (await prisma.scheduleProfile.findMany({ where: { profile: { userId: { in: criados.usuarios } } }, select: { id: true } })).map((x) => x.id);
   await prisma.notification.deleteMany({ where: { entityType: "Announcement", entityId: { in: criados.avisos } } });
   await prisma.auditEvent.deleteMany({ where: { entityId: { in: [...turnos, ...faixas, ...fichas, ...criados.filiais, ...criados.escalas, ...criados.avisos] } } });
+  await prisma.scheduleVersion.deleteMany({ where: { schedule: { establishmentId: { in: criados.filiais } } } });
   await prisma.schedule.deleteMany({ where: { establishmentId: { in: criados.filiais } } });
   await prisma.announcement.deleteMany({ where: { id: { in: criados.avisos } } });
   await prisma.leaveRequest.deleteMany({ where: { userId: { in: criados.usuarios } } });
@@ -453,7 +454,20 @@ describe("a célula, gerar de novo e publicar [5x2-3]", () => {
 
   it("publica o que o rascunho mostra; mudar a admissão depois não mexe na publicada", async () => {
     await prisma.employeeProfile.update({ where: { id: m.beto }, data: { admittedAt: new Date("2026-12-03T00:00:00Z") } });
-    const r = await api.post(`/escalas/${escala}/publicar`, { mural: true });
+    // Para passar na conferência: limites preenchidos, a folga de domingo de volta, a loja só de segunda a sexta e todos autorizados. [5x2-4A]
+    const regras = await prisma.scheduleRuleSet.findUnique({ where: { organizationId: ORG_ID } });
+    const folgados = { maxConsecutiveWorkDays: 31, maxConsecutiveSundaysWorked: 5, maxWeeklyMinutes: 10000, minRestBetweenShiftsMinutes: 1, minWeeklyRestMinutes: 1 };
+    await prisma.scheduleRuleSet.upsert({ where: { organizationId: ORG_ID }, create: { organizationId: ORG_ID, updatedById: masterId, ...folgados }, update: folgados });
+    expect((await editar({ dia: "2026-12-13", tipo: "OFF", inicio: null, fim: null })).status).toBe(200);
+    expect((await api.patch(`/cobertura/faixas/${almoco}`, { dias_da_semana: [1, 2, 3, 4, 5] })).status).toBe(200);
+    // Nos dois primeiros dias só a Ana responde: o almoço dela sai da faixa.
+    for (const dia of ["2026-12-01", "2026-12-02"]) expect((await editar({ dia, almoco: "15:00" })).status).toBe(200);
+    await prisma.scheduleProfile.updateMany({ where: { profileId: { in: [m.ana, m.beto, m.caio, m.novo] } }, data: { leadsStoreId: m.f1 } });
+    const lida = (await api.get(`/escalas/${escala}/conferencia`)).body.conferencia;
+    expect(JSON.stringify(lida.impede)).toBe("[]");
+    const r = await api.post(`/escalas/${escala}/publicar`, { mural: true, justificativa: "Falta gente no almoço.", assinatura: lida.assinatura });
+    const { maxConsecutiveWorkDays = null, maxConsecutiveSundaysWorked = null, maxWeeklyMinutes = null, minRestBetweenShiftsMinutes = null, minWeeklyRestMinutes = null } = regras ?? {};
+    await prisma.scheduleRuleSet.update({ where: { organizationId: ORG_ID }, data: { maxConsecutiveWorkDays, maxConsecutiveSundaysWorked, maxWeeklyMinutes, minRestBetweenShiftsMinutes, minWeeklyRestMinutes } });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     criados.avisos.push(r.body.aviso);
     const primeiro = async () => (await ver(escala)).celulas.filter((c) => c.pessoa === m.beto).map((c) => c.dia).sort()[0];

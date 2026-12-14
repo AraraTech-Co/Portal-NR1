@@ -4,7 +4,8 @@ import type { Jornada } from "./escala-5x2-gerar";
 /**
  * Os níveis dos alertas da escala (fatia 5x2-3B). Crítico é o que passa de um
  * limite cadastrado pela empresa; atenção é a falta de cobertura e o cadastro
- * incompleto. Nenhum nível diz o que a lei exige, e nenhum bloqueia. [5x2-3B]
+ * incompleto. Nenhum nível diz o que a lei exige. O que
+ * impede publicar é decidido em `escala-conferencia.ts`. [5x2-3B] [5x2-4A]
  */
 
 export type NivelDoAlerta = "CRITICO" | "ATENCAO";

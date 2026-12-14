@@ -150,6 +150,7 @@ async function contagensExistentes() {
 async function limparEscalas() {
   const escalas = await prisma.schedule.findMany({ where: { organizationId: ORG_ID }, select: { id: true } });
   await prisma.auditEvent.deleteMany({ where: { entityType: "Schedule", entityId: { in: escalas.map((e) => e.id) } } });
+  await prisma.scheduleVersion.deleteMany({ where: { organizationId: ORG_ID } });
   await prisma.schedule.deleteMany({ where: { organizationId: ORG_ID } });
 }
 
