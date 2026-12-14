@@ -193,9 +193,17 @@ describe("corpo do aviso [F2-2] [E3]", () => {
 describe("publicar e duplicar: validação [F2-2]", () => {
   const recusa = (f: () => unknown) => expect(f).toThrow(Recusa);
 
-  it("publicar: só `mural`, booleano e obrigatório", () => {
-    expect(validarPublicacao({ mural: true })).toEqual({ mural: true });
-    expect(validarPublicacao({ mural: false })).toEqual({ mural: false });
+  it("publicar: `mural` booleano e obrigatório; motivo de 10 a 500 caracteres, só com a assinatura da lista", () => {
+    const assinatura = "a".repeat(64);
+    const sem = { justificativa: null, assinatura: null };
+    expect(validarPublicacao({ mural: true })).toEqual({ mural: true, ...sem });
+    expect(validarPublicacao({ mural: false, justificativa: "   ", assinatura: null })).toEqual({ mural: false, ...sem });
+    expect(validarPublicacao({ mural: true, justificativa: "  dez letras  ", assinatura })).toEqual({ mural: true, justificativa: "dez letras", assinatura });
+    expect(validarPublicacao({ mural: true, justificativa: "x".repeat(500), assinatura }).justificativa).toHaveLength(500);
+    for (const ruim of [{ justificativa: "nove letr" }, { justificativa: "x".repeat(501) }, { justificativa: 1234567890 }, { assinatura: "a".repeat(63) }, { assinatura: "Z".repeat(64) }, { assinatura: 1 }]) {
+      recusa(() => validarPublicacao({ mural: true, assinatura, ...ruim }));
+    }
+    recusa(() => validarPublicacao({ mural: true, justificativa: "um motivo sem lista" }));
     for (const ruim of [null, [], "x", {}, { mural: "true" }, { mural: 1 }, { mural: true, extra: 1 }]) {
       recusa(() => validarPublicacao(ruim));
     }

@@ -18,7 +18,6 @@ function coberturaSemConferir(c: CoberturaDoMes): string[] {
   if (!c.tem_faixas) return ["A loja não tem faixas de horário: nem a cobertura nem o responsável foram conferidos."];
   const lista: string[] = [];
   if (!c.tem_minimos) lista.push("A loja não tem mínimo de pessoas por função.");
-  if (c.responsavel === "NINGUEM_MARCADO") lista.push('Ninguém da loja está marcado em "Pode responder pela loja", na ficha de escala.');
   for (const h of c.horarios_sem_faixa) lista.push(`Das ${h.inicio} às ${h.fim} não há faixa (${diasDaFaixa(h.dias_da_semana)}).`);
   if (c.dias_sem_faixa.length) lista.push(`Dia com gente trabalhando e sem nenhuma faixa: ${diasDaFaixa(c.dias_sem_faixa)}.`);
   return lista;
@@ -35,7 +34,8 @@ export function situacaoDaEscala(e: Pick<Escala, "alertas" | "nao_conferido">, c
   let criticos = e.alertas.filter((a) => a.nivel === "CRITICO").length;
   let atencoes = e.alertas.filter((a) => a.nivel === "ATENCAO").length;
   if (c?.tem_faixas) {
-    criticos += c.responsavel === "FORA_DA_ESCALA" ? 1 : c.sem_responsavel.length;
+    /* Ninguém marcado, ou marcado fora da escala: um ponto só, pelo mês inteiro. [5x2-4A] */
+    criticos += c.responsavel === "CONFERIDO" ? c.sem_responsavel.length : 1;
     atencoes += c.dias.length + avisosDaCobertura(c).length;
   }
   const nivel = criticos > 0 ? "CRITICO" : atencoes > 0 ? "ATENCAO" : naoConferido.length > 0 ? "NAO_CONFERIDO" : "REGULAR";

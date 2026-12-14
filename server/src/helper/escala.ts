@@ -543,12 +543,23 @@ export function validarDuplicacao(raw: unknown): {
   };
 }
 
-/** Publicar: só diz se vai para o mural. [F2-2] */
-export function validarPublicacao(raw: unknown): { mural: boolean } {
+export const MIN_JUSTIFICATIVA = 10;
+export const MAX_JUSTIFICATIVA = 500;
+
+/**
+ * Publicar: se vai para o mural e, quando há o que liberar, o motivo e a
+ * assinatura da lista que a pessoa viu. [F2-2] [5x2-4A]
+ */
+export function validarPublicacao(raw: unknown): { mural: boolean; justificativa: string | null; assinatura: string | null } {
   if (!objeto(raw)) throw new Recusa("Corpo inválido.");
-  semCamposEstranhos(raw, ["mural"]);
+  semCamposEstranhos(raw, ["mural", "justificativa", "assinatura"]);
   if (typeof raw.mural !== "boolean") throw new Recusa("Diga se a escala vai para o mural.");
-  return { mural: raw.mural };
+  const justificativa = texto(raw.justificativa, MAX_JUSTIFICATIVA, "A justificativa", false);
+  if (justificativa !== null && justificativa.length < MIN_JUSTIFICATIVA) throw new Recusa(`A justificativa precisa de pelo menos ${MIN_JUSTIFICATIVA} caracteres.`);
+  const assinatura = raw.assinatura ?? null;
+  if (assinatura !== null && (typeof assinatura !== "string" || !/^[0-9a-f]{64}$/.test(assinatura))) throw new Recusa("Assinatura da lista inválida.");
+  if (justificativa !== null && assinatura === null) throw new Recusa("A justificativa vale para uma lista: envie a assinatura dela.");
+  return { mural: raw.mural, justificativa, assinatura };
 }
 
 /** Defasagem de cada pessoa: a informada, de 0 a tamanho − 1, ou i mod tamanho. */

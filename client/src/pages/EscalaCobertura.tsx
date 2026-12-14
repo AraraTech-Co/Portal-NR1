@@ -26,8 +26,8 @@ import "./escala.css";
 
 /**
  * Cobertura da loja (fatia 5x2-3A): o cadastro das faixas e dos mínimos, em
- * Padrões e regras, e as faltas do mês, na escala. Nada aqui bloqueia a
- * publicação. [5x2-3]
+ * Padrões e regras, e as faltas do mês, na escala. Aqui nada
+ * bloqueia; o que impede publicar está em `EscalaPublicar.tsx`. [5x2-3] [5x2-4A]
  */
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof Error ? e.message : padrao);
@@ -365,7 +365,7 @@ export function ChipDoNivel({ nivel }: { nivel: NivelDaEscala }) {
   return <Chip tone={TOM[nivel]}>{ROTULO_DO_NIVEL[nivel]}</Chip>;
 }
 
-/** O nível da escala e o que ficou sem conferir. Nada aqui impede publicar. [5x2-3B] */
+/** O nível da escala e o que ficou sem conferir. O que impede publicar sai da conferência, na janela de publicar. [5x2-3B] [5x2-4A] */
 export function SituacaoDaEscala({ escala, cobertura }: { escala: Escala; cobertura: CoberturaLida }) {
   const s = cobertura.atual ? situacaoDaEscala(escala, cobertura.dados) : null;
   return (
@@ -394,7 +394,7 @@ export function SituacaoDaEscala({ escala, cobertura }: { escala: Escala; cobert
           )}
           <p className="muted">
             Os limites e mínimos são os que a empresa cadastrou em <Link to="/escalas/configuracao">Padrões e regras</Link>. A semana incompleta, na virada do mês, só é conferida
-            quando a escala do mês vizinho existe. Nada aqui impede publicar.
+            quando a escala do mês vizinho existe. Ao publicar, tudo é conferido de novo: a janela mostra o que impede e o que pede justificativa.
           </p>
         </>
       )}
@@ -438,11 +438,13 @@ export function CoberturaNaEscala({ escala, cobertura }: { escala: Escala; cober
         <>
           <p className="muted">
             Onde a loja fica com menos gente do que o mínimo ou sem ninguém autorizado a responder por ela, sem contar quem está no almoço, de folga ou ausente. Soma as escalas da
-            loja neste mês: {somadas}. É um aviso e não impede publicar.
+            loja neste mês: {somadas}. Para publicar, só contam esta escala e as já publicadas.
           </p>
           {!dados.tem_minimos && <p>Sem mínimos cadastrados nesta loja: a quantidade de pessoas não foi conferida. Cadastre em {configurar}.</p>}
           {dados.responsavel === "NINGUEM_MARCADO" && (
-            <p>Ninguém da loja está marcado em "Pode responder pela loja": o responsável não foi conferido. Marque na ficha de escala, em {configurar}.</p>
+            <p>
+              <ChipDoNivel nivel="CRITICO" /> Ninguém da loja está marcado em "Pode responder pela loja". Marque na ficha de escala, em {configurar}.
+            </p>
           )}
           {dados.responsavel === "FORA_DA_ESCALA" && (
             <p>

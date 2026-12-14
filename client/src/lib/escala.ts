@@ -2,7 +2,7 @@ import type { CorpoDoPadrao, TipoDeDia } from "@/api/ferramenta-escala";
 
 /** Rótulos do gerador de escalas. [F2] */
 export const AVISO_DE_APOIO = "Modelo de apoio. Revise com seu contador/advogado antes de usar.";
-export const AVISO_DAS_REGRAS = "Limites dos alertas A VALIDAR JURIDICAMENTE. Os alertas são avisos e nunca impedem salvar.";
+export const AVISO_DAS_REGRAS = "Limites dos alertas A VALIDAR JURIDICAMENTE. Os alertas nunca impedem salvar; ao publicar, a escala é conferida.";
 
 export const TIPOS: { id: TipoDeDia; rotulo: string; sigla: string }[] = [
   { id: "WORK", rotulo: "Trabalho", sigla: "T" },

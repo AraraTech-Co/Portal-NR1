@@ -26,7 +26,7 @@ import { minutosDoHorario, presencaDoTurno, type ModoDeDomingo } from "./escala-
 
 const DIA_MS = 86_400_000;
 const SEMANA_MS = 7 * DIA_MS;
-const FOLGAS_POR_SEMANA = 2;
+export const FOLGAS_POR_SEMANA = 2;
 const SEGUNDA_A_SABADO = [1, 2, 3, 4, 5, 6];
 
 export const NOME_DO_5X2 = "5x2 pelas regras de folga";
@@ -338,6 +338,8 @@ export function alertasDaJornada(e: {
   vizinhas: CelulaComIntervalo[];
   jornada: Jornada;
   cargaSemanal: (profileId: string) => number | null;
+  /** Aponta também o descanso entre o último dia do mês e o seguinte. É como a publicação confere. [5x2-4A] */
+  comSaida?: boolean;
 }): Alerta[] {
   const dias = diasDoMes(e.mes);
   const primeiro = dias[0].getTime();
@@ -358,7 +360,7 @@ export function alertasDaJornada(e: {
         const antes = trechos[i - 1];
         const depois = trechos[i];
         const pausa = (depois.t.inicio - antes.t.fim) / 60_000;
-        if (pausa < e.jornada.descansoEntreJornadas && pausa < 1440 && noMes(depois.c.dia.getTime())) {
+        if (pausa < e.jornada.descansoEntreJornadas && pausa < 1440 && (noMes(depois.c.dia.getTime()) || (e.comSaida && noMes(antes.c.dia.getTime())))) {
           alertas.push({
             tipo: "DESCANSO_ENTRE_JORNADAS",
             pessoa: p.profileId,

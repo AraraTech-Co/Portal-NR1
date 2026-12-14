@@ -2,13 +2,10 @@ import { Prisma } from "@prisma/client";
 import { Request, Response } from "express";
 import prisma from "../model/prisma";
 import { writeAudit } from "../helper/audit";
-import { chaveDoCargo } from "../helper/chave-do-cargo";
-import { Recusa, diaDoDesligamento } from "../helper/checklist-de-desligamento";
-import { holidayCalendarFor } from "../helper/ethics-deadline";
-import { diaTexto, diasDoMes, feriadosDoMes, lerDia, type TipoDeDia } from "../helper/escala";
+import { Recusa } from "../helper/checklist-de-desligamento";
+import { diaTexto, diasDoMes, lerDia } from "../helper/escala";
 import { CHAVES_DA_FAIXA, MAX_FAIXAS, MAX_FUNCOES, validarFaixa, validarMinimos } from "../helper/escala-5x2";
-import { cobertura, horariosSemFaixa, type FaixaDaLoja } from "../helper/escala-cobertura";
-import { afastamentosAprovados } from "./FerramentaEscalaController";
+import { FUNCAO, arquivada, coberturaDaLoja, repetidas } from "../helper/escala-dados";
 import { Erro, ator, fail, filialDa } from "./FerramentaEscala5x2Controller";
 
 /**
@@ -42,16 +39,6 @@ async function conferirAtiva(establishmentId: string, nome: string, menos?: stri
   if (outras.some((o) => o.name.toLowerCase() === nome.toLowerCase())) throw new Erro(409, NOME_REPETIDO);
   if (outras.length >= MAX_FAIXAS) throw new Recusa(`Até ${MAX_FAIXAS} faixas ativas por loja.`);
 }
-
-/** Os nomes de função ativa que aparecem mais de uma vez na loja, pela chave do cargo. */
-function repetidas(funcoes: { name: string }[]): string[] {
-  const porChave = new Map<string, string[]>();
-  for (const f of funcoes) porChave.set(chaveDoCargo(f.name), [...(porChave.get(chaveDoCargo(f.name)) ?? []), f.name]);
-  return [...porChave.values()].filter((n) => n.length > 1).map((n) => n[0]);
-}
-
-const FUNCAO = { id: true, name: true, archivedAt: true, sector: { select: { name: true, archivedAt: true, establishmentId: true } } } as const;
-const arquivada = (f: { archivedAt: Date | null; sector: { archivedAt: Date | null } }) => f.archivedAt !== null || f.sector.archivedAt !== null;
 
 class FerramentaCoberturaController {
   // --------------------------------------------------------------- cadastro
@@ -226,85 +213,14 @@ class FerramentaCoberturaController {
       const pedido = req.query.dia === undefined ? null : lerDia(req.query.dia);
       if (req.query.dia !== undefined && (!pedido || !dias.some((d) => d.getTime() === pedido.getTime()))) throw new Recusa("Dia inválido: use um dia do mês da escala.");
 
-      const filial = e.establishment.id;
-      const daLoja = { organizationId: a.organizationId, establishmentId: filial };
-      const [bandas, escalas, celulas, calendario, ativas] = await Promise.all([
-        prisma.coverageBand.findMany({
-          where: { ...daLoja, active: true },
-          orderBy: [{ start: "asc" }, { name: "asc" }],
-          include: { minimos: { select: { minimum: true, jobRoleId: true, jobRole: { select: FUNCAO } }, orderBy: { jobRole: { name: "asc" } } } },
-        }),
-        prisma.schedule.findMany({
-          where: { ...daLoja, month: e.month },
-          orderBy: { createdAt: "asc" },
-          select: { id: true, status: true, sector: { select: { name: true } }, members: { select: { profileId: true } } },
-        }),
-        // A véspera do mês entra pelo turno que vira a meia-noite.
-        prisma.scheduleAssignment.findMany({
-          where: { day: { gte: new Date(dias[0].getTime() - 86_400_000), lte: dias[dias.length - 1] }, member: { schedule: daLoja } },
-          select: { profileId: true, day: true, type: true, startTime: true, endTime: true, breakMinutes: true, breakStart: true },
-        }),
-        holidayCalendarFor(a.organizationId, filial),
-        prisma.jobRole.findMany({
-          where: { organizationId: a.organizationId, archivedAt: null, sector: { establishmentId: filial, archivedAt: null } },
-          select: { id: true, name: true },
-          take: MAX_FUNCOES,
-        }),
-      ]);
-      const doMes = new Set(escalas.flatMap((s) => s.members.map((m) => m.profileId)));
-      const fichas = await prisma.employeeProfile.findMany({
-        where: { organizationId: a.organizationId, id: { in: [...new Set([...doMes, ...celulas.map((c) => c.profileId)])] } },
-        select: { id: true, userId: true, jobRoleId: true, admittedAt: true, dismissedAt: true, user: { select: { name: true } }, fichaDeEscala: { select: { leadsStoreId: true } } },
-      });
-      const ausencias = await afastamentosAprovados(prisma, a.organizationId, e.month, fichas);
-
-      const funcaoDe = new Map(bandas.flatMap((b) => b.minimos.map((m) => [m.jobRoleId, m.jobRole])));
-      const faixas: FaixaDaLoja[] = bandas.map((b) => ({
-        id: b.id,
-        nome: b.name,
-        inicio: b.start,
-        fim: b.end,
-        diasDaSemana: b.weekDays,
-        minimos: b.minimos.filter((m) => !arquivada(m.jobRole)).map((m) => ({ funcao: m.jobRoleId, minimo: m.minimum })),
-      }));
-      const conta = cobertura({
-        faixas,
-        pessoas: fichas.map((f) => ({
-          profileId: f.id,
-          funcao: f.jobRoleId,
-          responde: f.fichaDeEscala?.leadsStoreId === filial,
-          admitidoEm: f.admittedAt ? diaDoDesligamento(f.admittedAt) : null,
-          desligadoEm: f.dismissedAt ? diaDoDesligamento(f.dismissedAt) : null,
-        })),
-        celulas: celulas.map((c) => ({
-          profileId: c.profileId,
-          dia: c.day,
-          tipo: c.type as TipoDeDia,
-          inicio: c.startTime,
-          fim: c.endTime,
-          intervalo: c.breakMinutes,
-          almoco: c.breakStart,
-        })),
-        ausencias,
-      });
-      const feriados = feriadosDoMes(e.month, calendario);
-      const fechado = (d: Date) => feriados.has(diaTexto(d)) && !conta.alguemTrabalha(d);
-      const rotulo = (id: string) => ({ funcao: funcaoDe.get(id)!.name, setor: funcaoDe.get(id)!.sector.name });
-      /* Na função que ninguém ocupa no mês, a falta seria o mês inteiro: ela sai da lista de dias e vai num aviso só. */
-      const pend = conta.pendencias(dias);
-      const semNinguem = new Set(pend.semNinguem);
-      const trechos = (d: Date) => (fechado(d) ? [] : conta.trechosDoDia(d).filter((t) => !semNinguem.has(t.funcao)));
-
-      /* Sem autorizado nas escalas, a falta também seria o mês inteiro: um aviso só. [5x2-3B] */
-      const semResponsavel = (d: Date) => (fechado(d) || !pend.temAutorizado ? [] : conta.semResponsavel(d));
-
+      const loja = await coberturaDaLoja(prisma, { organizationId: a.organizationId, filial: e.establishment, mes: e.month });
       if (pedido) {
         return void res.json({
           dia: diaTexto(pedido),
-          sem_responsavel: semResponsavel(pedido).map((t) => ({ inicio: t.inicio, fim: t.fim, no_almoco: t.noAlmoco })),
-          trechos: trechos(pedido).map((t) => ({
+          sem_responsavel: loja.semResponsavel(pedido).map((t) => ({ inicio: t.inicio, fim: t.fim, no_almoco: t.noAlmoco })),
+          trechos: loja.trechos(pedido).map((t) => ({
             faixa: t.faixa,
-            ...rotulo(t.funcao),
+            ...loja.rotulo(t.funcao),
             inicio: t.inicio,
             fim: t.fim,
             minimo: t.minimo,
@@ -314,41 +230,7 @@ class FerramentaCoberturaController {
           })),
         });
       }
-      const marcados = pend.temAutorizado
-        ? 1
-        : await prisma.scheduleProfile.count({
-            where: { organizationId: a.organizationId, leadsStoreId: filial, profile: { establishmentId: filial, dismissedAt: null } },
-          });
-      const abertos = dias.filter((d) => conta.alguemTrabalha(d));
-      const nome = new Map(fichas.map((f) => [f.id, f.user.name]));
-      const nomes = (ids: string[]) => ids.map((id) => nome.get(id)!).sort((x, y) => x.localeCompare(y, "pt-BR"));
-      const chavesComMinimo = new Set(faixas.flatMap((f) => f.minimos.map((m) => chaveDoCargo(funcaoDe.get(m.funcao)!.name))));
-      res.json({
-        cobertura: {
-          filial: e.establishment,
-          mes: e.month,
-          tem_faixas: faixas.length > 0,
-          tem_minimos: faixas.some((f) => f.minimos.length > 0),
-          escalas: escalas.map((s) => ({ id: s.id, setor: s.sector?.name ?? null, situacao: s.status })),
-          dias: dias
-            .map((d) => ({ d, t: trechos(d) }))
-            .filter((x) => x.t.length > 0)
-            .map((x) => ({ dia: diaTexto(x.d), trechos: x.t.length, maior_falta: Math.max(...x.t.map((t) => t.faltam)), funcoes: [...new Set(x.t.map((t) => rotulo(t.funcao).funcao))] })),
-          // CONFERIDO, FORA_DA_ESCALA (há autorizado na loja, mas não nas escalas do mês) ou NINGUEM_MARCADO.
-          responsavel: pend.temAutorizado ? "CONFERIDO" : marcados > 0 ? "FORA_DA_ESCALA" : "NINGUEM_MARCADO",
-          sem_responsavel: dias.map((d) => ({ dia: diaTexto(d), trechos: semResponsavel(d).length })).filter((x) => x.trechos > 0),
-          horarios_sem_faixa: horariosSemFaixa(faixas).map((h) => ({ inicio: h.inicio, fim: h.fim, dias_da_semana: h.diasDaSemana })),
-          // Dia da semana com gente trabalhando e nenhuma faixa.
-          dias_sem_faixa: [...new Set(abertos.map((d) => d.getUTCDay()))].filter((d) => !faixas.some((f) => f.diasDaSemana.includes(d))).sort((x, y) => x - y),
-          feriados_sem_trabalho: dias.filter(fechado).map(diaTexto),
-          funcoes_sem_ninguem: pend.semNinguem.map(rotulo),
-          funcoes_arquivadas: [...funcaoDe].filter(([, f]) => arquivada(f)).map(([id]) => rotulo(id)),
-          funcoes_repetidas: repetidas(ativas).filter((n) => chavesComMinimo.has(chaveDoCargo(n))),
-          sem_horario: nomes(pend.semHorario),
-          sem_almoco: nomes(pend.semAlmoco),
-          ausentes_na_grade: nomes(pend.ausentesNaGrade),
-        },
-      });
+      res.json({ cobertura: loja.resumo });
     } catch (err) {
       fail(res, err);
     }

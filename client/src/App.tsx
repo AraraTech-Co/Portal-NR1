@@ -61,6 +61,7 @@ import { ChecklistDeDesligamentoPage } from "@/pages/ChecklistDeDesligamentoPage
 import { EscalasPage } from "@/pages/EscalasPage";
 import { EscalaPage } from "@/pages/EscalaPage";
 import { EscalaImpressaoPage } from "@/pages/EscalaImpressaoPage";
+import { EscalaVersaoPage } from "@/pages/EscalaVersaoPage";
 import { ContratosPage } from "@/pages/ContratosPage";
 import { ContratoModeloPage } from "@/pages/ContratoModeloPage";
 import { ContratoGerarPage } from "@/pages/ContratoGerarPage";
@@ -187,6 +188,7 @@ function AppRoutes() {
               <Route path="escalas/configuracao" element={<EscalasConfiguracaoPage />} />
               <Route path="escalas/:id" element={<EscalaPage />} />
               <Route path="escalas/:id/imprimir" element={<EscalaImpressaoPage />} />
+              <Route path="escalas/:id/versoes/:numero" element={<EscalaVersaoPage />} />
               <Route path="contratos" element={<ContratosPage />} />
               <Route path="contratos/regimento/novo" element={<RegimentoAssistentePage />} />
               <Route path="contratos/modelos/:id" element={<ContratoModeloPage />} />

@@ -70,6 +70,9 @@ router.post(`${E}/escalas/:id/gerar-de-novo`, escGravar, (req, res) => escala.ge
 router.patch(`${E}/escalas/:id/celulas`, escGravar, (req, res) => escala.editarCelulas(req, res));
 router.delete(`${E}/escalas/:id`, escGravar, (req, res) => escala.excluirEscala(req, res));
 /* Publicar, voltar para rascunho e duplicar. [F2-2] */
+router.get(`${E}/escalas/:id/conferencia`, escLer, (req, res) => escala.conferencia(req, res));
+router.get(`${E}/escalas/:id/versoes`, escLer, (req, res) => escala.versoes(req, res));
+router.get(`${E}/escalas/:id/versoes/:numero`, escLer, (req, res) => escala.verVersao(req, res));
 router.post(`${E}/escalas/:id/publicar`, escGravar, (req, res) => escala.publicar(req, res));
 router.post(`${E}/escalas/:id/rascunho`, escGravar, (req, res) => escala.voltarParaRascunho(req, res));
 router.post(`${E}/escalas/:id/duplicar`, escGravar, (req, res) => escala.duplicar(req, res));

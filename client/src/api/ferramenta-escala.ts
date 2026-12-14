@@ -112,10 +112,44 @@ export type Escala = {
   alertas: AlertaDaEscala[];
   /** Os limites vazios em Padrões e regras e as fichas sem carga: o que eles conferem não foi conferido. [5x2-3B] */
   nao_conferido: { limites: string[]; sem_carga: string[] };
+  /** Quantas vezes já foi publicada. Com versão guardada, a escala não é excluída. [5x2-4A] */
+  versoes: number;
+};
+
+/** Um tipo de ponto da conferência, com cada ocorrência. [5x2-4A] */
+export type GrupoConferido = { tipo: string; titulo: string; itens: { pessoa: string | null; dia: string | null; mensagem: string }[] };
+export type Conferencia = { impede: GrupoConferido[]; libera: GrupoConferido[]; avisos: string[]; assinatura: string };
+
+export type VersaoDaEscala = {
+  numero: number;
+  publicada_em: string;
+  publicada_por: string | null;
+  aprovada_por: string | null;
+  justificativa: string | null;
+  liberados: GrupoConferido[];
+};
+export type ConteudoDaVersao = {
+  filial: { id: string; name: string };
+  setor: { id: string; name: string } | null;
+  mes: string;
+  padrao: PadraoGuardado;
+  trabalha_feriado: boolean;
+  cobertura_minima: number | null;
+  dias: { dia: string; dia_da_semana: number; feriado: boolean }[];
+  pessoas: { id: string; nome: string; funcao: string | null; turno: { nome: string; entrada: string; saida: string } | null; carga_semanal: number | null }[];
+  celulas: { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; intervalo: number | null; almoco: string | null }[];
+  limites: {
+    max_dias_seguidos: number | null;
+    max_domingos_seguidos: number | null;
+    max_minutos_na_semana: number | null;
+    descanso_entre_jornadas: number | null;
+    descanso_semanal: number | null;
+  };
+  faixas: { nome: string; inicio: string; fim: string; dias_da_semana: number[]; minimos: { funcao: string; setor: string; minimo: number }[] }[];
 };
 
 /** A versão de impressão: só da publicada, sem observação, sem tipo de afastamento, sem resumo nem alertas. [P2] */
-export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas" | "nao_conferido">;
+export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas" | "nao_conferido" | "versoes">;
 
 export type CelulaEditada = { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; almoco?: string | null; observacao: string | null };
 
@@ -155,8 +189,13 @@ export const editarCelulas = (escala: string, celulas: CelulaEditada[]) =>
   request<{ celulas: number }>(`${E}/escalas/${id(escala)}/celulas`, json("PATCH", { celulas }));
 export const fetchEscalaParaImprimir = (escala: string) =>
   request<{ escala: EscalaParaImprimir }>(`${E}/escalas/${id(escala)}?para=impressao`);
-export const publicarEscala = (escala: string, mural: boolean) =>
-  request<{ situacao: "PUBLISHED"; aviso: string | null; avisados: number }>(`${E}/escalas/${id(escala)}/publicar`, json("POST", { mural }));
+export const fetchConferencia = (escala: string) => request<{ conferencia: Conferencia }>(`${E}/escalas/${id(escala)}/conferencia`);
+/** A assinatura é a da lista que está na tela: se ela mudou, o servidor recusa e devolve a nova. [5x2-4A] */
+export const publicarEscala = (escala: string, corpo: { mural: boolean; justificativa: string | null; assinatura: string }) =>
+  request<{ situacao: "PUBLISHED"; aviso: string | null; avisados: number; versao: number }>(`${E}/escalas/${id(escala)}/publicar`, json("POST", corpo));
+export const fetchVersoes = (escala: string) => request<{ versoes: VersaoDaEscala[] }>(`${E}/escalas/${id(escala)}/versoes`);
+export const fetchVersao = (escala: string, numero: string) =>
+  request<{ versao: VersaoDaEscala & { conteudo: ConteudoDaVersao } }>(`${E}/escalas/${id(escala)}/versoes/${id(numero)}`);
 export const voltarParaRascunho = (escala: string) =>
   request<{ situacao: "DRAFT"; aviso_retirado: boolean }>(`${E}/escalas/${id(escala)}/rascunho`, json("POST", {}));
 export const duplicarEscala = (

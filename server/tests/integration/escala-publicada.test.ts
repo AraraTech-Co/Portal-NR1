@@ -84,8 +84,11 @@ async function escala(body: Record<string, unknown> = {}) {
   return res.body.escala.id as string;
 }
 
+/** Lê a conferência e, quando há o que liberar, publica com o motivo, como a tela. [5x2-4A] */
 async function publicar(id: string, mural = true, quem = "rh") {
-  const res = await api.post(`/escalas/${id}/publicar`, { mural }, quem);
+  const lida = (await api.get(`/escalas/${id}/conferencia`, quem)).body.conferencia;
+  const motivo = lida?.libera.length ? { justificativa: "Loja de teste, sem faixas.", assinatura: lida.assinatura } : {};
+  const res = await api.post(`/escalas/${id}/publicar`, { mural, ...motivo }, quem);
   if (res.body?.aviso) criados.avisos.add(res.body.aviso);
   return res;
 }
@@ -150,6 +153,7 @@ async function limparEscalas() {
   const escalas = await prisma.schedule.findMany({ where: { organizationId: ORG_ID }, select: { id: true, announcementId: true } });
   for (const e of escalas) if (e.announcementId) criados.avisos.add(e.announcementId);
   await prisma.auditEvent.deleteMany({ where: { entityType: "Schedule", entityId: { in: escalas.map((e) => e.id) } } });
+  await prisma.scheduleVersion.deleteMany({ where: { organizationId: ORG_ID } });
   await prisma.schedule.deleteMany({ where: { organizationId: ORG_ID } });
   await limparAvisos();
 }
@@ -219,7 +223,7 @@ describe("publicar [F2-2] [P1] [P4]", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const publico = (await announcementAudience(ORG_ID, [EST])).filter((u) => u !== uid.rh);
     expect(publico.length).toBeGreaterThan(0);
-    expect(res.body).toEqual({ situacao: "PUBLISHED", aviso: expect.any(String), avisados: publico.length });
+    expect(res.body).toEqual({ situacao: "PUBLISHED", aviso: expect.any(String), avisados: publico.length, versao: 1 });
 
     const aviso = await prisma.announcement.findUniqueOrThrow({ where: { id: res.body.aviso }, include: { establishments: true } });
     expect([aviso.organizationId, aviso.kind, aviso.title, aviso.publishedById]).toEqual([ORG_ID, "NOTICE", `Escala de março de 2027 — ${(await prisma.establishment.findUniqueOrThrow({ where: { id: EST } })).name}`, uid.rh]);
@@ -245,7 +249,7 @@ describe("publicar [F2-2] [P1] [P4]", () => {
     const id = await escala();
     const antes = await linhasDoMural();
     const res = await publicar(id, false);
-    expect(res.body).toEqual({ situacao: "PUBLISHED", aviso: null, avisados: 0 });
+    expect(res.body).toEqual({ situacao: "PUBLISHED", aviso: null, avisados: 0, versao: 1 });
     expect(await linhasDoMural()).toEqual(antes);
     const v = await ver(id);
     expect([v.situacao, v.aviso]).toEqual(["PUBLISHED", null]);
