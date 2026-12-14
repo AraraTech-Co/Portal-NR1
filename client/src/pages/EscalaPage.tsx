@@ -36,7 +36,7 @@ import {
 } from "@/lib/escala";
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
-import { CoberturaNaEscala } from "./EscalaCobertura";
+import { ChipDoNivel, CoberturaNaEscala, SituacaoDaEscala, useCobertura } from "./EscalaCobertura";
 import "./escala.css";
 
 /**
@@ -68,6 +68,7 @@ export function EscalaPage() {
     void carregar();
   }, [carregar]);
 
+  const cobertura = useCobertura(escala);
   const porChave = useMemo(() => new Map((escala?.celulas ?? []).map((c) => [`${c.pessoa}|${c.dia}`, c])), [escala]);
   const nomeDe = useMemo(() => new Map((escala?.pessoas ?? []).map((p) => [p.id, p.nome])), [escala]);
 
@@ -132,9 +133,11 @@ export function EscalaPage() {
   const editavel = canWrite && !publicada;
   const titulo = `${escala.filial.name}${escala.setor ? ` — ${escala.setor.name}` : ""}`;
   const resumoDe = new Map(escala.resumo.por_pessoa.map((r) => [r.pessoa, r]));
-  const alertasGerais = escala.alertas.filter((a) => !a.pessoa);
+  /* Os críticos primeiro; a ordem de dentro de cada nível é a do servidor. [5x2-3B] */
+  const alertas = [...escala.alertas].sort((a, b) => Number(b.nivel === "CRITICO") - Number(a.nivel === "CRITICO"));
+  const alertasGerais = alertas.filter((a) => !a.pessoa);
   const alertasPorPessoa = escala.pessoas
-    .map((p) => ({ p, alertas: escala.alertas.filter((a) => a.pessoa === p.id) }))
+    .map((p) => ({ p, alertas: alertas.filter((a) => a.pessoa === p.id) }))
     .filter((x) => x.alertas.length > 0);
 
   return (
@@ -189,6 +192,8 @@ export function EscalaPage() {
           {erro}
         </p>
       )}
+
+      <SituacaoDaEscala escala={escala} cobertura={cobertura} />
 
       <div className="escala-legenda" aria-label="Legenda">
         {TIPOS.map((t) => (
@@ -333,7 +338,7 @@ export function EscalaPage() {
       )}
       {janela === "duplicar" && <DuplicarEscala escala={escala} aoFechar={() => setJanela(null)} />}
 
-      <CoberturaNaEscala escala={escala} />
+      <CoberturaNaEscala escala={escala} cobertura={cobertura} />
 
       <section className="form-section">
         <h2>Alertas</h2>
@@ -342,7 +347,9 @@ export function EscalaPage() {
         {alertasGerais.length > 0 && (
           <ul className="escala-alertas">
             {alertasGerais.map((a, i) => (
-              <li key={i}>{a.mensagem}</li>
+              <li key={i}>
+                <ChipDoNivel nivel={a.nivel} /> {a.mensagem}
+              </li>
             ))}
           </ul>
         )}
@@ -351,7 +358,9 @@ export function EscalaPage() {
             <h3>{p.nome}</h3>
             <ul className="escala-alertas">
               {alertas.map((a, i) => (
-                <li key={i}>{a.mensagem}</li>
+                <li key={i}>
+                  <ChipDoNivel nivel={a.nivel} /> {a.mensagem}
+                </li>
               ))}
             </ul>
           </div>

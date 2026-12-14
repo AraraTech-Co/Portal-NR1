@@ -1,5 +1,6 @@
 import { Prisma, type LeaveKind } from "@prisma/client";
 import { Request, Response } from "express";
+import { comNivel, limitesVazios } from "../helper/escala-niveis";
 import prisma from "../model/prisma";
 import { writeAudit } from "../helper/audit";
 import { Recusa, diaDoDesligamento } from "../helper/checklist-de-desligamento";
@@ -846,6 +847,11 @@ class FerramentaEscalaController {
           cargaSemanal: (id) => do5x2?.pessoas?.[id]?.cargaSemanal ?? null,
         }),
       ];
+      /* O que ficou sem conferir por falta de limite: a tela nunca chama isso de regular. [5x2-3B] */
+      const naoConferido = {
+        limites: limitesVazios(regras, jornada),
+        sem_carga: do5x2 ? membros.filter((m) => (do5x2.pessoas?.[m.profileId]?.cargaSemanal ?? null) === null).map((m) => m.nome) : [],
+      };
       const feriados = feriadosDoMes(e.month, calendario);
       const tipoDoAfastamento = (profileId: string, dia: Date) => {
         const t = dia.getTime();
@@ -894,7 +900,7 @@ class FerramentaEscalaController {
               manual: c.manual,
               ...(c.type === "LEAVE" && !publicada ? { afastamento: tipoDoAfastamento(c.profileId, c.day) } : {}),
             })),
-          ...(impressao ? {} : { regras: regrasParaSaida(regras), ...avaliacao, alertas }),
+          ...(impressao ? {} : { regras: regrasParaSaida(regras), ...avaliacao, alertas: comNivel(alertas), nao_conferido: naoConferido }),
         },
       });
     } catch (err) {

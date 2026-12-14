@@ -78,7 +78,7 @@ export type PadraoGuardado = {
   pessoas?: Record<string, { turno: TurnoNaEscala | null }>;
 };
 
-export type AlertaDaEscala = { tipo: string; pessoa: string | null; dia: string | null; mensagem: string };
+export type AlertaDaEscala = { tipo: string; pessoa: string | null; dia: string | null; mensagem: string; /** [5x2-3B] */ nivel: "CRITICO" | "ATENCAO" };
 
 /** O aviso da publicação no mural: "lido" é a leitura do mural, como lá. [F2-2] */
 export type AvisoDaEscala = { id: string; retirado: boolean; corrigido: boolean; lidos: number; pessoas: number };
@@ -110,10 +110,12 @@ export type Escala = {
     por_dia: { dia: string; trabalhando: number }[];
   };
   alertas: AlertaDaEscala[];
+  /** Os limites vazios em Padrões e regras e as fichas sem carga: o que eles conferem não foi conferido. [5x2-3B] */
+  nao_conferido: { limites: string[]; sem_carga: string[] };
 };
 
 /** A versão de impressão: só da publicada, sem observação, sem tipo de afastamento, sem resumo nem alertas. [P2] */
-export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas">;
+export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas" | "nao_conferido">;
 
 export type CelulaEditada = { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; almoco?: string | null; observacao: string | null };
 
@@ -193,6 +195,8 @@ export type FichaDeEscala = {
   restricoes: string | null;
   /** A turma fixa do almoço, pelo horário. [5x2-3] */
   turma_almoco: string | null;
+  /** Autorizada a responder pela loja em que está. [5x2-3B] */
+  pode_responder: boolean;
 };
 export type PessoaComFicha = {
   id: string;
@@ -244,7 +248,13 @@ export type FuncaoNaLoja = { funcao: string; setor: string };
 export type CoberturaDoMes = {
   filial: { id: string; name: string };
   mes: string;
+  tem_faixas: boolean;
   tem_minimos: boolean;
+  /** FORA_DA_ESCALA: há autorizado na loja, mas não nas escalas do mês. [5x2-3B] */
+  responsavel: "CONFERIDO" | "FORA_DA_ESCALA" | "NINGUEM_MARCADO";
+  sem_responsavel: { dia: string; trechos: number }[];
+  horarios_sem_faixa: { inicio: string; fim: string; dias_da_semana: number[] }[];
+  dias_sem_faixa: number[];
   escalas: { id: string; setor: string | null; situacao: SituacaoDaEscala }[];
   dias: { dia: string; trechos: number; maior_falta: number; funcoes: string[] }[];
   feriados_sem_trabalho: string[];
@@ -256,6 +266,8 @@ export type CoberturaDoMes = {
   ausentes_na_grade: string[];
 };
 export type TrechoEmFalta = FuncaoNaLoja & { faixa: string; inicio: string; fim: string; minimo: number; disponiveis: number; faltam: number; no_almoco: number };
+export type TrechoSemResponsavel = { inicio: string; fim: string; no_almoco: number };
+export type CoberturaDoDia = { dia: string; trechos: TrechoEmFalta[]; sem_responsavel: TrechoSemResponsavel[] };
 
 export const fetchCadastroDaCobertura = (filial: string) => request<CadastroDaCobertura>(`${E}/cobertura?filial=${id(filial)}`);
 export const criarFaixa = (filial: string, f: CorpoDaFaixa) => request<{ faixa: FaixaDaLoja }>(`${E}/cobertura/faixas`, json("POST", { filial, ...f }));
@@ -266,4 +278,4 @@ export const gravarMinimos = (filial: string, minimos: { faixa: string; funcao: 
 
 export const fetchCobertura = (escala: string) => request<{ cobertura: CoberturaDoMes }>(`${E}/escalas/${id(escala)}/cobertura`);
 export const fetchCoberturaDoDia = (escala: string, dia: string) =>
-  request<{ dia: string; trechos: TrechoEmFalta[] }>(`${E}/escalas/${id(escala)}/cobertura?dia=${id(dia)}`);
+  request<CoberturaDoDia>(`${E}/escalas/${id(escala)}/cobertura?dia=${id(dia)}`);

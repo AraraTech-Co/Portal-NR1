@@ -152,7 +152,7 @@ export function validarRegraDeFolga(raw: unknown): RegraDeFolga {
   return { folgaFixa, domingo, diasComplementares: dias };
 }
 
-export const CHAVES_DA_FICHA = ["carga_semanal_minutos", "turno", "folga_fixa", "grupo_domingo", "restricoes", "turma_almoco"] as const;
+export const CHAVES_DA_FICHA = ["carga_semanal_minutos", "turno", "folga_fixa", "grupo_domingo", "restricoes", "turma_almoco", "pode_responder"] as const;
 
 export type FichaDeEscala = {
   cargaSemanalMinutos: number | null;
@@ -162,6 +162,8 @@ export type FichaDeEscala = {
   restricoes: string | null;
   /** A turma fixa do almoço, pelo horário; vazio: entra na distribuição. [5x2-3] */
   turmaAlmoco: string | null;
+  /** Pode responder pela loja em que está. [5x2-3B] */
+  podeResponder: boolean;
 };
 
 /** A ficha de escala da pessoa, inteira. Sem salário e sem dado da folha. [5x2-1] */
@@ -188,6 +190,7 @@ export function validarFicha(raw: unknown): FichaDeEscala {
   const turma = raw.turma_almoco;
   if (turma !== null && minutosDoHorario(turma) === null) throw new Recusa("Turma do almoço: use HH:MM, ou vazio.");
   if (turma !== null && turno === null) throw new Recusa("A turma do almoço depende do turno: escolha o turno.");
+  if (typeof raw.pode_responder !== "boolean") throw new Recusa("Pode responder pela loja: sim ou não.");
   return {
     cargaSemanalMinutos: carga as number | null,
     turno: turno as string | null,
@@ -195,6 +198,7 @@ export function validarFicha(raw: unknown): FichaDeEscala {
     grupoDomingo: grupo as GrupoDeDomingo | null,
     restricoes,
     turmaAlmoco: turma as string | null,
+    podeResponder: raw.pode_responder,
   };
 }
 

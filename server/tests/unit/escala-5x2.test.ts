@@ -79,7 +79,7 @@ describe("regra de folga [5x2-1]", () => {
 });
 
 describe("ficha [5x2-1]", () => {
-  const vazia = { carga_semanal_minutos: null, turno: null, folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: null };
+  const vazia = { carga_semanal_minutos: null, turno: null, folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: null, pode_responder: false };
   it("restrição só com espaço vira vazio; controle e campo estranho recusam", () => {
     expect(validarFicha({ ...vazia, restricoes: "   " }).restricoes).toBeNull();
     expect(msg(() => validarFicha({ ...vazia, restricoes: "a\u0000b" }))).toContain("controle");

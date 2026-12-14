@@ -3,7 +3,7 @@ import { minutosDoHorario, presencaDoTurno } from "./escala-5x2";
 import { trechoDoAlmoco } from "./escala-5x2-gerar";
 
 /**
- * Cobertura da loja (fatia 5x2-3A). Funções puras: não leem banco nem
+ * Cobertura da loja (fatias 5x2-3A e 5x2-3B). Funções puras: não leem banco nem
  * relógio. O dia é cortado em cada momento em que alguém entra, sai, começa
  * ou termina o almoço, e cada trecho conta as pessoas disponíveis da função.
  * Os mínimos vêm da empresa; nenhum número nasce aqui. [5x2-3]
@@ -20,7 +20,11 @@ export type FaixaDaLoja = {
   minimos: { funcao: string; minimo: number }[];
 };
 
-export type PessoaDaLoja = Pick<PessoaDaGrade, "profileId" | "desligadoEm" | "admitidoEm"> & { funcao: string | null };
+export type PessoaDaLoja = Pick<PessoaDaGrade, "profileId" | "desligadoEm" | "admitidoEm"> & {
+  funcao: string | null;
+  /** Autorizada a responder por esta loja. Ninguém é presumido pela função. [5x2-3B] */
+  responde?: boolean;
+};
 
 export type Ausencia = { profileId: string; inicio: Date; fim: Date };
 
@@ -36,12 +40,71 @@ export type TrechoEmFalta = {
   noAlmoco: number;
 };
 
+export type TrechoSemResponsavel = { inicio: string; fim: string; /** Quantos autorizados estão no almoço neste trecho. */ noAlmoco: number };
+
 type Trecho = { inicio: number; fim: number };
 type Presenca = { profileId: string; trabalho: Trecho; almoco: Trecho | null };
+type Contagem = Trecho & { disponiveis: number; noAlmoco: number };
 
 const horario = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const dentro = (t: Trecho | null, m: number) => t !== null && t.inicio <= m && m < t.fim;
 const mover = (t: Trecho, minutos: number): Trecho => ({ inicio: t.inicio + minutos, fim: t.fim + minutos });
+
+/**
+ * Corta o intervalo em cada entrada, saída e almoço, e conta em cada pedaço
+ * quem está disponível; pedaços vizinhos iguais viram um só.
+ */
+function contar(lista: Presenca[], { inicio: de, fim: ate }: Trecho): Contagem[] {
+  const cortes = new Set([de, ate]);
+  for (const p of lista) {
+    for (const m of [p.trabalho.inicio, p.trabalho.fim, p.almoco?.inicio, p.almoco?.fim]) if (m !== undefined && m > de && m < ate) cortes.add(m);
+  }
+  const pontos = [...cortes].sort((a, b) => a - b);
+  const saida: Contagem[] = [];
+  for (let i = 0; i + 1 < pontos.length; i++) {
+    const m = pontos[i];
+    const presentes = lista.filter((p) => dentro(p.trabalho, m));
+    // A pessoa em duas escalas conta uma vez, e o almoço de uma vale para as duas.
+    const almocando = new Set(presentes.filter((p) => dentro(p.almoco, m)).map((p) => p.profileId));
+    const disponiveis = new Set(presentes.map((p) => p.profileId).filter((id) => !almocando.has(id))).size;
+    const aberto = saida[saida.length - 1];
+    if (aberto && aberto.disponiveis === disponiveis && aberto.noAlmoco === almocando.size) aberto.fim = pontos[i + 1];
+    else saida.push({ inicio: m, fim: pontos[i + 1], disponiveis, noAlmoco: almocando.size });
+  }
+  return saida;
+}
+
+type FaixaNoTempo = Pick<FaixaDaLoja, "inicio" | "fim" | "diasDaSemana">;
+
+/** O horário do dia coberto por alguma faixa; as que se tocam ou se sobrepõem viram uma. [5x2-3B] */
+function uniaoDasFaixas(faixas: FaixaNoTempo[], diaDaSemana: number): Trecho[] {
+  const doDia = faixas
+    .filter((f) => f.diasDaSemana.includes(diaDaSemana))
+    .map((f) => ({ inicio: minutosDoHorario(f.inicio)!, fim: minutosDoHorario(f.fim)! }))
+    .sort((a, b) => a.inicio - b.inicio);
+  const uniao: Trecho[] = [];
+  for (const t of doDia) {
+    const ultimo = uniao[uniao.length - 1];
+    if (ultimo && t.inicio <= ultimo.fim) ultimo.fim = Math.max(ultimo.fim, t.fim);
+    else uniao.push({ ...t });
+  }
+  return uniao;
+}
+
+/** Os horários entre uma faixa e outra, que nenhuma conta confere, com os dias da semana de cada um. [5x2-3B] */
+export function horariosSemFaixa(faixas: FaixaNoTempo[]): { inicio: string; fim: string; diasDaSemana: number[] }[] {
+  const buracos = new Map<string, { inicio: string; fim: string; diasDaSemana: number[] }>();
+  for (let d = 0; d < 7; d++) {
+    const uniao = uniaoDasFaixas(faixas, d);
+    for (let i = 1; i < uniao.length; i++) {
+      const [inicio, fim] = [horario(uniao[i - 1].fim), horario(uniao[i].inicio)];
+      const atual = buracos.get(`${inicio}|${fim}`);
+      if (atual) atual.diasDaSemana.push(d);
+      else buracos.set(`${inicio}|${fim}`, { inicio, fim, diasDaSemana: [d] });
+    }
+  }
+  return [...buracos.values()].sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fim.localeCompare(b.fim));
+}
 
 /** A loja do mês, pronta para perguntar dia a dia. As células podem vir de mais de uma escala. */
 export function cobertura(e: { faixas: FaixaDaLoja[]; pessoas: PessoaDaLoja[]; celulas: CelulaDaGrade[]; ausencias?: Ausencia[] }) {
@@ -64,77 +127,62 @@ export function cobertura(e: { faixas: FaixaDaLoja[]; pessoas: PessoaDaLoja[]; c
     porDia.set(t, [...(porDia.get(t) ?? []), c]);
   }
 
-  /** As presenças que tocam o dia, por função: as do dia e as da véspera que viraram a meia-noite. */
-  function presencas(dia: Date): Map<string, Presenca[]> {
-    const saida = new Map<string, Presenca[]>();
+  /** As presenças que tocam o dia: as do dia e as da véspera que viraram a meia-noite. */
+  function presencas(dia: Date, quem: (p: PessoaDaLoja) => boolean): Presenca[] {
+    const saida: Presenca[] = [];
     for (const [t, minutos] of [
       [dia.getTime(), 0],
       [dia.getTime() - DIA_MS, -1440],
     ] as const) {
       for (const c of porDia.get(t) ?? []) {
-        const funcao = pessoaDe.get(c.profileId)!.funcao;
-        if (!funcao || !comMinimo.has(funcao) || !c.inicio || !c.fim) continue;
+        if (!quem(pessoaDe.get(c.profileId)!) || !c.inicio || !c.fim) continue;
         const inicio = minutosDoHorario(c.inicio)!;
         const trabalho = mover({ inicio, fim: inicio + (presencaDoTurno(c.inicio, c.fim) || 1440) }, minutos);
         if (trabalho.fim <= 0) continue;
         const almoco = trechoDoAlmoco(c);
-        saida.set(funcao, [...(saida.get(funcao) ?? []), { profileId: c.profileId, trabalho, almoco: almoco ? mover(almoco, minutos) : null }]);
+        saida.push({ profileId: c.profileId, trabalho, almoco: almoco ? mover(almoco, minutos) : null });
       }
     }
     return saida;
   }
 
   function trechosDoDia(dia: Date): TrechoEmFalta[] {
-    const faixas = e.faixas.filter((f) => f.diasDaSemana.includes(dia.getUTCDay()) && f.minimos.length > 0);
-    if (faixas.length === 0) return [];
-    const daFuncao = presencas(dia);
     const faltas: TrechoEmFalta[] = [];
-    for (const f of faixas) {
-      const [de, ate] = [minutosDoHorario(f.inicio)!, minutosDoHorario(f.fim)!];
+    for (const f of e.faixas.filter((x) => x.diasDaSemana.includes(dia.getUTCDay()))) {
+      const janela = { inicio: minutosDoHorario(f.inicio)!, fim: minutosDoHorario(f.fim)! };
       for (const { funcao, minimo } of f.minimos) {
-        const lista = daFuncao.get(funcao) ?? [];
-        const cortes = new Set([de, ate]);
-        for (const p of lista) {
-          for (const m of [p.trabalho.inicio, p.trabalho.fim, p.almoco?.inicio, p.almoco?.fim]) if (m !== undefined && m > de && m < ate) cortes.add(m);
+        for (const t of contar(presencas(dia, (p) => p.funcao === funcao), janela)) {
+          if (t.disponiveis >= minimo) continue;
+          faltas.push({
+            faixa: f.nome,
+            funcao,
+            inicio: horario(t.inicio),
+            fim: horario(t.fim),
+            minimo,
+            disponiveis: t.disponiveis,
+            faltam: minimo - t.disponiveis,
+            noAlmoco: t.noAlmoco,
+          });
         }
-        const pontos = [...cortes].sort((a, b) => a - b);
-        let aberto: { inicio: number; fim: number; disponiveis: number; noAlmoco: number } | null = null;
-        const fechar = () => {
-          if (aberto && aberto.disponiveis < minimo) {
-            faltas.push({
-              faixa: f.nome,
-              funcao,
-              inicio: horario(aberto.inicio),
-              fim: horario(aberto.fim),
-              minimo,
-              disponiveis: aberto.disponiveis,
-              faltam: minimo - aberto.disponiveis,
-              noAlmoco: aberto.noAlmoco,
-            });
-          }
-        };
-        for (let i = 0; i + 1 < pontos.length; i++) {
-          const m = pontos[i];
-          const presentes = lista.filter((p) => dentro(p.trabalho, m));
-          // A pessoa em duas escalas conta uma vez, e o almoço de uma vale para as duas.
-          const almocando = new Set(presentes.filter((p) => dentro(p.almoco, m)).map((p) => p.profileId));
-          const disponiveis = new Set(presentes.map((p) => p.profileId).filter((id) => !almocando.has(id))).size;
-          if (aberto && aberto.disponiveis === disponiveis && aberto.noAlmoco === almocando.size) aberto.fim = pontos[i + 1];
-          else {
-            fechar();
-            aberto = { inicio: m, fim: pontos[i + 1], disponiveis, noAlmoco: almocando.size };
-          }
-        }
-        fechar();
       }
     }
     return faltas;
   }
 
-  /** Quem ficou fora da conta, ou entrou sem desconto, só entre as funções com mínimo. */
+  /** Os horários do dia, dentro das faixas da loja, sem nenhum autorizado disponível. [5x2-3B] */
+  function semResponsavel(dia: Date): TrechoSemResponsavel[] {
+    const autorizados = presencas(dia, (p) => p.responde === true);
+    return uniaoDasFaixas(e.faixas, dia.getUTCDay())
+      .flatMap((janela) => contar(autorizados, janela))
+      .filter((t) => t.disponiveis === 0)
+      .map((t) => ({ inicio: horario(t.inicio), fim: horario(t.fim), noAlmoco: t.noAlmoco }));
+  }
+
+  /** Quem ficou fora da conta, ou entrou sem desconto, entre as funções com mínimo e os autorizados. */
   function pendencias(dias: Date[]) {
     const doMes = new Set(dias.map((d) => d.getTime()));
-    const relevantes = trabalhando.filter((c) => doMes.has(c.dia.getTime()) && comMinimo.has(pessoaDe.get(c.profileId)!.funcao ?? ""));
+    const conferida = (p: PessoaDaLoja) => comMinimo.has(p.funcao ?? "") || p.responde === true;
+    const relevantes = trabalhando.filter((c) => doMes.has(c.dia.getTime()) && conferida(pessoaDe.get(c.profileId)!));
     const ids = (filtro: (c: CelulaDaGrade) => boolean) => [...new Set(relevantes.filter(filtro).map((c) => c.profileId))];
     const presente = (c: CelulaDaGrade) => !ausente(c.profileId, c.dia);
     return {
@@ -143,8 +191,10 @@ export function cobertura(e: { faixas: FaixaDaLoja[]; pessoas: PessoaDaLoja[]; c
       semAlmoco: ids((c) => presente(c) && Boolean(c.inicio && c.fim) && c.intervalo !== 0 && trechoDoAlmoco(c) === null),
       ausentesNaGrade: ids((c) => !presente(c)),
       semNinguem: [...comMinimo].filter((f) => !naGrade.some((c) => doMes.has(c.dia.getTime()) && pessoaDe.get(c.profileId)!.funcao === f)),
+      /** Algum autorizado está nas escalas do mês, mesmo de folga. [5x2-3B] */
+      temAutorizado: naGrade.some((c) => doMes.has(c.dia.getTime()) && pessoaDe.get(c.profileId)!.responde === true),
     };
   }
 
-  return { trechosDoDia, pendencias, alguemTrabalha: (dia: Date) => (porDia.get(dia.getTime()) ?? []).length > 0 };
+  return { trechosDoDia, semResponsavel, pendencias, alguemTrabalha: (dia: Date) => (porDia.get(dia.getTime()) ?? []).length > 0 };
 }

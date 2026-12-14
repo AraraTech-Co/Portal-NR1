@@ -8,10 +8,10 @@ import {
   fetchCoberturaDoDia,
   gravarMinimos,
   type CadastroDaCobertura,
+  type CoberturaDoDia,
   type CoberturaDoMes,
   type Escala,
   type FaixaDaLoja,
-  type TrechoEmFalta,
 } from "@/api/ferramenta-escala";
 import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
@@ -20,6 +20,7 @@ import { Dialog } from "@/components/Dialog";
 import { LoadingState } from "@/components/LoadingState";
 import { DIAS_DA_SEMANA } from "@/lib/escala";
 import { REFERENCIA_DE_MINIMOS, avisosDaCobertura, chaveDoMinimo, diasDaFaixa, feriadosSemTrabalho, mudancasDosMinimos } from "@/lib/escala-cobertura";
+import { ROTULO_DO_NIVEL, diasApontados, resumoDaSituacao, situacaoDaEscala, type NivelDaEscala } from "@/lib/escala-situacao";
 import "@/components/data-table.css";
 import "./escala.css";
 
@@ -335,34 +336,86 @@ function EditorDeFaixa(props: { filial: string; atual: FaixaDaLoja | null; aoFec
 
 const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
-/** Relê quando a escala muda (editar o dia, gerar de novo, publicar). */
-export function CoberturaNaEscala({ escala }: { escala: Escala }) {
-  const [dados, setDados] = useState<CoberturaDoMes | null>(null);
-  const [aberto, setAberto] = useState<string | null>(null);
-  const [trechos, setTrechos] = useState<{ dia: string; lista: TrechoEmFalta[] } | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+export type CoberturaLida = {
+  dados: CoberturaDoMes | null;
+  erro: string | null;
+  /** A leitura é da escala que está na tela, e não da anterior à última mudança. */
+  atual: boolean;
+};
 
+/** Relê quando a escala muda (editar o dia, gerar de novo, publicar). */
+export function useCobertura(escala: Escala | null): CoberturaLida {
+  const [lida, setLida] = useState<{ de: Escala; dados: CoberturaDoMes | null; erro: string | null } | null>(null);
   useEffect(() => {
+    if (!escala) return;
     let vale = true;
     fetchCobertura(escala.id)
-      .then((r) => {
-        if (!vale) return;
-        setDados(r.cobertura);
-        setErro(null);
-      })
-      .catch((e) => vale && setErro(mensagem(e, "Falha ao conferir a cobertura.")));
+      .then((r) => vale && setLida({ de: escala, dados: r.cobertura, erro: null }))
+      .catch((e) => vale && setLida({ de: escala, dados: null, erro: mensagem(e, "Falha ao conferir a cobertura.") }));
     return () => {
       vale = false;
     };
   }, [escala]);
+  return { dados: lida?.dados ?? null, erro: lida?.erro ?? null, atual: lida !== null && lida.de === escala };
+}
+
+const TOM: Record<NivelDaEscala, "danger" | "warning" | "neutral" | "success"> = { CRITICO: "danger", ATENCAO: "warning", NAO_CONFERIDO: "neutral", REGULAR: "success" };
+
+export function ChipDoNivel({ nivel }: { nivel: NivelDaEscala }) {
+  return <Chip tone={TOM[nivel]}>{ROTULO_DO_NIVEL[nivel]}</Chip>;
+}
+
+/** O nível da escala e o que ficou sem conferir. Nada aqui impede publicar. [5x2-3B] */
+export function SituacaoDaEscala({ escala, cobertura }: { escala: Escala; cobertura: CoberturaLida }) {
+  const s = cobertura.atual ? situacaoDaEscala(escala, cobertura.dados) : null;
+  return (
+    <section className="form-section escala-bloco">
+      <h2 aria-label="Situação da escala">
+        Situação da escala <AjudaSolta chave="escala.situacao" rotulo="Situação da escala" />
+      </h2>
+      {!s && <LoadingState label="Conferindo…" />}
+      {s && (
+        <>
+          <p className="escala-meta">
+            <ChipDoNivel nivel={s.nivel} />
+            <span>{resumoDaSituacao(s) || (s.nivel === "REGULAR" ? "Nada apontado nos limites e mínimos cadastrados." : "Nada apontado no que deu para conferir.")}</span>
+          </p>
+          {s.naoConferido.length > 0 && (
+            <>
+              <p>
+                <strong>Não conferido, por falta de cadastro:</strong>
+              </p>
+              <ul className="escala-alertas">
+                {s.naoConferido.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="muted">
+            Os limites e mínimos são os que a empresa cadastrou em <Link to="/escalas/configuracao">Padrões e regras</Link>. A semana incompleta, na virada do mês, só é conferida
+            quando a escala do mês vizinho existe. Nada aqui impede publicar.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function CoberturaNaEscala({ escala, cobertura }: { escala: Escala; cobertura: CoberturaLida }) {
+  const { dados } = cobertura;
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [doDia, setDoDia] = useState<CoberturaDoDia | null>(null);
+  const [erroDoDia, setErroDoDia] = useState<string | null>(null);
 
   useEffect(() => {
     if (!aberto) return;
     let vale = true;
-    setTrechos(null);
+    setDoDia(null);
+    setErroDoDia(null);
     fetchCoberturaDoDia(escala.id, aberto)
-      .then((r) => vale && setTrechos({ dia: r.dia, lista: r.trechos }))
-      .catch((e) => vale && setErro(mensagem(e, "Falha ao abrir o dia.")));
+      .then((r) => vale && setDoDia(r))
+      .catch((e) => vale && setErroDoDia(mensagem(e, "Falha ao abrir o dia.")));
     return () => {
       vale = false;
     };
@@ -370,25 +423,32 @@ export function CoberturaNaEscala({ escala }: { escala: Escala }) {
 
   const semanaDe = new Map(escala.dias.map((d) => [d.dia, DIAS_DA_SEMANA[d.dia_da_semana]]));
   const avisos = dados ? avisosDaCobertura(dados) : [];
+  const apontados = dados ? diasApontados(dados) : [];
   const feriados = dados ? feriadosSemTrabalho(dados.feriados_sem_trabalho) : null;
   const somadas = dados?.escalas.map((s) => `${s.setor ?? "filial inteira"} (${s.situacao === "PUBLISHED" ? "publicada" : "rascunho"})`).join(", ");
+  const configurar = <Link to="/escalas/configuracao">Padrões e regras</Link>;
 
   return (
-    <section className="form-section">
+    <section className="form-section escala-bloco">
       <h2>Cobertura da loja</h2>
-      {!dados && !erro && <LoadingState label="Conferindo a cobertura…" />}
-      <Erro texto={erro} />
-      {dados && !dados.tem_minimos && (
-        <p>
-          Sem mínimos cadastrados nesta loja: a cobertura não foi conferida. Cadastre em <Link to="/escalas/configuracao">Padrões e regras</Link>.
-        </p>
-      )}
-      {dados && dados.tem_minimos && (
+      {!dados && !cobertura.erro && <LoadingState label="Conferindo a cobertura…" />}
+      <Erro texto={cobertura.erro ?? erroDoDia} />
+      {dados && !dados.tem_faixas && <p>Sem faixas de horário nesta loja: nem a cobertura nem o responsável foram conferidos. Cadastre em {configurar}.</p>}
+      {dados && dados.tem_faixas && (
         <>
           <p className="muted">
-            Onde a loja fica com menos gente do que o mínimo, sem contar quem está no almoço, de folga ou ausente. Soma as escalas da loja neste mês: {somadas}. É um aviso e não
-            impede publicar.
+            Onde a loja fica com menos gente do que o mínimo ou sem ninguém autorizado a responder por ela, sem contar quem está no almoço, de folga ou ausente. Soma as escalas da
+            loja neste mês: {somadas}. É um aviso e não impede publicar.
           </p>
+          {!dados.tem_minimos && <p>Sem mínimos cadastrados nesta loja: a quantidade de pessoas não foi conferida. Cadastre em {configurar}.</p>}
+          {dados.responsavel === "NINGUEM_MARCADO" && (
+            <p>Ninguém da loja está marcado em "Pode responder pela loja": o responsável não foi conferido. Marque na ficha de escala, em {configurar}.</p>
+          )}
+          {dados.responsavel === "FORA_DA_ESCALA" && (
+            <p>
+              <ChipDoNivel nivel="CRITICO" /> Nenhuma pessoa autorizada a responder pela loja está nas escalas deste mês.
+            </p>
+          )}
           {avisos.length > 0 && (
             <ul className="escala-alertas">
               {avisos.map((a) => (
@@ -396,31 +456,36 @@ export function CoberturaNaEscala({ escala }: { escala: Escala }) {
               ))}
             </ul>
           )}
-          {dados.dias.length === 0 && (
-            <p>{avisos.length > 0 ? "No que deu para conferir, nenhum dia ficou abaixo do mínimo." : "Nenhum dia ficou abaixo do mínimo."}</p>
+          {apontados.length === 0 && (dados.tem_minimos || dados.responsavel === "CONFERIDO") && (
+            <p>{avisos.length > 0 || !dados.tem_minimos || dados.responsavel !== "CONFERIDO" ? "No que deu para conferir, nenhum dia foi apontado." : "Nenhum dia foi apontado."}</p>
           )}
-          {dados.dias.length > 0 && (
+          {apontados.length > 0 && (
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
                     <th>Dia</th>
-                    <th>Função</th>
-                    <th>Faltam até</th>
+                    <th>O que falta</th>
                     <th>
                       <span className="sr-only">Ações</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {dados.dias.map((d) => (
+                  {apontados.map((d) => (
                     <Fragment key={d.dia}>
                       <tr>
                         <td>
                           <strong>{ddmm(d.dia)}</strong> <span className="muted">{semanaDe.get(d.dia)}</span>
                         </td>
-                        <td>{d.funcoes.join(", ")}</td>
-                        <td>{d.maior_falta}</td>
+                        <td>
+                          {d.semResponsavel && <Chip tone="danger">sem responsável</Chip>}
+                          {d.funcoes.length > 0 && (
+                            <div>
+                              {d.funcoes.join(", ")} <span className="muted">{d.maiorFalta === 1 ? "falta 1" : `faltam até ${d.maiorFalta}`}</span>
+                            </div>
+                          )}
+                        </td>
                         <td className="padrao-acoes">
                           <Button type="button" variant="secondary" size="compact" aria-expanded={aberto === d.dia} aria-label={`${aberto === d.dia ? "Fechar" : "Ver"} os horários de ${ddmm(d.dia)}`} onClick={() => setAberto(aberto === d.dia ? null : d.dia)}>
                             {aberto === d.dia ? "Fechar" : "Ver"}
@@ -429,7 +494,7 @@ export function CoberturaNaEscala({ escala }: { escala: Escala }) {
                       </tr>
                       {aberto === d.dia && (
                         <tr>
-                          <td colSpan={4}>{trechos?.dia === d.dia ? <Trechos lista={trechos.lista} /> : !erro && <LoadingState label="Abrindo o dia…" />}</td>
+                          <td colSpan={3}>{doDia?.dia === d.dia ? <Trechos doDia={doDia} /> : !erroDoDia && <LoadingState label="Abrindo o dia…" />}</td>
                         </tr>
                       )}
                     </Fragment>
@@ -445,10 +510,23 @@ export function CoberturaNaEscala({ escala }: { escala: Escala }) {
   );
 }
 
-function Trechos({ lista }: { lista: TrechoEmFalta[] }) {
+const noAlmoco = (n: number) => (n > 0 ? ` · ${n === 1 ? "1 pessoa" : `${n} pessoas`} no almoço` : "");
+
+function Trechos({ doDia }: { doDia: CoberturaDoDia }) {
   return (
     <ul className="cobertura-trechos">
-      {lista.map((t, i) => (
+      {doDia.sem_responsavel.map((t) => (
+        <li key={`r-${t.inicio}`}>
+          <strong>
+            {t.inicio} às {t.fim}
+          </strong>
+          <span>
+            <strong>sem responsável autorizado</strong>
+            <span className="muted">{noAlmoco(t.no_almoco)}</span>
+          </span>
+        </li>
+      ))}
+      {doDia.trechos.map((t, i) => (
         <li key={i}>
           <strong>
             {t.inicio} às {t.fim}
@@ -461,7 +539,7 @@ function Trechos({ lista }: { lista: TrechoEmFalta[] }) {
           </span>
           <span className="muted">
             faixa {t.faixa}
-            {t.no_almoco > 0 ? ` · ${t.no_almoco === 1 ? "1 pessoa" : `${t.no_almoco} pessoas`} no almoço` : ""}
+            {noAlmoco(t.no_almoco)}
           </span>
         </li>
       ))}

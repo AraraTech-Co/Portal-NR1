@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { HolidayCalendar } from "../../src/helper/business-days";
-import { cobertura, type FaixaDaLoja, type PessoaDaLoja } from "../../src/helper/escala-cobertura";
+import { cobertura, horariosSemFaixa, type FaixaDaLoja, type PessoaDaLoja } from "../../src/helper/escala-cobertura";
 import { almocoCabe, validarFaixa, validarFicha, validarMinimos, validarTurno } from "../../src/helper/escala-5x2";
 import { alertasDoCadastro, gerarGrade5x2, marcarAlmocos, type CelulaGerada5x2, type Padrao5x2, type Regra5x2DaPessoa } from "../../src/helper/escala-5x2-gerar";
 import { avaliarGrade, corpoDoAviso, diaTexto, gerarGrade, validarCelulas, type CelulaDaGrade, type PessoaDaGrade } from "../../src/helper/escala";
 
+import { NIVEL_DO_ALERTA, comNivel, limitesVazios } from "../../src/helper/escala-niveis";
+import type { CoberturaDoMes } from "../../../client/src/api/ferramenta-escala";
+import { diasApontados, resumoDaSituacao, situacaoDaEscala } from "../../../client/src/lib/escala-situacao";
 import { avisosDaCobertura, diasDaFaixa, horariosDoTexto, listaDeNomes, mudancasDosMinimos } from "../../../client/src/lib/escala-cobertura";
 
 /** Cobertura da loja: faixas, mínimos, almoço em turmas e admissão. [5x2-3] */
@@ -122,7 +125,7 @@ describe("a conta da cobertura [5x2-3]", () => {
       cel("x", null, null),
     ];
     const c = cobertura({ faixas: [faixa("09:00", "10:00", { caixa: 3, fiscal: 2 })], pessoas, celulas });
-    expect(c.pendencias([dia(TER)])).toEqual({ semHorario: ["semHora"], semAlmoco: ["semAlmoco"], ausentesNaGrade: [], semNinguem: ["fiscal"] });
+    expect(c.pendencias([dia(TER)])).toEqual({ semHorario: ["semHora"], semAlmoco: ["semAlmoco"], ausentesNaGrade: [], semNinguem: ["fiscal"], temAutorizado: false });
     expect(c.trechosDoDia(dia(TER)).map((t) => t.funcao)).toEqual(["fiscal"]);
     expect(c.alguemTrabalha(dia(TER))).toBe(true);
     expect(c.alguemTrabalha(dia("2026-12-16"))).toBe(false);
@@ -257,7 +260,7 @@ describe("validação do cadastro [5x2-3]", () => {
   });
 
   it("a turma da ficha é um horário e depende do turno", () => {
-    const ficha = { carga_semanal_minutos: null, turno: "t", folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: "12:00" };
+    const ficha = { carga_semanal_minutos: null, turno: "t", folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: "12:00", pode_responder: false };
     expect(validarFicha(ficha).turmaAlmoco).toBe("12:00");
     expect(() => validarFicha({ ...ficha, turno: null })).toThrow("depende do turno");
     expect(() => validarFicha({ ...ficha, turma_almoco: "12h" })).toThrow("HH:MM");
@@ -331,5 +334,144 @@ describe("guarda das rotas da escala [5x2-3]", () => {
     expect(rotas.filter((r) => r[2].includes("cobertura"))).toHaveLength(5);
     expect(rotas.length).toBe([...codigo.matchAll(/`\$\{E\}/g)].length);
     for (const [, verbo, caminho, guarda] of rotas) expect(guarda, `${verbo} ${caminho}`).toBe(verbo === "get" ? "escLer" : "escGravar");
+  });
+});
+
+describe("responsável da loja [5x2-3B]", () => {
+  const quem = (...ids: string[]) => gente("gerente", ...ids).map((p) => ({ ...p, responde: true }));
+  const horas = (t: { inicio: string; fim: string; noAlmoco: number }[]) => t.map((x) => `${x.inicio}-${x.fim} (${x.noAlmoco})`);
+
+  it("confere a união das faixas, inclusive a faixa sem mínimo, e desconta o almoço", () => {
+    const faixas = [faixa("08:00", "12:00", {}), faixa("11:00", "15:00", { caixa: 1 }), faixa("20:00", "22:00", {})];
+    const c = cobertura({ faixas, pessoas: quem("a"), celulas: [cel("a", "09:00", "21:00", "12:00")] });
+    // Das 15:00 às 20:00 não há faixa: não é conferido.
+    expect(horas(c.semResponsavel(dia(TER)))).toEqual(["08:00-09:00 (0)", "12:00-13:00 (1)", "21:00-22:00 (0)"]);
+  });
+
+  it("só conta quem está marcado, e dois autorizados cobrem o almoço um do outro", () => {
+    const faixas = [faixa("08:00", "17:00", {})];
+    const celulas = [cel("a", "08:00", "17:24", "12:00"), cel("b", "08:00", "17:24", "13:00")];
+    expect(horas(cobertura({ faixas, pessoas: [...quem("a"), ...gente("gerente", "b")], celulas }).semResponsavel(dia(TER)))).toEqual(["12:00-13:00 (1)"]);
+    expect(cobertura({ faixas, pessoas: quem("a", "b"), celulas }).semResponsavel(dia(TER))).toEqual([]);
+    const semMarca = cobertura({ faixas, pessoas: gente("gerente", "a", "b"), celulas });
+    expect(semMarca.pendencias([dia(TER)]).temAutorizado).toBe(false);
+    expect(horas(semMarca.semResponsavel(dia(TER)))).toEqual(["08:00-17:00 (0)"]);
+  });
+
+  it("de folga, ausente ou fora do dia da faixa; e o turno da véspera que vira a meia-noite", () => {
+    const faixas = [faixa("00:00", "06:00", {}, { diasDaSemana: [2] })];
+    const com = (c: Partial<CelulaDaGrade>, ausencias: { profileId: string; inicio: Date; fim: Date }[] = []) =>
+      cobertura({ faixas, pessoas: quem("a"), celulas: [cel("a", "22:00", "06:00", null, { intervalo: 0, dia: dia("2026-12-14"), ...c })], ausencias });
+    expect(com({}).semResponsavel(dia(TER))).toEqual([]);
+    expect(com({}).semResponsavel(dia("2026-12-16"))).toEqual([]);
+    expect(horas(com({ tipo: "OFF" }).semResponsavel(dia(TER)))).toEqual(["00:00-06:00 (0)"]);
+    expect(com({ tipo: "OFF" }).pendencias([dia("2026-12-14")]).temAutorizado).toBe(true);
+    const ferias = [{ profileId: "a", inicio: dia("2026-12-14"), fim: dia("2026-12-14") }];
+    expect(horas(com({}, ferias).semResponsavel(dia(TER)))).toEqual(["00:00-06:00 (0)"]);
+  });
+
+  it("o autorizado sem horário ou sem hora de almoço entra nos avisos, mesmo em função sem mínimo", () => {
+    const c = cobertura({ faixas: [faixa("08:00", "17:00", {})], pessoas: quem("a", "b"), celulas: [cel("a", null, null), cel("b", "08:00", "17:24")] });
+    expect(c.pendencias([dia(TER)])).toMatchObject({ semHorario: ["a"], semAlmoco: ["b"], temAutorizado: true });
+  });
+
+  it("os horários entre as faixas saem com os dias da semana; faixas que se tocam não deixam buraco", () => {
+    expect(horariosSemFaixa([faixa("08:00", "10:00", {}), faixa("10:00", "12:00", {}), faixa("13:00", "15:00", {}, { diasDaSemana: [1, 2] })])).toEqual([{ inicio: "12:00", fim: "13:00", diasDaSemana: [1, 2] }]);
+    expect(horariosSemFaixa([faixa("08:00", "20:00", {}), faixa("09:00", "10:00", {}), faixa("19:00", "22:00", {})])).toEqual([]);
+  });
+});
+
+describe("níveis da escala [5x2-3B]", () => {
+  it("todo tipo de alerta tem nível, e só o que passa de limite é crítico", () => {
+    const tipos = ["escala.ts", "escala-5x2-gerar.ts"].flatMap((f) => {
+      const codigo = readFileSync(new URL(`../../src/helper/${f}`, import.meta.url), "utf8");
+      return [...codigo.matchAll(/(?:tipo: |aviso\()"([A-Z_]+)"/g)].map((x) => x[1]);
+    });
+    // Os tipos de dia e de padrão usam a mesma chave; o resto é alerta.
+    const outros = new Set(["WORK", "OFF", "HOLIDAY", "HOLIDAY_WORKED", "COMP_OFF", "LEAVE", "WEEKLY", "CYCLE", "FIVE_TWO"]);
+    expect([...new Set(tipos.filter((t) => !outros.has(t)))].sort()).toEqual(Object.keys(NIVEL_DO_ALERTA).sort());
+    expect(Object.entries(NIVEL_DO_ALERTA).filter(([, n]) => n === "CRITICO").map(([t]) => t)).toEqual([
+      "DIAS_SEGUIDOS",
+      "DOMINGOS_SEGUIDOS",
+      "MINUTOS_NA_SEMANA",
+      "CARGA_SEMANAL",
+      "DESCANSO_ENTRE_JORNADAS",
+      "DESCANSO_SEMANAL",
+    ]);
+    expect(comNivel([{ tipo: "SEM_FICHA", pessoa: "a", dia: null, mensagem: "x" }])).toEqual([{ tipo: "SEM_FICHA", pessoa: "a", dia: null, mensagem: "x", nivel: "ATENCAO" }]);
+  });
+
+  it("cada limite vazio sai pelo nome do campo, e zero é limite preenchido", () => {
+    const cheio = { maxDiasSeguidos: 6, maxDomingosSeguidos: 0, maxMinutosNaSemana: 1 };
+    const jornada = { descansoEntreJornadas: 1, descansoSemanal: 1 };
+    expect(limitesVazios(cheio, jornada)).toEqual([]);
+    expect(limitesVazios({ ...cheio, maxDomingosSeguidos: null }, { ...jornada, descansoSemanal: null })).toEqual(["Domingos trabalhados seguidos", "Descanso semanal"]);
+  });
+
+  const conferida: CoberturaDoMes = {
+    filial: { id: "f", name: "Loja" },
+    mes: "2026-12",
+    tem_faixas: true,
+    tem_minimos: true,
+    responsavel: "CONFERIDO",
+    sem_responsavel: [],
+    horarios_sem_faixa: [],
+    dias_sem_faixa: [],
+    escalas: [],
+    dias: [],
+    feriados_sem_trabalho: [],
+    funcoes_sem_ninguem: [],
+    funcoes_arquivadas: [],
+    funcoes_repetidas: [],
+    sem_horario: [],
+    sem_almoco: [],
+    ausentes_na_grade: [],
+  };
+  const limpa = { alertas: [], nao_conferido: { limites: [], sem_carga: [] } };
+  const alerta = (nivel: "CRITICO" | "ATENCAO") => ({ tipo: "X", pessoa: null, dia: null, mensagem: "x", nivel });
+
+  it("regular só com nada apontado e tudo preenchido; qualquer falta de cadastro vira não conferido", () => {
+    expect(situacaoDaEscala(limpa, conferida)).toEqual({ nivel: "REGULAR", criticos: 0, atencoes: 0, naoConferido: [] });
+    const faltas: [Parameters<typeof situacaoDaEscala>[0], CoberturaDoMes | null, string][] = [
+      [{ ...limpa, nao_conferido: { limites: ["Descanso semanal"], sem_carga: [] } }, conferida, "Descanso semanal"],
+      [{ ...limpa, nao_conferido: { limites: [], sem_carga: ["Ana"] } }, conferida, "Ana"],
+      [limpa, null, "não carregou"],
+      [limpa, { ...conferida, tem_faixas: false, tem_minimos: false, responsavel: "NINGUEM_MARCADO" }, "não tem faixas"],
+      [limpa, { ...conferida, tem_minimos: false }, "mínimo de pessoas"],
+      [limpa, { ...conferida, responsavel: "NINGUEM_MARCADO" }, "Pode responder pela loja"],
+      [limpa, { ...conferida, horarios_sem_faixa: [{ inicio: "14:00", fim: "15:00", dias_da_semana: [1, 2] }] }, "Das 14:00 às 15:00 não há faixa (Seg, Ter)"],
+      [limpa, { ...conferida, dias_sem_faixa: [0] }, "Dom"],
+    ];
+    for (const [e, c, texto] of faltas) {
+      const s = situacaoDaEscala(e, c);
+      expect(s.nivel, texto).toBe("NAO_CONFERIDO");
+      expect(s.naoConferido, texto).toHaveLength(1);
+      expect(s.naoConferido[0]).toContain(texto);
+    }
+  });
+
+  it("crítico vence atenção, e o que falta preencher continua escrito nos dois", () => {
+    const falta = { limites: ["Minutos na semana"], sem_carga: [] };
+    const semGente = { ...conferida, dias: [{ dia: "2026-12-08", trechos: 1, maior_falta: 2, funcoes: ["Caixa"] }], sem_horario: ["Ana"] };
+    const atencao = situacaoDaEscala({ alertas: [alerta("ATENCAO")], nao_conferido: falta }, semGente);
+    expect(atencao).toMatchObject({ nivel: "ATENCAO", criticos: 0, atencoes: 3 });
+    expect(atencao.naoConferido).toHaveLength(1);
+    const critica = situacaoDaEscala({ alertas: [alerta("CRITICO"), alerta("ATENCAO")], nao_conferido: falta }, { ...semGente, sem_responsavel: [{ dia: "2026-12-08", trechos: 1 }, { dia: "2026-12-09", trechos: 2 }] });
+    expect(critica).toMatchObject({ nivel: "CRITICO", criticos: 3, atencoes: 3 });
+    expect(critica.naoConferido).toHaveLength(1);
+    expect(situacaoDaEscala(limpa, { ...conferida, responsavel: "FORA_DA_ESCALA" })).toMatchObject({ nivel: "CRITICO", criticos: 1 });
+    expect(resumoDaSituacao(critica)).toBe("3 pontos críticos e 3 de atenção");
+    expect(resumoDaSituacao({ ...critica, criticos: 1, atencoes: 0 })).toBe("1 ponto crítico");
+    expect(resumoDaSituacao({ ...critica, criticos: 0, atencoes: 1 })).toBe("1 ponto de atenção");
+    expect(resumoDaSituacao(situacaoDaEscala(limpa, conferida))).toBe("");
+  });
+
+  it("junta na ordem do mês os dias com falta de gente e os sem responsável", () => {
+    expect(
+      diasApontados({ dias: [{ dia: "2026-12-09", trechos: 1, maior_falta: 2, funcoes: ["Caixa"] }], sem_responsavel: [{ dia: "2026-12-08", trechos: 1 }, { dia: "2026-12-09", trechos: 1 }] }),
+    ).toEqual([
+      { dia: "2026-12-08", semResponsavel: true, funcoes: [], maiorFalta: 0 },
+      { dia: "2026-12-09", semResponsavel: true, funcoes: ["Caixa"], maiorFalta: 2 },
+    ]);
   });
 });
