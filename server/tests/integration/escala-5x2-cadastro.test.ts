@@ -87,7 +87,7 @@ const turno = (filialId: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-const FICHA_VAZIA = { carga_semanal_minutos: null, turno: null, folga_fixa: null, grupo_domingo: null, restricoes: null };
+const FICHA_VAZIA = { carga_semanal_minutos: null, turno: null, folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: null };
 const JORNADA_VAZIA = { descanso_entre_jornadas_minutos: null, descanso_semanal_minutos: null, minutos_por_dia: null, domingo_ancora: null };
 
 beforeAll(async () => {
@@ -303,9 +303,9 @@ describe("ficha de escala [5x2-1]", () => {
     expect((await api.put(`/fichas/${m.p1}`, { ...FICHA_VAZIA, turno: m.turnoFora })).status).toBe(400);
     expect(await prisma.scheduleProfile.count({ where: { profileId: m.p1 } })).toBe(0);
 
-    const ok = await api.put(`/fichas/${m.p1}`, { carga_semanal_minutos: 2640, turno: t1, folga_fixa: null, grupo_domingo: "A", restricoes: "Não fecha a loja." });
+    const ok = await api.put(`/fichas/${m.p1}`, { carga_semanal_minutos: 2640, turno: t1, folga_fixa: null, grupo_domingo: "A", restricoes: "Não fecha a loja.", turma_almoco: null });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    expect(ok.body.ficha).toEqual({ carga_semanal_minutos: 2640, turno: t1, folga_fixa: null, grupo_domingo: "A", restricoes: "Não fecha a loja." });
+    expect(ok.body.ficha).toEqual({ carga_semanal_minutos: 2640, turno: t1, folga_fixa: null, grupo_domingo: "A", restricoes: "Não fecha a loja.", turma_almoco: null });
 
     const lista = await api.get(`/fichas?filial=${m.f1}`);
     expect(lista.status).toBe(200);
@@ -333,7 +333,7 @@ describe("ficha de escala [5x2-1]", () => {
     expect((await api.patch(`/turnos/${t1}`, { ativo: false })).status).toBe(200);
     const lista = await api.get(`/fichas?filial=${m.f1}&funcao=${m.funcao1}`);
     expect(lista.body.pessoas[0].ficha.turno).toEqual({ id: t1, nome: "Noturno", ativo: false });
-    const mantem = await api.put(`/fichas/${m.p1}`, { carga_semanal_minutos: 2640, turno: t1, folga_fixa: null, grupo_domingo: "A", restricoes: null });
+    const mantem = await api.put(`/fichas/${m.p1}`, { carga_semanal_minutos: 2640, turno: t1, folga_fixa: null, grupo_domingo: "A", restricoes: null, turma_almoco: null });
     expect(mantem.status, JSON.stringify(mantem.body)).toBe(200);
     const nova = await api.put(`/fichas/${m.p1b}`, { ...FICHA_VAZIA, turno: t1 });
     expect(nova.status).toBe(400);

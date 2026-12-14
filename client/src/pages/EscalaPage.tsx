@@ -36,6 +36,7 @@ import {
 } from "@/lib/escala";
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
+import { CoberturaNaEscala } from "./EscalaCobertura";
 import "./escala.css";
 
 /**
@@ -86,7 +87,7 @@ export function EscalaPage() {
       const r = await gerarEscalaDeNovo(id);
       setAviso(
         `Escala gerada de novo. ${r.manuais_mantidas} célula(s) editada(s) à mão mantida(s)` +
-          (r.apagadas_fora_da_escala ? `; ${r.apagadas_fora_da_escala} dia(s) depois de desligamento retirado(s).` : "."),
+          (r.apagadas_fora_da_escala ? `; ${r.apagadas_fora_da_escala} dia(s) antes da admissão ou depois do desligamento retirado(s).` : "."),
       );
       await carregar();
     } catch (e) {
@@ -195,7 +196,7 @@ export function EscalaPage() {
             {t.sigla} <span className="muted">{rotuloNaLegenda(t.id, publicada)}</span>
           </span>
         ))}
-        <span className="muted">• editada à mão · — fora da escala (desligado)</span>
+        <span className="muted">• editada à mão · — fora da escala (antes da admissão ou depois do desligamento)</span>
       </div>
 
       <div className="escala-grade-wrap">
@@ -229,10 +230,15 @@ export function EscalaPage() {
                   <th scope="row" className="escala-nome">
                     {p.nome}
                     {p.funcao && <span className="muted"> {p.funcao}</span>}
+                    {p.admitido_em && p.admitido_em > escala.dias[0].dia && (
+                      <Chip tone="info">
+                        começa em {p.admitido_em.slice(8, 10)}/{p.admitido_em.slice(5, 7)}
+                      </Chip>
+                    )}
                     {p.desligado_em && <Chip tone="warning">desligado em {p.desligado_em.slice(8, 10)}/{p.desligado_em.slice(5, 7)}</Chip>}
                   </th>
                   {escala.dias.map((d) => {
-                    const fora = Boolean(p.desligado_em && d.dia > p.desligado_em);
+                    const fora = Boolean((p.desligado_em && d.dia > p.desligado_em) || (p.admitido_em && d.dia < p.admitido_em));
                     const c = porChave.get(`${p.id}|${d.dia}`);
                     const rotulo = fora ? "fora da escala" : c ? descreverCelula(c, publicada) : "sem célula";
                     return (
@@ -304,6 +310,7 @@ export function EscalaPage() {
           dia={editando.dia}
           atual={porChave.get(`${editando.pessoa}|${editando.dia}`) ?? null}
           pessoa={editando.pessoa}
+          comAlmoco={Boolean(escala.padrao.pessoas?.[editando.pessoa]?.turno?.almocoMinutos || porChave.get(`${editando.pessoa}|${editando.dia}`)?.intervalo)}
           aoFechar={() => setEditando(null)}
           aoSalvar={async () => {
             setEditando(null);
@@ -325,6 +332,8 @@ export function EscalaPage() {
         />
       )}
       {janela === "duplicar" && <DuplicarEscala escala={escala} aoFechar={() => setJanela(null)} />}
+
+      <CoberturaNaEscala escala={escala} />
 
       <section className="form-section">
         <h2>Alertas</h2>
@@ -358,6 +367,7 @@ export function EscalaPage() {
 function descreverCelula(c: CelulaDaEscala, publicada: boolean): string {
   const partes = [rotuloDaCelula(c, publicada)];
   if (c.inicio && c.fim) partes.push(`${c.inicio}–${c.fim}`);
+  if (c.almoco) partes.push(`almoço às ${c.almoco}`);
   if (c.observacao) partes.push(c.observacao);
   if (c.manual) partes.push("editada à mão");
   return partes.join(" · ");
@@ -369,22 +379,28 @@ function EditorDeCelula(props: {
   nome: string;
   dia: string;
   atual: CelulaDaEscala | null;
+  /** A pessoa tem almoço no turno ou na célula: só aí há o que marcar. [5x2-3] */
+  comAlmoco: boolean;
   aoFechar: () => void;
   aoSalvar: () => Promise<void>;
 }) {
   const [tipo, setTipo] = useState<TipoDeDia>(props.atual?.tipo ?? "WORK");
   const [inicio, setInicio] = useState(props.atual?.inicio ?? "");
   const [fim, setFim] = useState(props.atual?.fim ?? "");
+  const [almoco, setAlmoco] = useState(props.atual?.almoco ?? "");
   const [observacao, setObservacao] = useState(props.atual?.observacao ?? "");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const ajudaAlmoco = useAjuda("escala.celula_almoco");
+  /* O almoço só existe em dia de trabalho com horário; fora disso, não vai. */
+  const temAlmoco = (tipo === "WORK" || tipo === "HOLIDAY_WORKED") && Boolean(inicio && fim);
 
   async function salvar() {
     setSalvando(true);
     setErro(null);
     try {
       await editarCelulas(props.escala, [
-        { pessoa: props.pessoa, dia: props.dia, tipo, inicio: inicio || null, fim: fim || null, observacao: observacao.trim() || null },
+        { pessoa: props.pessoa, dia: props.dia, tipo, inicio: inicio || null, fim: fim || null, almoco: temAlmoco ? almoco || null : null, observacao: observacao.trim() || null },
       ]);
       await props.aoSalvar();
     } catch (e) {
@@ -418,6 +434,12 @@ function EditorDeCelula(props: {
           Fim (opcional)
           <input type="time" value={fim} onChange={(e) => setFim(e.target.value)} />
         </label>
+        {props.comAlmoco && (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={ajudaAlmoco}>Início do almoço (opcional)</RotuloDoCampo>
+            <input type="time" {...ajudaAlmoco.campo} value={temAlmoco ? almoco : ""} disabled={!temAlmoco} onChange={(e) => setAlmoco(e.target.value)} />
+          </label>
+        )}
         <label className="form-field">
           Observação (opcional)
           <input type="text" maxLength={200} value={observacao} onChange={(e) => setObservacao(e.target.value)} />

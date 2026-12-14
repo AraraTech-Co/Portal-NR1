@@ -15,7 +15,7 @@ import {
   type PessoaDaGrade,
   type TipoDeDia,
 } from "./escala";
-import type { ModoDeDomingo } from "./escala-5x2";
+import { minutosDoHorario, presencaDoTurno, type ModoDeDomingo } from "./escala-5x2";
 
 /**
  * Escala 5x2, geração (fatia 5x2-2). Funções puras: não leem banco nem
@@ -31,7 +31,14 @@ const SEGUNDA_A_SABADO = [1, 2, 3, 4, 5, 6];
 
 export const NOME_DO_5X2 = "5x2 pelas regras de folga";
 
-export type TurnoDaPessoa = { nome: string; entrada: string; saida: string; almocoMinutos: number };
+export type TurnoDaPessoa = {
+  nome: string;
+  entrada: string;
+  saida: string;
+  almocoMinutos: number;
+  /** Os horários em que o almoço pode começar; ausente nas escalas de antes das turmas. [5x2-3] */
+  almocos?: string[];
+};
 
 /** O que a geração usa de cada pessoa, lido do cadastro e guardado no snapshot. */
 export type Regra5x2DaPessoa = {
@@ -44,6 +51,8 @@ export type Regra5x2DaPessoa = {
   grupo: "A" | "B" | null;
   turno: TurnoDaPessoa | null;
   cargaSemanal: number | null;
+  /** A turma fixa do almoço, pelo horário. [5x2-3] */
+  turma?: string | null;
 };
 
 export type Padrao5x2 = {
@@ -157,12 +166,71 @@ export type CelulaGerada5x2 = {
   inicio: string | null;
   fim: string | null;
   intervalo: number | null;
+  almoco: string | null;
 };
+
+/** Os minutos, a partir da meia-noite do dia da célula, em que o almoço acontece. [5x2-3] */
+export function trechoDoAlmoco(c: { inicio: string | null; almoco?: string | null; intervalo?: number | null }): { inicio: number; fim: number } | null {
+  if (!c.inicio || !c.almoco || !c.intervalo) return null;
+  const inicio = minutosDoHorario(c.inicio)! + presencaDoTurno(c.inicio, c.almoco);
+  return { inicio, fim: inicio + c.intervalo };
+}
+
+type CelulaComAlmoco = { profileId: string; dia: Date; tipo: TipoDeDia; inicio: string | null; intervalo?: number | null; almoco?: string | null };
+
+/**
+ * O almoço em turmas, dia a dia: primeiro quem tem turma fixa; depois, na
+ * ordem das pessoas, o horário do turno com menos gente da mesma função em
+ * almoço ao mesmo tempo, depois com menos gente no total, e o empate gira
+ * pela ordem. Os almoços das células manuais entram na conta. [5x2-3]
+ */
+export function marcarAlmocos(celulas: CelulaGerada5x2[], ordem: string[], padrao: Padrao5x2, manuais: CelulaComAlmoco[] = []): CelulaGerada5x2[] {
+  const posicao = new Map(ordem.map((id, i) => [id, i]));
+  const porDia = new Map<number, { funcao: string; inicio: number; fim: number }[]>();
+  const doDia = (dia: Date) => {
+    const t = dia.getTime();
+    if (!porDia.has(t)) porDia.set(t, []);
+    return porDia.get(t)!;
+  };
+  const funcaoDe = (id: string) => padrao.pessoas[id]?.funcao ?? "";
+  const ocupar = (c: CelulaComAlmoco) => {
+    const t = trechoDoAlmoco(c);
+    if (t) doDia(c.dia).push({ funcao: funcaoDe(c.profileId), ...t });
+  };
+  for (const c of manuais) if (trabalha(c.tipo)) ocupar(c);
+  const prontas = new Map<CelulaGerada5x2, string | null>();
+  const livres: CelulaGerada5x2[] = [];
+  for (const c of celulas) {
+    const r = padrao.pessoas[c.profileId];
+    const almocos = r?.turno?.almocos ?? [];
+    if (!trabalha(c.tipo) || !c.inicio || !c.intervalo || almocos.length === 0) continue;
+    if (r!.turma && almocos.includes(r!.turma)) {
+      prontas.set(c, r!.turma);
+      ocupar({ ...c, almoco: r!.turma });
+    } else livres.push(c);
+  }
+  livres.sort((a, b) => a.dia.getTime() - b.dia.getTime() || posicao.get(a.profileId)! - posicao.get(b.profileId)!);
+  for (const c of livres) {
+    const almocos = padrao.pessoas[c.profileId].turno!.almocos!;
+    const i = posicao.get(c.profileId)!;
+    const ocupados = doDia(c.dia);
+    const opcoes = almocos.map((almoco, k) => {
+      const t = trechoDoAlmoco({ ...c, almoco })!;
+      const juntos = ocupados.filter((o) => o.inicio < t.fim && t.inicio < o.fim);
+      return { almoco, naFuncao: juntos.filter((o) => o.funcao === funcaoDe(c.profileId)).length, total: juntos.length, giro: modPositivo(k - i, almocos.length) };
+    });
+    opcoes.sort((a, b) => a.naFuncao - b.naFuncao || a.total - b.total || a.giro - b.giro);
+    prontas.set(c, opcoes[0].almoco);
+    ocupar({ ...c, almoco: opcoes[0].almoco });
+  }
+  return celulas.map((c) => (prontas.has(c) ? { ...c, almoco: prontas.get(c)! } : c));
+}
 
 /**
  * A grade 5x2, sem as células manuais e sem os dias fora da escala.
  * Precedência: fora da escala > manual > ausência > folga > feriado > trabalho.
  * O dia de trabalho leva o horário e o almoço do turno da pessoa. [5x2-2]
+ * O começo do almoço sai das turmas do turno. [5x2-3]
  */
 export function gerarGrade5x2(e: {
   mes: string;
@@ -172,6 +240,8 @@ export function gerarGrade5x2(e: {
   afastamentos: Afastamento[];
   trabalhaFeriado: boolean;
   manuais?: ReadonlySet<string>;
+  /** As células manuais, para a turma contar quem já almoça naquela hora. [5x2-3] */
+  celulasManuais?: CelulaComAlmoco[];
 }): CelulaGerada5x2[] {
   const feriados = feriadosDoMes(e.mes, e.calendario);
   const ordem = e.pessoas.map((p) => p.profileId);
@@ -184,8 +254,8 @@ export function gerarGrade5x2(e: {
       if (foraDaEscala(p, dia)) continue;
       if (e.manuais?.has(chaveDaCelula(p.profileId, dia))) continue;
       const t = dia.getTime();
-      const semHorario = { inicio: null, fim: null, intervalo: null };
-      const comHorario = turno ? { inicio: turno.entrada, fim: turno.saida, intervalo: turno.almocoMinutos } : semHorario;
+      const semHorario = { inicio: null, fim: null, intervalo: null, almoco: null };
+      const comHorario = turno ? { inicio: turno.entrada, fim: turno.saida, intervalo: turno.almocoMinutos, almoco: null } : semHorario;
       let celula: Omit<CelulaGerada5x2, "profileId" | "dia">;
       if (meus.some((a) => a.inicio.getTime() <= t && t <= a.fim.getTime())) {
         celula = { tipo: "LEAVE", ...semHorario };
@@ -199,7 +269,7 @@ export function gerarGrade5x2(e: {
       celulas.push({ profileId: p.profileId, dia, ...celula });
     }
   }
-  return celulas;
+  return marcarAlmocos(celulas, ordem, e.padrao, e.celulasManuais);
 }
 
 const ddmm = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -218,6 +288,9 @@ export function alertasDoCadastro(mes: string, ordem: string[], padrao: Padrao5x
     if (r.domingo === "ALTERNATE" && r.grupo === null) aviso("SEM_GRUPO", "Alterna domingos sem grupo A ou B na ficha: ficou com folga todo domingo.");
     if (r.domingo === "ALTERNATE" && padrao.ancora === null) alternaSemAncora = true;
     if (r.turno === null) aviso("SEM_TURNO", "Sem turno na ficha: os dias de trabalho ficaram sem horário.");
+    if (r.turma && r.turno && !(r.turno.almocos ?? []).includes(r.turma)) {
+      aviso("TURMA_FORA_DO_TURNO", `A turma de almoço da ficha (${r.turma}) não está nos horários do turno: a pessoa entrou na distribuição.`);
+    }
     const curta = semanas.find(([, f]) => (f.get(id)?.faltou ?? 0) > 0);
     if (curta) {
       aviso("FOLGA_INSUFICIENTE", `Semana de ${ddmm(curta[0])}: os dias permitidos não dão as duas folgas da semana.`, diaTexto(curta[0]));

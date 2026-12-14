@@ -38,6 +38,8 @@ import {
   rotuloDoDomingo,
   textoDosMinutos,
 } from "@/lib/escala-5x2";
+import { horariosDoTexto } from "@/lib/escala-cobertura";
+import { CoberturaDaLoja } from "./EscalaCobertura";
 import "@/components/data-table.css";
 import "./escala.css";
 
@@ -147,6 +149,7 @@ export function Cadastro5x2({ podeGravar }: { podeGravar: boolean }) {
             }}
           />
           <Fichas key={`p-${filial}`} filial={filial} funcoes={funcoes} turnos={turnos} podeGravar={podeGravar} versao={versao} />
+          <CoberturaDaLoja key={`c-${filial}`} filial={filial} podeGravar={podeGravar} />
         </>
       )}
     </>
@@ -239,7 +242,10 @@ function Turnos(props: { filial: string; turnos: TurnoDaLoja[] | null; podeGrava
                     {t.entrada} às {t.saida}
                     {t.saida < t.entrada && <span className="padrao-obs">termina no dia seguinte</span>}
                   </td>
-                  <td>{t.almoco_minutos ? horas(t.almoco_minutos) : "sem almoço"}</td>
+                  <td>
+                    {t.almoco_minutos ? horas(t.almoco_minutos) : "sem almoço"}
+                    {t.almoco_minutos > 0 && <span className="padrao-obs">{t.almoco_inicios.length ? `às ${t.almoco_inicios.join(", ")}` : "sem hora marcada"}</span>}
+                  </td>
                   <td>{horas(t.trabalho_minutos)}</td>
                   <td>{t.ativo ? <Chip tone="success">Ativo</Chip> : <Chip>Desativado</Chip>}</td>
                   {podeGravar && (
@@ -281,6 +287,7 @@ function EditorDeTurno(props: { filial: string; atual: TurnoDaLoja | null; aoFec
   const [entrada, setEntrada] = useState(a?.entrada ?? "");
   const [saida, setSaida] = useState(a?.saida ?? "");
   const [almoco, setAlmoco] = useState(String(a?.almoco_minutos ?? 60));
+  const [inicios, setInicios] = useState((a?.almoco_inicios ?? []).join(", "));
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const aj = {
@@ -288,6 +295,7 @@ function EditorDeTurno(props: { filial: string; atual: TurnoDaLoja | null; aoFec
     entrada: useAjuda("escala.turno_entrada"),
     saida: useAjuda("escala.turno_saida"),
     almoco: useAjuda("escala.turno_almoco"),
+    inicios: useAjuda("escala.turno_almoco_inicios"),
   };
   const primeiro = useRef<HTMLInputElement>(null);
   useEffect(() => primeiro.current?.focus(), []);
@@ -298,9 +306,14 @@ function EditorDeTurno(props: { filial: string; atual: TurnoDaLoja | null; aoFec
       setErro("Almoço: minutos, número inteiro (zero sem almoço).");
       return;
     }
+    const horarios = horariosDoTexto(inicios);
+    if (horarios === undefined) {
+      setErro("Horários de almoço: use HH:MM, separados por vírgula.");
+      return;
+    }
     setSalvando(true);
     setErro(null);
-    const corpo = { nome, entrada: entrada.trim(), saida: saida.trim(), almoco_minutos: minutos };
+    const corpo = { nome, entrada: entrada.trim(), saida: saida.trim(), almoco_minutos: minutos, almoco_inicios: horarios };
     try {
       if (a) await atualizarTurno(a.id, corpo);
       else await criarTurno(props.filial, corpo);
@@ -336,6 +349,10 @@ function EditorDeTurno(props: { filial: string; atual: TurnoDaLoja | null; aoFec
           <label className="form-field">
             <RotuloDoCampo ajuda={aj.almoco}>Almoço (minutos)</RotuloDoCampo>
             <input {...aj.almoco.campo} type="number" min={0} max={1439} value={almoco} onChange={(e) => setAlmoco(e.target.value)} />
+          </label>
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj.inicios}>Horários de almoço</RotuloDoCampo>
+            <input {...aj.inicios.campo} type="text" maxLength={80} value={inicios} onChange={(e) => setInicios(e.target.value)} placeholder="12:00, 13:00, 14:00" />
           </label>
         </div>
         <Erro texto={erro} />
@@ -641,6 +658,7 @@ function Fichas(props: { filial: string; funcoes: FuncaoComFolga[] | null; turno
                     {p.ficha?.turno ? (
                       <>
                         {p.ficha.turno.nome}
+                        {p.ficha.turma_almoco && <span className="padrao-obs">almoço às {p.ficha.turma_almoco}</span>}
                         {!p.ficha.turno.ativo && <span className="padrao-obs">turno desativado</span>}
                       </>
                     ) : (
@@ -712,6 +730,7 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
   const [fixa, setFixa] = useState<number | null>(f?.folga_fixa ?? null);
   const [grupo, setGrupo] = useState<"A" | "B" | "">(f?.grupo_domingo ?? "");
   const [restricoes, setRestricoes] = useState(f?.restricoes ?? "");
+  const [turma, setTurma] = useState(f?.turma_almoco ?? "");
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const aj = {
@@ -720,10 +739,14 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
     fixa: useAjuda("escala.ficha_folga_fixa"),
     grupo: useAjuda("escala.ficha_grupo"),
     restricoes: useAjuda("escala.ficha_restricoes"),
+    turma: useAjuda("escala.ficha_turma"),
   };
   const daFuncao = props.pessoa.folga_fixa.origem === "funcao" ? rotuloDoDia(props.pessoa.folga_fixa.dia) : null;
   /* O turno desativado só aparece para quem já o tem. */
   const opcoes = props.turnos.filter((t) => t.ativo || t.id === f?.turno?.id);
+  const horariosDe = (id: string) => props.turnos.find((t) => t.id === id)?.almoco_inicios ?? [];
+  /* A turma que saiu do turno só aparece para quem já a tem, no mesmo turno. */
+  const turmaAntiga = turma !== "" && !horariosDe(turno).includes(turma);
 
   async function salvar() {
     const minutos = minutosDoTexto(carga);
@@ -740,6 +763,7 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
         folga_fixa: fixa,
         grupo_domingo: grupo || null,
         restricoes: restricoes.trim() || null,
+        turma_almoco: turma || null,
       });
       await props.aoSalvar();
     } catch (e) {
@@ -764,13 +788,32 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
           </label>
           <label className="form-field">
             <RotuloDoCampo ajuda={aj.turno}>Turno</RotuloDoCampo>
-            <select {...aj.turno.campo} value={turno} onChange={(e) => setTurno(e.target.value)}>
+            <select
+              {...aj.turno.campo}
+              value={turno}
+              onChange={(e) => {
+                setTurno(e.target.value);
+                if (!horariosDe(e.target.value).includes(turma)) setTurma("");
+              }}
+            >
               <option value="">Sem turno</option>
               {opcoes.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.nome} ({t.entrada} às {t.saida}){t.ativo ? "" : " — desativado"}
                 </option>
               ))}
+            </select>
+          </label>
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj.turma}>Turma do almoço</RotuloDoCampo>
+            <select {...aj.turma.campo} value={turma} disabled={horariosDe(turno).length === 0 && !turmaAntiga} onChange={(e) => setTurma(e.target.value)}>
+              <option value="">{horariosDe(turno).length ? "A escala escolhe a cada dia" : "O turno não tem horários de almoço"}</option>
+              {horariosDe(turno).map((h) => (
+                <option key={h} value={h}>
+                  Sempre às {h}
+                </option>
+              ))}
+              {turmaAntiga && <option value={turma}>{turma} — não está mais no turno</option>}
             </select>
           </label>
           <label className="form-field">

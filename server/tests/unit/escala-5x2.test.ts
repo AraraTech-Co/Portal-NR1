@@ -39,7 +39,7 @@ describe("turno [5x2-1]", () => {
   });
   it("recusa saída igual, almoço do tamanho da jornada e nome vazio", () => {
     const t = { nome: "T", entrada: "08:00", saida: "09:00", almoco_minutos: 59 };
-    expect(validarTurno(t)).toEqual({ nome: "T", entrada: "08:00", saida: "09:00", almocoMinutos: 59, ativo: true });
+    expect(validarTurno(t)).toEqual({ nome: "T", entrada: "08:00", saida: "09:00", almocoMinutos: 59, almocoInicios: [], ativo: true });
     expect(msg(() => validarTurno({ ...t, almoco_minutos: 60 }))).toContain("menor que a jornada");
     expect(msg(() => validarTurno({ ...t, saida: "08:00" }))).toContain("igual à entrada");
     expect(msg(() => validarTurno({ ...t, nome: "a\u0007" }))).toContain("controle");
@@ -79,7 +79,7 @@ describe("regra de folga [5x2-1]", () => {
 });
 
 describe("ficha [5x2-1]", () => {
-  const vazia = { carga_semanal_minutos: null, turno: null, folga_fixa: null, grupo_domingo: null, restricoes: null };
+  const vazia = { carga_semanal_minutos: null, turno: null, folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: null };
   it("restrição só com espaço vira vazio; controle e campo estranho recusam", () => {
     expect(validarFicha({ ...vazia, restricoes: "   " }).restricoes).toBeNull();
     expect(msg(() => validarFicha({ ...vazia, restricoes: "a\u0000b" }))).toContain("controle");

@@ -102,15 +102,19 @@ export type PessoaDaGrade = {
   defasagem: number;
   /** O dia do desligamento ([D4]); os dias depois dele ficam fora da escala. [E4] */
   desligadoEm: Date | null;
+  /** O dia da admissão; os dias antes dele ficam fora da escala. Vazio: sem data na ficha. [5x2-3] */
+  admitidoEm?: Date | null;
 };
 
 export type Afastamento = { profileId: string; inicio: Date; fim: Date };
 
 export type CelulaGerada = { profileId: string; dia: Date; tipo: TipoDeDia };
 
-/** O dia está fora da escala da pessoa: depois do desligamento. [E4] */
-export const foraDaEscala = (p: Pick<PessoaDaGrade, "desligadoEm">, dia: Date) =>
-  p.desligadoEm !== null && dia.getTime() > p.desligadoEm.getTime();
+export const antesDaAdmissao = (p: Pick<PessoaDaGrade, "admitidoEm">, dia: Date) => p.admitidoEm != null && dia.getTime() < p.admitidoEm.getTime();
+
+/** O dia está fora da escala da pessoa: depois do desligamento ou antes da admissão. [E4] [5x2-3] */
+export const foraDaEscala = (p: Pick<PessoaDaGrade, "desligadoEm" | "admitidoEm">, dia: Date) =>
+  antesDaAdmissao(p, dia) || (p.desligadoEm !== null && dia.getTime() > p.desligadoEm.getTime());
 
 /**
  * A grade gerada, sem as células manuais e sem os dias fora da escala.
@@ -166,6 +170,8 @@ export type CelulaDaGrade = {
   fim: string | null;
   /** O almoço do turno, em minutos; sai das horas do dia. [5x2-2] */
   intervalo?: number | null;
+  /** "HH:MM" em que o almoço começa. [5x2-3] */
+  almoco?: string | null;
 };
 
 export type Regras = {
@@ -565,6 +571,8 @@ export type CelulaPedida = {
   inicio: string | null;
   fim: string | null;
   observacao: string | null;
+  /** O início do almoço. Ausente: fica o da célula, se ainda couber. [5x2-3] */
+  almoco?: string | null;
 };
 
 /**
@@ -580,7 +588,7 @@ export function validarCelulas(raw: unknown): CelulaPedida[] {
   return lista.map((x, i) => {
     const onde = ` na célula ${i + 1}`;
     if (!objeto(x)) throw new Recusa(`Célula ${i + 1} inválida.`);
-    semCamposEstranhos(x, ["pessoa", "dia", "tipo", "inicio", "fim", "observacao"], onde);
+    semCamposEstranhos(x, ["pessoa", "dia", "tipo", "inicio", "fim", "almoco", "observacao"], onde);
     if (!id(x.pessoa)) throw new Recusa(`Pessoa inválida${onde}.`);
     const dia = lerDia(x.dia);
     if (!dia) throw new Recusa(`Dia inválido${onde}: use AAAA-MM-DD.`);
@@ -590,6 +598,11 @@ export function validarCelulas(raw: unknown): CelulaPedida[] {
     if ((inicio === null) !== (fim === null)) throw new Recusa(`Informe início e fim${onde}, ou nenhum dos dois.`);
     if (inicio !== null && (typeof inicio !== "string" || typeof fim !== "string" || !HORARIO.test(inicio) || !HORARIO.test(fim) || inicio === fim)) {
       throw new Recusa(`Horário inválido${onde}: HH:MM, com o fim diferente do início.`);
+    }
+    const almoco = x.almoco;
+    if (almoco !== undefined && almoco !== null) {
+      if (typeof almoco !== "string" || !HORARIO.test(almoco)) throw new Recusa(`Almoço inválido${onde}: use HH:MM, ou vazio.`);
+      if (inicio === null || !trabalha(x.tipo as TipoDeDia)) throw new Recusa(`O almoço${onde} depende de um dia de trabalho com início e fim.`);
     }
     const k = chave(x.pessoa as string, dia);
     if (vistas.has(k)) throw new Recusa(`A mesma pessoa e o mesmo dia aparecem duas vezes no lote${onde}.`);
@@ -601,6 +614,7 @@ export function validarCelulas(raw: unknown): CelulaPedida[] {
       inicio: inicio as string | null,
       fim: fim as string | null,
       observacao: texto(x.observacao, MAX_OBSERVACAO, `A observação${onde}`, false),
+      ...(almoco === undefined ? {} : { almoco: almoco as string | null }),
     };
   });
 }
@@ -686,7 +700,7 @@ export function corpoDoAviso(e: {
   filial: string;
   setor: string | null;
   padrao: string;
-  pessoas: { profileId: string; nome: string; desligadoEm: Date | null }[];
+  pessoas: { profileId: string; nome: string; desligadoEm: Date | null; admitidoEm?: Date | null }[];
   celulas: Pick<CelulaDaGrade, "profileId" | "dia" | "tipo" | "inicio" | "fim">[];
   /** O turno de cada pessoa (5x2): dito uma vez, e o horário dele não vira "horário especial". [5x2-2] */
   turnos?: Record<string, { entrada: string; saida: string } | null>;
@@ -696,12 +710,17 @@ export function corpoDoAviso(e: {
   linhas.push(`**Escala de ${mesPorExtenso(e.mes)}** — ${onde}. Padrão ${escaparMarkdown(e.padrao)}.`, "");
   for (const p of e.pessoas) {
     if (p.desligadoEm !== null) continue;
-    const minhas = e.celulas.filter((c) => c.profileId === p.profileId);
+    // Quem entra no meio do mês aparece com o dia em que começa; quem entra depois do mês não aparece. [5x2-3]
+    const admissao = p.admitidoEm ?? null;
+    const dias = diasDoMes(e.mes);
+    if (admissao !== null && admissao.getTime() > dias[dias.length - 1].getTime()) continue;
+    const minhas = e.celulas.filter((c) => c.profileId === p.profileId && !foraDaEscala(p, c.dia));
     const partes: string[] = [];
     for (const [tipo, rotulo] of ROTULO_NO_AVISO) {
       const dias = minhas.filter((c) => c.tipo === tipo).map((c) => c.dia.getUTCDate());
       if (dias.length > 0) partes.push(`${rotulo} ${diasPorExtenso(dias)}`);
     }
+    if (admissao !== null && admissao.getTime() > dias[0].getTime()) partes.unshift(`começa no dia ${String(admissao.getUTCDate()).padStart(2, "0")}`);
     const turno = e.turnos?.[p.profileId] ?? null;
     if (turno) partes.unshift(`turno ${turno.entrada}–${turno.saida}`);
     const especiais = minhas
