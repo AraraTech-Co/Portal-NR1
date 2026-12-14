@@ -14,6 +14,7 @@ import {
   type FaixaDaLoja,
 } from "@/api/ferramenta-escala";
 import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
+import { SITUACAO } from "@/lib/escala-caminho";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Dialog } from "@/components/Dialog";
@@ -347,7 +348,7 @@ export type CoberturaLida = {
 export function useCobertura(escala: Escala | null): CoberturaLida {
   const [lida, setLida] = useState<{ de: Escala; dados: CoberturaDoMes | null; erro: string | null } | null>(null);
   useEffect(() => {
-    if (!escala) return;
+    if (!escala?.pode.acompanhar) return;
     let vale = true;
     fetchCobertura(escala.id)
       .then((r) => vale && setLida({ de: escala, dados: r.cobertura, erro: null }))
@@ -357,6 +358,11 @@ export function useCobertura(escala: Escala | null): CoberturaLida {
     };
   }, [escala]);
   return { dados: lida?.dados ?? null, erro: lida?.erro ?? null, atual: lida !== null && lida.de === escala };
+}
+
+/** O nome da tela, com o link só para quem a abre. [5x2-4B] */
+export function PadroesERegras({ abre }: { abre: boolean }) {
+  return abre ? <Link to="/escalas/configuracao">Padrões e regras</Link> : <>Padrões e regras</>;
 }
 
 const TOM: Record<NivelDaEscala, "danger" | "warning" | "neutral" | "success"> = { CRITICO: "danger", ATENCAO: "warning", NAO_CONFERIDO: "neutral", REGULAR: "success" };
@@ -393,7 +399,7 @@ export function SituacaoDaEscala({ escala, cobertura }: { escala: Escala; cobert
             </>
           )}
           <p className="muted">
-            Os limites e mínimos são os que a empresa cadastrou em <Link to="/escalas/configuracao">Padrões e regras</Link>. A semana incompleta, na virada do mês, só é conferida
+            Os limites e mínimos são os que a empresa cadastrou em <PadroesERegras abre={escala.pode.regras} />. A semana incompleta, na virada do mês, só é conferida
             quando a escala do mês vizinho existe. Ao publicar, tudo é conferido de novo: a janela mostra o que impede e o que pede justificativa.
           </p>
         </>
@@ -425,8 +431,8 @@ export function CoberturaNaEscala({ escala, cobertura }: { escala: Escala; cober
   const avisos = dados ? avisosDaCobertura(dados) : [];
   const apontados = dados ? diasApontados(dados) : [];
   const feriados = dados ? feriadosSemTrabalho(dados.feriados_sem_trabalho) : null;
-  const somadas = dados?.escalas.map((s) => `${s.setor ?? "filial inteira"} (${s.situacao === "PUBLISHED" ? "publicada" : "rascunho"})`).join(", ");
-  const configurar = <Link to="/escalas/configuracao">Padrões e regras</Link>;
+  const somadas = dados?.escalas.map((s) => `${s.setor ?? "filial inteira"} (${SITUACAO[s.situacao].rotulo.toLowerCase()})`).join(", ");
+  const configurar = <PadroesERegras abre={escala.pode.regras} />;
 
   return (
     <section className="form-section escala-bloco">

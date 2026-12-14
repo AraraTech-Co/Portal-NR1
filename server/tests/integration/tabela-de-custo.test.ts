@@ -1,3 +1,4 @@
+import { E as ESCALA, QUEM_ABRE } from "../fixtures/rotas-da-escala";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Express } from "express";
 import request from "supertest";
@@ -114,6 +115,9 @@ afterAll(async () => {
   await prisma.organization.delete({ where: { id: outraOrg } });
 });
 
+/** Master, Dono e RH em tudo; na escala, quem a tabela dos papéis diz. [5x2-4B] */
+const abre = (papel: string, r: { naEscala: string | null }) => (r.naEscala === null ? ABREM : QUEM_ABRE[r.naEscala] ?? []).includes(papel);
+
 /** Cada rota do router de verdade, com um id que não existe no lugar do parâmetro. */
 function rotas() {
   type Camada = { route?: { path: string; methods: Record<string, boolean> } };
@@ -121,6 +125,7 @@ function rotas() {
     .filter((c) => c.route)
     .flatMap((c) =>
       Object.keys(c.route!.methods).map((m) => ({
+        naEscala: c.route!.path.startsWith(ESCALA) ? `${m} ${c.route!.path.slice(ESCALA.length)}` : null,
         metodo: m as "get" | "post" | "patch" | "delete",
         caminho: c.route!.path.replace(/:[a-zA-Z]+/g, "00000000-0000-4000-8000-000000000000"),
       })),
@@ -163,6 +168,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `get ${E}/regras`,
       `put ${E}/regras`,
       `get ${E}/pessoas`,
+      `get ${E}/acesso`,
       `get ${E}/escalas`,
       `post ${E}/escalas`,
       `get ${E}/escalas/${X}`,
@@ -174,6 +180,10 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `get ${E}/escalas/${X}/conferencia`,
       `get ${E}/escalas/${X}/versoes`,
       `get ${E}/escalas/${X}/versoes/${X}`,
+      `post ${E}/escalas/${X}/enviar`,
+      `post ${E}/escalas/${X}/retirar-envio`,
+      `post ${E}/escalas/${X}/aprovar`,
+      `post ${E}/escalas/${X}/devolver`,
       `post ${E}/escalas/${X}/publicar`,
       `post ${E}/escalas/${X}/rascunho`,
       `post ${E}/escalas/${X}/duplicar`,
@@ -223,13 +233,13 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     expect(abertas).toEqual([]);
   });
 
-  it("com contrato, abre para Master, Dono e RH; o Gerente geral e os demais recebem 403", async () => {
+  it("com contrato, abre para Master, Dono e RH, e na escala para quem a tabela diz; os demais recebem 403", async () => {
     const erradas: string[] = [];
     for (const r of rotas()) {
       for (const papel of Object.keys(PAPEIS)) {
         const res = await request(app)[r.metodo](r.caminho).set(as(token[papel])).send({});
         const abriu = res.status !== 403 && res.status !== 401;
-        if (abriu !== ABREM.includes(papel)) erradas.push(`${papel} ${r.metodo} ${r.caminho}: ${res.status}`);
+        if (abriu !== abre(papel, r)) erradas.push(`${papel} ${r.metodo} ${r.caminho}: ${res.status}`);
       }
     }
     expect(erradas).toEqual([]);
@@ -247,7 +257,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
     expect(await prisma.training.findMany({ where: { organizationId: ORG_ID, baseKey: { not: null } } })).toEqual([]);
   });
 
-  it("o nível de cada rota: com um papel que só lê, as de leitura abrem e as que gravam dão 403", async () => {
+  it("o nível de cada rota: com um papel que só lê, as de leitura abrem e as que gravam dão 403; a escala pede também o poder", async () => {
     // Nenhum papel só lê as ferramentas hoje. Enquanto o teste roda, o SST ganha leitura na matriz que a guarda consulta.
     const linha = (matriz as Record<string, Record<string, string>>).sst;
     expect([linha.ferramenta_custo, linha.ferramenta_desligamento, linha.ferramenta_escala, linha.ferramenta_contrato, linha.ferramenta_trilha]).toEqual([
@@ -269,7 +279,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       for (const r of rotas()) {
         const res = await request(app)[r.metodo](r.caminho).set(as(token.sst)).send({});
         const abriu = res.status !== 403 && res.status !== 401;
-        if (abriu !== (r.metodo === "get" && !LEEM_A_FOLHA.test(r.caminho))) erradas.push(`${r.metodo} ${r.caminho}: ${res.status}`);
+        if (abriu !== (r.metodo === "get" && r.naEscala === null && !LEEM_A_FOLHA.test(r.caminho))) erradas.push(`${r.metodo} ${r.caminho}: ${res.status}`);
         if (r.metodo === "get" && LEEM_A_FOLHA.test(r.caminho)) {
           expect(res.body.message, r.caminho).toBe("Só quem lê os dados da folha gera e lê contratos.");
         }

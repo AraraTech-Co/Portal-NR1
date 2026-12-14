@@ -1,4 +1,4 @@
-import { Prisma, type LeaveKind } from "@prisma/client";
+import { Prisma, type LeaveKind, type ScheduleStatus } from "@prisma/client";
 import { Request, Response } from "express";
 import { comNivel, limitesVazios } from "../helper/escala-niveis";
 import {
@@ -10,6 +10,7 @@ import {
   padraoCongelado,
   pessoasNasVersoes,
   regrasDa,
+  type Membro,
   type PadraoGuardado,
 } from "../helper/escala-dados";
 import prisma from "../model/prisma";
@@ -33,7 +34,9 @@ import {
   tamanhoDoCiclo,
   tituloDoAviso,
   trabalha,
+  validarAprovacao,
   validarCelulas,
+  validarDevolucao,
   validarDuplicacao,
   validarPadrao,
   validarPedidoDeEscala,
@@ -57,6 +60,9 @@ import {
   retirarAvisoNaTransacao,
 } from "../helper/announcement-create";
 import { responderErroInesperado } from "../helper/falha";
+import { notify, notifyMany } from "../helper/notify";
+import { usersWhoReviewSchedules } from "../helper/module-managers";
+import { alcanceDe, escalasDoAlcance, lojaNoAlcance, passosDe, podeNaEscala, recusaDoPasso, type AlcanceNaEscala, type PassoDaEscala } from "../helper/escala-papeis";
 
 /**
  * Gerador de escalas (ferramentas de RH, fase 2, fatia 1). A empresa é sempre
@@ -81,7 +87,6 @@ const PADRAO_NAO_ENCONTRADO = "Padrão não encontrado.";
 const ESCALA_NAO_ENCONTRADA = "Escala não encontrada.";
 const FILIAL_NAO_ENCONTRADA = "Filial não encontrada.";
 const SETOR_NAO_ENCONTRADO = "Setor não encontrado nesta filial.";
-const ESCALA_PUBLICADA = "A escala está publicada. Volte para rascunho para mudar.";
 const JA_PUBLICADA = "A escala já está publicada.";
 const TEM_VERSAO = "Esta escala já foi publicada e tem versão guardada: ela não pode ser excluída.";
 const MOTIVO_DA_RETIRADA = "A escala voltou para rascunho para ajustes.";
@@ -133,15 +138,62 @@ const regrasParaSaida = (r: Regras) => ({
   max_minutos_na_semana: r.maxMinutosNaSemana,
 });
 
-/** Trava a linha da escala na transação, por id e empresa, e relê. Sem linha, 404 sem gravar. [D1] */
-async function travar(tx: Prisma.TransactionClient, id: string, organizationId: string) {
+/**
+ * Trava a linha da escala na transação, por id e empresa, e relê no alcance do
+ * ator. Sem linha, ou de loja que não é dele, 404 sem gravar. [D1] [5x2-4B]
+ */
+async function travar(tx: Prisma.TransactionClient, id: string, alcance: AlcanceNaEscala) {
   const linhas = await tx.$queryRaw<{ id: string }[]>`
-    SELECT "id" FROM "Schedule" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`;
+    SELECT "id" FROM "Schedule" WHERE "id" = ${id} AND "organizationId" = ${alcance.organizationId} FOR UPDATE`;
   if (linhas.length === 0) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
-  const escala = await tx.schedule.findFirst({ where: { id, organizationId } });
+  const escala = await tx.schedule.findFirst({ where: { AND: [{ id }, escalasDoAlcance(alcance)] } });
   if (!escala) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
   return escala;
 }
+
+/** O passo sai desta situação, conferido com a escala travada; senão, 409. [5x2-4B] */
+function exigirPasso(passo: PassoDaEscala, e: { status: ScheduleStatus }) {
+  const recusa = recusaDoPasso(passo, e.status);
+  if (recusa) throw new Erro(409, recusa);
+}
+
+/** O começo de cada envio limpa o que sobrou do anterior; voltar para rascunho, a aprovação. [5x2-4B] */
+const SEM_APROVACAO = { approvedAt: null, approvedById: null, approvalJustification: null, approvalSignature: null };
+const SEM_DEVOLUCAO = { returnedAt: null, returnedById: null, returnReason: null };
+
+/** "Escala de março de 2027 — Loja Centro": o nome dela no sino. [5x2-4B] */
+async function nomeDaEscala(e: { month: string; establishmentId: string; sectorId: string | null }) {
+  const [loja, setor] = await Promise.all([
+    prisma.establishment.findUnique({ where: { id: e.establishmentId }, select: { name: true } }),
+    e.sectorId ? prisma.sector.findUnique({ where: { id: e.sectorId }, select: { name: true } }) : null,
+  ]);
+  return tituloDoAviso(e.month, loja?.name ?? "", setor?.name ?? null);
+}
+
+type EscalaTravada = Awaited<ReturnType<typeof travar>>;
+type ParaDecidir = { justificativa: string | null; assinatura: string | null };
+
+/**
+ * A decisão de quem aprova, com a escala travada: o que impede não sai, e o
+ * que pede justificativa sai com o motivo, para a lista que a pessoa viu. A
+ * justificativa dada na aprovação continua valendo ao publicar, enquanto a
+ * lista for a mesma. [5x2-4A] [5x2-4B]
+ */
+async function decidir(tx: Prisma.TransactionClient, e: EscalaTravada, membros: Membro[], pedido: ParaDecidir, quem: string) {
+  const { conferencia, conteudo } = await conferirParaPublicar(tx, e, membros);
+  const recusar = (motivo: string, mensagem: string) => new Erro(409, mensagem, { motivo, conferencia });
+  if (conferencia.impede.length > 0) throw recusar("IMPEDIDA", "Há pontos que impedem a publicação. Corrija cada um e tente de novo.");
+  if (pedido.assinatura !== null && pedido.assinatura !== conferencia.assinatura) {
+    throw recusar("LISTA_MUDOU", "A lista mudou desde que você a abriu. Confira a nova antes de continuar.");
+  }
+  const liberou = conferencia.libera.length > 0;
+  const jaAprovada = e.status === "APPROVED" && e.approvedById !== null && (!liberou || e.approvalSignature === conferencia.assinatura);
+  const justificativa = !liberou ? null : jaAprovada ? e.approvalJustification : pedido.justificativa;
+  if (liberou && justificativa === null) throw recusar("JUSTIFICAR", "Há pontos que só saem com a sua justificativa. Confira a lista.");
+  return { conferencia, conteudo, justificativa, aprovadaPor: jaAprovada ? e.approvedById! : quem };
+}
+
+const contarLiberados = (grupos: { tipo: string; itens: unknown[] }[]) => Object.fromEntries(grupos.map((g) => [g.tipo, g.itens.length]));
 
 /** O turno de cada pessoa da 5x2, para o aviso; vazio nos outros padrões. [5x2-2] */
 const turnosDoSnapshot = (p: PadraoGuardado) =>
@@ -203,6 +255,32 @@ async function publicacao(
     publicada_em: e.publishedAt,
     publicada_por: quem?.name ?? null,
     aviso: aviso ? { id: aviso.id, retirado: aviso.withdrawnAt !== null, corrigido: aviso.editedAt !== null, lidos, pessoas: ativos.length } : null,
+  };
+}
+
+/**
+ * O envio, a aprovação e a última devolução, com os nomes. Só o que vale na
+ * situação de agora: a publicada conta a história dela nas versões. [5x2-4B]
+ */
+async function caminhoDaEscala(e: {
+  status: ScheduleStatus;
+  submittedAt: Date | null;
+  submittedById: string | null;
+  approvedAt: Date | null;
+  approvedById: string | null;
+  approvalJustification: string | null;
+  returnedAt: Date | null;
+  returnedById: string | null;
+  returnReason: string | null;
+}) {
+  const ids = [e.submittedById, e.approvedById, e.returnedById].filter((x): x is string => x !== null);
+  const nomes = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+  const por = (id: string | null) => (id ? nomes.get(id) ?? null : null);
+  const andando = e.status === "IN_REVIEW" || e.status === "APPROVED";
+  return {
+    envio: andando && e.submittedAt ? { em: e.submittedAt, por: por(e.submittedById) } : null,
+    aprovacao: e.status === "APPROVED" ? { em: e.approvedAt, por: por(e.approvedById), justificativa: e.approvalJustification } : null,
+    devolucao: e.status === "DRAFT" && e.returnReason ? { em: e.returnedAt, por: por(e.returnedById), motivo: e.returnReason } : null,
   };
 }
 
@@ -410,9 +488,11 @@ class FerramentaEscalaController {
 
   // ------------------------------------------------------------- candidatos
 
-  /** Filial da empresa e não arquivada; setor da mesma filial. [E7] */
-  private async filialESetor(organizationId: string, filial: unknown, setor: unknown) {
+  /** Filial da empresa, no alcance do ator e não arquivada; setor da mesma filial. [E7] [5x2-4B] */
+  private async filialESetor(alcance: AlcanceNaEscala, filial: unknown, setor: unknown) {
+    const { organizationId } = alcance;
     if (typeof filial !== "string" || !filial) throw new Recusa("Escolha a filial.");
+    if (!lojaNoAlcance(alcance, filial)) throw new Erro(404, FILIAL_NAO_ENCONTRADA);
     const est = await prisma.establishment.findFirst({
       where: { id: filial, organizationId, archivedAt: null },
       select: { id: true, name: true },
@@ -447,7 +527,7 @@ class FerramentaEscalaController {
   async pessoas(req: Request, res: Response) {
     try {
       const a = ator(req);
-      const { est, sec } = await this.filialESetor(a.organizationId, req.query.filial, req.query.setor);
+      const { est, sec } = await this.filialESetor(await alcanceDe(req), req.query.filial, req.query.setor);
       const lista = await this.candidatos(a.organizationId, est.id, sec?.id ?? null);
       res.json({ pessoas: lista.map((p) => ({
           id: p.id,
@@ -463,14 +543,38 @@ class FerramentaEscalaController {
 
   // ---------------------------------------------------------------- escalas
 
+  /** O que o papel faz aqui e em que lojas: a tela pergunta, em vez de repetir a regra. [5x2-4B] */
+  async acesso(req: Request, res: Response) {
+    try {
+      const alcance = await alcanceDe(req);
+      const lojas = await prisma.establishment.findMany({
+        where: { organizationId: alcance.organizationId, archivedAt: null, ...(alcance.lojas ? { id: { in: alcance.lojas } } : {}) },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, name: true },
+      });
+      const pode = (poder: Parameters<typeof podeNaEscala>[1]) => podeNaEscala(alcance.permission, poder);
+      res.json({
+        montar: pode("MONTAR"),
+        acompanhar: pode("ACOMPANHAR"),
+        aprovar: pode("APROVAR"),
+        regras: pode("REGRAS"),
+        lojas,
+        /** Recortado por loja e sem nenhuma atribuída. */
+        sem_loja: alcance.lojas !== null && lojas.length === 0,
+      });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
   async listarEscalas(req: Request, res: Response) {
     try {
-      const a = ator(req);
+      const alcance = await alcanceDe(req);
       const mes = req.query.mes;
       if (mes !== undefined && !lerMes(mes)) throw new Recusa("Mês inválido: use AAAA-MM.");
       const filial = typeof req.query.filial === "string" && req.query.filial ? req.query.filial : undefined;
       const escalas = await prisma.schedule.findMany({
-        where: { organizationId: a.organizationId, ...(mes ? { month: mes as string } : {}), ...(filial ? { establishmentId: filial } : {}) },
+        where: { AND: [escalasDoAlcance(alcance), { ...(mes ? { month: mes as string } : {}), ...(filial ? { establishmentId: filial } : {}) }] },
         orderBy: [{ month: "desc" }, { createdAt: "asc" }],
         select: {
           id: true,
@@ -504,7 +608,7 @@ class FerramentaEscalaController {
     try {
       const a = ator(req);
       const pedido = validarPedidoDeEscala(req.body);
-      const { est, sec } = await this.filialESetor(a.organizationId, pedido.filial, pedido.setor);
+      const { est, sec } = await this.filialESetor(await alcanceDe(req), pedido.filial, pedido.setor);
       let modelo: PadraoDoBanco | null = null;
       if (pedido.padrao !== null) {
         modelo = await prisma.shiftPattern.findFirst({ where: { id: pedido.padrao, organizationId: a.organizationId } });
@@ -619,7 +723,9 @@ class FerramentaEscalaController {
    * Grade, resumo e alertas, calculados na leitura. No rascunho, o tipo do
    * afastamento é lido do pedido agora. Na publicada, só "Ausente": nem o
    * tipo nem a observação do afastamento. Com `para=impressao` (só na
-   * publicada), nenhuma observação, nenhum tipo, sem resumo nem alertas. [E3] [P2]
+   * publicada), nenhuma observação, nenhum tipo, sem resumo nem alertas.
+   * Quem não é da gestão central vê "Ausente" em qualquer situação, e quem só
+   * lê a publicada não recebe observação nem alerta. [E3] [P2] [5x2-4B]
    */
   async verEscala(req: Request, res: Response) {
     try {
@@ -627,8 +733,10 @@ class FerramentaEscalaController {
       const para = req.query.para;
       if (para !== undefined && para !== "impressao") throw new Recusa("Use para=impressao, ou nada.");
       const impressao = para === "impressao";
+      const pode = (poder: Parameters<typeof podeNaEscala>[1]) => podeNaEscala(a.permission, poder);
+      const acompanha = pode("ACOMPANHAR");
       const e = await prisma.schedule.findFirst({
-        where: { id: req.params.id, organizationId: a.organizationId },
+        where: { AND: [{ id: req.params.id }, escalasDoAlcance(await alcanceDe(req))] },
         include: {
           establishment: { select: { id: true, name: true } },
           sector: { select: { id: true, name: true } },
@@ -636,12 +744,15 @@ class FerramentaEscalaController {
       });
       if (!e) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
       const publicada = e.status === "PUBLISHED";
+      const rascunho = e.status === "DRAFT";
+      /* O tipo do afastamento é da gestão central, e só antes de publicar. [E3] [5x2-4B] */
+      const veTipo = !publicada && pode("APROVAR");
       if (impressao && !publicada) throw new Erro(409, "Publique a escala para imprimir.");
       /* A publicada não muda com a admissão da ficha: publicar já tirou os dias antes dela. [5x2-3] */
       const membros = (await membrosDa(prisma, e.id, a.organizationId)).map((m) => (publicada ? { ...m, admitidoEm: null } : m));
       const [calendario, afastamentos, conta, versoes] = await Promise.all([
         holidayCalendarFor(a.organizationId, e.establishmentId),
-        publicada
+        !veTipo
           ? Promise.resolve([])
           : afastamentosAprovados(
               prisma,
@@ -653,7 +764,7 @@ class FerramentaEscalaController {
         prisma.scheduleVersion.count({ where: { scheduleId: e.id } }),
       ]);
       /* No rascunho, quem ainda pode sair: não está em nenhuma versão, e não é a última pessoa. [5x2-4C] */
-      const nasVersoes = publicada || versoes === 0 ? new Set<string>() : await pessoasNasVersoes(prisma, e.id);
+      const nasVersoes = !rascunho || versoes === 0 ? new Set<string>() : await pessoasNasVersoes(prisma, e.id);
       const podeTirar = (id: string) => membros.length > 1 && !nasVersoes.has(id);
       const { celulas, regras } = conta;
       /* O que ficou sem conferir por falta de limite: a tela nunca chama isso de regular. [5x2-3B] */
@@ -664,7 +775,7 @@ class FerramentaEscalaController {
         const achado = afastamentos.find((x) => x.profileId === profileId && x.inicio.getTime() <= t && t <= x.fim.getTime());
         return achado ? ROTULO_DO_AFASTAMENTO[achado.tipo] : AFASTAMENTO_NAO_ENCONTRADO;
       };
-      const observacao = (c: { type: string; note: string | null }) => (impressao || (publicada && c.type === "LEAVE") ? null : c.note);
+      const observacao = (c: { type: string; note: string | null }) => (impressao || !acompanha || (!veTipo && c.type === "LEAVE") ? null : c.note);
       res.json({
         escala: {
           id: e.id,
@@ -679,6 +790,7 @@ class FerramentaEscalaController {
           atualizada_em: e.updatedAt,
           copiada_de: e.copiedFromId,
           ...(publicada ? await publicacao(e, membros) : {}),
+          ...(impressao ? {} : { pode: passosDe(a.permission, e.status), ...(acompanha ? { caminho: await caminhoDaEscala(e) } : {}) }),
           dias: diasDoMes(e.month).map((d) => ({
             dia: diaTexto(d),
             dia_da_semana: d.getUTCDay(),
@@ -691,7 +803,7 @@ class FerramentaEscalaController {
             defasagem: m.defasagem,
             admitido_em: m.admitidoEm ? diaTexto(m.admitidoEm) : null,
             desligado_em: m.desligadoEm ? diaTexto(m.desligadoEm) : null,
-            ...(publicada ? {} : { pode_tirar: podeTirar(m.profileId) }),
+            ...(rascunho ? { pode_tirar: podeTirar(m.profileId) } : {}),
           })),
           celulas: celulas
             .filter((c) => !foraDaEscala(membros.find((m) => m.profileId === c.profileId)!, c.day))
@@ -705,9 +817,17 @@ class FerramentaEscalaController {
               ...(impressao ? {} : { almoco: c.breakStart }),
               observacao: observacao(c),
               manual: c.manual,
-              ...(c.type === "LEAVE" && !publicada ? { afastamento: tipoDoAfastamento(c.profileId, c.day) } : {}),
+              ...(c.type === "LEAVE" && veTipo ? { afastamento: tipoDoAfastamento(c.profileId, c.day) } : {}),
             })),
-          ...(impressao ? {} : { regras: regrasParaSaida(regras), resumo: conta.resumo, alertas: comNivel(conta.alertas), nao_conferido: naoConferido, versoes }),
+          ...(impressao
+            ? {}
+            : {
+                regras: regrasParaSaida(regras),
+                resumo: conta.resumo,
+                alertas: acompanha ? comNivel(conta.alertas) : [],
+                nao_conferido: acompanha ? naoConferido : { limites: [], sem_carga: [] },
+                versoes: acompanha ? versoes : 0,
+              }),
         },
       });
     } catch (err) {
@@ -723,9 +843,10 @@ class FerramentaEscalaController {
   async gerarDeNovo(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const alcance = await alcanceDe(req);
       const r = await prisma.$transaction(async (tx) => {
-        const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("EDITAR", e);
         const membros = await membrosDa(tx, e.id, a.organizationId);
         const existentes = await tx.scheduleAssignment.findMany({
           where: { scheduleId: e.id },
@@ -791,10 +912,11 @@ class FerramentaEscalaController {
   async editarCelulas(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const alcance = await alcanceDe(req);
       const lote = validarCelulas(req.body);
       const r = await prisma.$transaction(async (tx) => {
-        const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("EDITAR", e);
         const membros = new Map((await membrosDa(tx, e.id, a.organizationId)).map((m) => [m.profileId, m]));
         const doMes = new Set(diasDoMes(e.month).map(diaTexto));
         lote.forEach((c, i) => {
@@ -810,8 +932,10 @@ class FerramentaEscalaController {
         const doSnapshot = padraoCongelado(e.patternSnapshot);
         const turnoDe = (id: string) => (e5x2(doSnapshot) ? (doSnapshot as Padrao5x2).pessoas?.[id]?.turno ?? null : null);
         for (const [i, c] of lote.entries()) {
-          const dados = { type: c.tipo, startTime: c.inicio, endTime: c.fim, note: c.observacao, manual: true, updatedById: a.userId };
           const atual = antes.find((x) => x.profileId === c.pessoa && x.day.getTime() === c.dia.getTime());
+          /* Quem não vê a observação do afastamento não a apaga sem saber; mudando o tipo do dia, ela sai. [5x2-4B] */
+          const escondida = !podeNaEscala(a.permission, "APROVAR") && atual?.type === "LEAVE" && c.tipo === "LEAVE" && c.observacao === null;
+          const dados = { type: c.tipo, startTime: c.inicio, endTime: c.fim, note: escondida ? atual.note : c.observacao, manual: true, updatedById: a.userId };
           const almoco = almocoDaCelula(c, atual ?? null, turnoDe(c.pessoa)?.almocoMinutos ?? null, i + 1);
           await tx.scheduleAssignment.upsert({
             where: { scheduleId_profileId_day: { scheduleId: e.id, profileId: c.pessoa, day: c.dia } },
@@ -847,10 +971,11 @@ class FerramentaEscalaController {
   async incluirPessoa(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const alcance = await alcanceDe(req);
       const pedido = validarInclusao(req.body);
       const r = await prisma.$transaction(async (tx) => {
-        const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("EDITAR", e);
         const membros = await membrosDa(tx, e.id, a.organizationId);
         if (membros.some((m) => m.profileId === pedido.pessoa)) throw new Erro(409, "A pessoa já está nesta escala.");
         if (membros.length >= MAX_PESSOAS) throw new Recusa(`A escala já tem ${MAX_PESSOAS} pessoas.`);
@@ -915,10 +1040,11 @@ class FerramentaEscalaController {
   async tirarPessoa(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const alcance = await alcanceDe(req);
       const pessoa = req.params.pessoa;
       const antes = await prisma.$transaction(async (tx) => {
-        const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("EDITAR", e);
         const membros = await tx.scheduleMember.findMany({ where: { scheduleId: e.id }, select: { id: true, profileId: true, startsOn: true, cycleOffset: true } });
         const dela = membros.find((m) => m.profileId === pessoa);
         if (!dela) throw new Erro(404, "A pessoa não está nesta escala.");
@@ -954,9 +1080,10 @@ class FerramentaEscalaController {
   async excluirEscala(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const alcance = await alcanceDe(req);
       const antes = await prisma.$transaction(async (tx) => {
-        const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status === "PUBLISHED") throw new Erro(409, ESCALA_PUBLICADA);
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("EDITAR", e);
         if ((await tx.scheduleVersion.count({ where: { scheduleId: e.id } })) > 0) throw new Erro(409, TEM_VERSAO);
         const pessoas = await tx.scheduleMember.count({ where: { scheduleId: e.id } });
         await tx.schedule.delete({ where: { id: e.id } });
@@ -976,6 +1103,166 @@ class FerramentaEscalaController {
     }
   }
 
+  // --------------------------------------------- enviar, aprovar e devolver [5x2-4B]
+
+  /** Devolução e publicação avisam quem enviou; quem decide sobre o próprio envio não se avisa. */
+  private async avisarQuemEnviou(
+    e: EscalaTravada,
+    quem: string,
+    kind: "SCHEDULE_RETURNED" | "SCHEDULE_PUBLISHED",
+    oQue: string,
+    corpo: string | null,
+  ) {
+    if (!e.submittedById || e.submittedById === quem) return;
+    await notify({
+      organizationId: e.organizationId,
+      userId: e.submittedById,
+      kind,
+      title: `${await nomeDaEscala(e)} ${oQue}`,
+      body: corpo,
+      link: `/escalas/${e.id}`,
+      entityType: "Schedule",
+      entityId: e.id,
+    });
+  }
+
+  /**
+   * Rascunho vai para quem aprova, e a grade trava. Aceita escala com
+   * problema: quem aprova precisa ver o que a loja não resolve. [5x2-4B]
+   */
+  async enviar(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const alcance = await alcanceDe(req);
+      const e = await prisma.$transaction(async (tx) => {
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("ENVIAR", e);
+        await tx.schedule.update({
+          where: { id: e.id },
+          data: { status: "IN_REVIEW", submittedAt: new Date(), submittedById: a.userId, updatedById: a.userId, ...SEM_APROVACAO, ...SEM_DEVOLUCAO },
+        });
+        return e;
+      });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_SUBMITTED",
+        entityType: "Schedule",
+        entityId: e.id,
+        before: { situacao: e.status },
+        after: { situacao: "IN_REVIEW" },
+      });
+      const avisados = (await usersWhoReviewSchedules(a.organizationId)).filter((id) => id !== a.userId);
+      await notifyMany(avisados, {
+        organizationId: a.organizationId,
+        kind: "SCHEDULE_SUBMITTED",
+        title: `${await nomeDaEscala(e)} aguarda aprovação`,
+        body: `Enviada por ${a.name}.`,
+        link: `/escalas/${e.id}`,
+        entityType: "Schedule",
+        entityId: e.id,
+      });
+      res.json({ situacao: "IN_REVIEW" });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** O gerente desiste do envio antes da decisão, e a escala volta a rascunho. [5x2-4B] */
+  async retirarEnvio(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const alcance = await alcanceDe(req);
+      const e = await prisma.$transaction(async (tx) => {
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("RETIRAR", e);
+        await tx.schedule.update({ where: { id: e.id }, data: { status: "DRAFT", submittedAt: null, submittedById: null, updatedById: a.userId } });
+        return e;
+      });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_SUBMISSION_WITHDRAWN",
+        entityType: "Schedule",
+        entityId: e.id,
+        before: { situacao: e.status, enviada_por: e.submittedById },
+        after: { situacao: "DRAFT" },
+      });
+      res.json({ situacao: "DRAFT" });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** Aprova sem publicar: passa pela mesma conferência da publicação. [5x2-4B] */
+  async aprovar(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const alcance = await alcanceDe(req);
+      const pedido = validarAprovacao(req.body);
+      const r = await prisma.$transaction(async (tx) => {
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("APROVAR", e);
+        const d = await decidir(tx, e, await membrosDa(tx, e.id, a.organizationId), pedido, a.userId);
+        await tx.schedule.update({
+          where: { id: e.id },
+          data: {
+            status: "APPROVED",
+            approvedAt: new Date(),
+            approvedById: a.userId,
+            approvalJustification: d.justificativa,
+            approvalSignature: d.conferencia.assinatura,
+            updatedById: a.userId,
+          },
+        });
+        return { e, d };
+      }, TEMPO_DE_PUBLICAR);
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_APPROVED",
+        entityType: "Schedule",
+        entityId: r.e.id,
+        before: { situacao: r.e.status },
+        after: { situacao: "APPROVED", liberados: contarLiberados(r.d.conferencia.libera), justificativa: r.d.justificativa },
+      });
+      res.json({ situacao: "APPROVED" });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /** Volta a rascunho com o motivo, que fica no topo da tela de quem enviou. [5x2-4B] */
+  async devolver(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const alcance = await alcanceDe(req);
+      const { motivo } = validarDevolucao(req.body);
+      const e = await prisma.$transaction(async (tx) => {
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("DEVOLVER", e);
+        await tx.schedule.update({
+          where: { id: e.id },
+          data: { status: "DRAFT", returnedAt: new Date(), returnedById: a.userId, returnReason: motivo, updatedById: a.userId },
+        });
+        return e;
+      });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_RETURNED",
+        entityType: "Schedule",
+        entityId: e.id,
+        before: { situacao: e.status },
+        after: { situacao: "DRAFT", motivo },
+      });
+      await this.avisarQuemEnviou(e, a.userId, "SCHEDULE_RETURNED", "foi devolvida", motivo);
+      res.json({ situacao: "DRAFT" });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
   // ------------------------------------------------------ publicar [F2-2]
 
   /**
@@ -984,20 +1271,21 @@ class FerramentaEscalaController {
    */
   async conferencia(req: Request, res: Response) {
     try {
-      const a = ator(req);
-      const e = await prisma.schedule.findFirst({ where: { id: req.params.id, organizationId: a.organizationId } });
+      const e = await prisma.schedule.findFirst({ where: { AND: [{ id: req.params.id }, escalasDoAlcance(await alcanceDe(req))] } });
       if (!e) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
       if (e.status === "PUBLISHED") throw new Erro(409, JA_PUBLICADA);
-      const { conferencia } = await conferirParaPublicar(prisma, e, await membrosDa(prisma, e.id, a.organizationId));
-      res.json({ conferencia });
+      const { conferencia } = await conferirParaPublicar(prisma, e, await membrosDa(prisma, e.id, e.organizationId));
+      /* Aprovada e com a mesma lista: o motivo já foi dado, e publicar não pede outro. [5x2-4B] */
+      const jaJustificada = e.status === "APPROVED" && conferencia.libera.length > 0 && e.approvalSignature === conferencia.assinatura;
+      res.json({ conferencia, justificativa_aprovada: jaJustificada ? e.approvalJustification : null });
     } catch (err) {
       fail(res, err);
     }
   }
 
   /**
-   * Rascunho vira publicada (só leitura), depois de conferida aqui, com a
-   * escala travada: o que impede não sai com justificativa nenhuma, e o que
+   * Rascunho, enviada ou aprovada vira publicada (só leitura), depois de
+   * conferida de novo aqui, com a escala travada: o que impede não sai com justificativa nenhuma, e o que
    * ela libera é a lista que a pessoa viu. Cada publicação guarda uma
    * versão. [5x2-4A] Com `mural`, o aviso nasce pelo
    * mesmo código do mural, na mesma transação; o público é avisado depois do
@@ -1007,37 +1295,30 @@ class FerramentaEscalaController {
   async publicar(req: Request, res: Response) {
     try {
       const a = ator(req);
-      const { mural, justificativa, assinatura } = validarPublicacao(req.body);
+      const alcance = await alcanceDe(req);
+      const { mural, ...pedido } = validarPublicacao(req.body);
       if (mural && !canWriteModule(a.permission, "mural")) {
         throw new Erro(403, "Seu papel não publica no mural. Publique sem o aviso no mural.");
       }
       const r = await prisma.$transaction(async (tx) => {
-        const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status === "PUBLISHED") throw new Erro(409, JA_PUBLICADA);
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("PUBLICAR", e);
         /* Publica o que o rascunho mostra: os dias antes do começo da pessoa saem. [5x2-3] [5x2-4C] */
         const membros = await membrosDa(tx, e.id, a.organizationId);
         for (const m of membros) {
           if (m.admitidoEm) await tx.scheduleAssignment.deleteMany({ where: { scheduleId: e.id, profileId: m.profileId, day: { lt: m.admitidoEm } } });
         }
-        const conferido = await conferirParaPublicar(tx, e, membros);
-        const { conferencia } = conferido;
-        const recusar = (motivo: string, mensagem: string) => new Erro(409, mensagem, { motivo, conferencia });
-        if (conferencia.impede.length > 0) throw recusar("IMPEDIDA", "Há pontos que impedem a publicação. Corrija cada um e publique de novo.");
-        if (assinatura !== null && assinatura !== conferencia.assinatura) {
-          throw recusar("LISTA_MUDOU", "A lista mudou desde que você a abriu. Confira a nova antes de publicar.");
-        }
-        if (conferencia.libera.length > 0 && justificativa === null) throw recusar("JUSTIFICAR", "Há pontos que só saem com a sua justificativa. Confira a lista.");
-        const liberou = conferencia.libera.length > 0;
+        const { conferencia, conteudo, justificativa, aprovadaPor } = await decidir(tx, e, membros, pedido, a.userId);
         const ultima = await tx.scheduleVersion.aggregate({ where: { scheduleId: e.id }, _max: { number: true } });
         const versao = await tx.scheduleVersion.create({
           data: {
             organizationId: a.organizationId,
             scheduleId: e.id,
             number: (ultima._max.number ?? 0) + 1,
-            content: conferido.conteudo as unknown as Prisma.InputJsonValue,
+            content: conteudo as unknown as Prisma.InputJsonValue,
             released: conferencia.libera as unknown as Prisma.InputJsonValue,
-            justification: liberou ? justificativa : null,
-            approvedById: a.userId,
+            justification: justificativa,
+            approvedById: aprovadaPor,
             publishedById: a.userId,
           },
           select: { number: true },
@@ -1079,9 +1360,16 @@ class FerramentaEscalaController {
         }
         await tx.schedule.update({
           where: { id: e.id },
-          data: { status: "PUBLISHED", publishedAt: new Date(), publishedById: a.userId, announcementId: aviso?.id ?? null, updatedById: a.userId },
+          data: {
+            status: "PUBLISHED",
+            publishedAt: new Date(),
+            publishedById: a.userId,
+            announcementId: aviso?.id ?? null,
+            updatedById: a.userId,
+            ...SEM_DEVOLUCAO,
+          },
         });
-        return { aviso, novo, versao: versao.number, liberados: conferencia.libera, justificativa: liberou ? justificativa : null };
+        return { escala: e, aviso, novo, versao: versao.number, liberados: conferencia.libera, justificativa, aprovadaPor };
       }, TEMPO_DE_PUBLICAR);
       await writeAudit({
         organizationId: a.organizationId,
@@ -1089,14 +1377,18 @@ class FerramentaEscalaController {
         action: "SCHEDULE_PUBLISHED",
         entityType: "Schedule",
         entityId: req.params.id,
+        before: { situacao: r.escala.status },
         after: {
+          situacao: "PUBLISHED",
           mural,
           aviso: r.aviso?.id ?? null,
           versao: r.versao,
-          liberados: Object.fromEntries(r.liberados.map((g) => [g.tipo, g.itens.length])),
+          liberados: contarLiberados(r.liberados),
           justificativa: r.justificativa,
+          aprovada_por: r.aprovadaPor,
         },
       });
+      await this.avisarQuemEnviou(r.escala, a.userId, "SCHEDULE_PUBLISHED", "foi publicada", null);
       const avisados = r.aviso && r.novo ? await depoisDeCriarAviso(r.aviso, r.novo) : 0;
       res.json({ situacao: "PUBLISHED", aviso: r.aviso?.id ?? null, avisados, versao: r.versao });
     } catch (err) {
@@ -1107,11 +1399,10 @@ class FerramentaEscalaController {
   /** As versões publicadas, da mais nova para a mais antiga, sem o conteúdo. [5x2-4A] */
   async versoes(req: Request, res: Response) {
     try {
-      const a = ator(req);
-      const e = await prisma.schedule.findFirst({ where: { id: req.params.id, organizationId: a.organizationId }, select: { id: true } });
+      const e = await prisma.schedule.findFirst({ where: { AND: [{ id: req.params.id }, escalasDoAlcance(await alcanceDe(req))] }, select: { id: true, organizationId: true } });
       if (!e) throw new Erro(404, ESCALA_NAO_ENCONTRADA);
       const linhas = await prisma.scheduleVersion.findMany({
-        where: { scheduleId: e.id, organizationId: a.organizationId },
+        where: { scheduleId: e.id, organizationId: e.organizationId },
         orderBy: { number: "desc" },
         select: DA_VERSAO,
       });
@@ -1125,13 +1416,13 @@ class FerramentaEscalaController {
   /** Uma versão, como foi publicada: nada é relido do cadastro de agora. [5x2-4A] */
   async verVersao(req: Request, res: Response) {
     try {
-      const a = ator(req);
+      const alcance = await alcanceDe(req);
       const numero = /^[1-9]\d{0,5}$/.test(req.params.numero) ? Number(req.params.numero) : null;
       const v =
         numero === null
           ? null
           : await prisma.scheduleVersion.findFirst({
-              where: { scheduleId: req.params.id, organizationId: a.organizationId, number: numero },
+              where: { scheduleId: req.params.id, organizationId: alcance.organizationId, number: numero, schedule: escalasDoAlcance(alcance) },
               select: { ...DA_VERSAO, content: true },
             });
       if (!v) throw new Erro(404, "Versão não encontrada.");
@@ -1142,15 +1433,17 @@ class FerramentaEscalaController {
   }
 
   /**
-   * Publicada volta a rascunho: o aviso ativo sai do mural pelo mesmo código
-   * do mural, com motivo fixo. Se o mural já o retirou, só desliga. [P1]
+   * Publicada ou aprovada volta a rascunho: o aviso ativo sai do mural pelo
+   * mesmo código do mural, com motivo fixo. Se o mural já o retirou, só
+   * desliga. A aprovação não vale para o que mudar depois. [P1] [5x2-4B]
    */
   async voltarParaRascunho(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const alcance = await alcanceDe(req);
       const r = await prisma.$transaction(async (tx) => {
-        const e = await travar(tx, req.params.id, a.organizationId);
-        if (e.status !== "PUBLISHED") throw new Erro(409, "A escala já é um rascunho.");
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("VOLTAR", e);
         let retirado: Awaited<ReturnType<typeof retirarAvisoNaTransacao>> | null = null;
         if (e.announcementId) {
           const atual = await tx.announcement.findFirst({
@@ -1161,9 +1454,9 @@ class FerramentaEscalaController {
         }
         await tx.schedule.update({
           where: { id: e.id },
-          data: { status: "DRAFT", publishedAt: null, publishedById: null, announcementId: null, updatedById: a.userId },
+          data: { status: "DRAFT", publishedAt: null, publishedById: null, announcementId: null, updatedById: a.userId, ...SEM_APROVACAO },
         });
-        return { aviso: e.announcementId, retirado };
+        return { situacao: e.status, aviso: e.announcementId, retirado };
       });
       await writeAudit({
         organizationId: a.organizationId,
@@ -1171,8 +1464,8 @@ class FerramentaEscalaController {
         action: "SCHEDULE_UNPUBLISHED",
         entityType: "Schedule",
         entityId: req.params.id,
-        before: { aviso: r.aviso },
-        after: { aviso_retirado: r.retirado !== null },
+        before: { situacao: r.situacao, aviso: r.aviso },
+        after: { situacao: "DRAFT", aviso_retirado: r.retirado !== null },
       });
       if (r.retirado) await depoisDeRetirarAviso(r.retirado, a.organizationId, a.userId);
       res.json({ situacao: "DRAFT", aviso_retirado: r.retirado !== null });
@@ -1190,11 +1483,12 @@ class FerramentaEscalaController {
   async duplicar(req: Request, res: Response) {
     try {
       const a = ator(req);
+      const alcance = await alcanceDe(req);
       const pedido = validarDuplicacao(req.body);
       const criada = await prisma.$transaction(async (tx) => {
-        const origem = await travar(tx, req.params.id, a.organizationId);
+        const origem = await travar(tx, req.params.id, alcance);
         if (pedido.mes === origem.month) throw new Recusa("Escolha um mês diferente do da escala de origem.");
-        const { est, sec } = await this.filialESetor(a.organizationId, origem.establishmentId, origem.sectorId);
+        const { est, sec } = await this.filialESetor(alcance, origem.establishmentId, origem.sectorId);
         return this.criarComGrade(tx, a, {
           est,
           sec,

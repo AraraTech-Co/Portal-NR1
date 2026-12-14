@@ -3,6 +3,7 @@ import prisma from "../model/prisma";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { canReadModule } from "../helper/module-access";
 import { moduloDaRota } from "../helper/rota-do-modulo";
+import { MODULOS_DE_PLANO, contratadosParaASessao } from "../helper/modulo-de-plano";
 import type { AuthRequest } from "../types/auth";
 import { responderFalha } from "../helper/falha";
 
@@ -24,9 +25,12 @@ class NotificationController {
         beco. Acontece com quem perdeu acesso a um módulo depois de já ter
         recebido o aviso — o fiscal e o mural, por exemplo. [B2-4-F]
       */
+      const contratados = await contratadosParaASessao(actorOrgId(auth));
       const permitido = (link: string | null) => {
         const modulo = moduloDaRota(link);
         if (!modulo) return true;
+        /* O módulo de plano também precisa estar contratado. [5x2-4B] */
+        if (MODULOS_DE_PLANO.has(modulo) && !contratados.has(modulo)) return false;
         return canReadModule(auth.actor?.permission ?? "", modulo);
       };
 

@@ -7,6 +7,7 @@ import {
   fetchCandidatos,
   fetchEscala,
   gerarEscalaDeNovo,
+  retirarEnvioDaEscala,
   voltarParaRascunho,
   type CelulaDaEscala,
   type Escala,
@@ -33,8 +34,9 @@ import {
   siglaDoTipo,
 } from "@/lib/escala";
 import { formatDay } from "@/lib/labels";
-import { useModuleAccess } from "@/lib/module-access";
-import { ChipDoNivel, CoberturaNaEscala, SituacaoDaEscala, useCobertura } from "./EscalaCobertura";
+import { rotuloDePublicar } from "@/lib/escala-caminho";
+import { CaminhoDaEscala, ChipDaSituacao, DevolverEscala, EnviarEscala } from "./EscalaCaminho";
+import { ChipDoNivel, CoberturaNaEscala, PadroesERegras, SituacaoDaEscala, useCobertura } from "./EscalaCobertura";
 import { IncluirPessoa, TirarPessoa } from "./EscalaPessoas";
 import { PublicarEscala, VersoesDaEscala } from "./EscalaPublicar";
 import "./escala.css";
@@ -44,18 +46,18 @@ import "./escala.css";
  * resumo e os alertas calculados no servidor. Clicar numa célula edita o
  * dia; a célula editada fica marcada e sobrevive a "Gerar de novo". A
  * publicada é só leitura: mostra "Ausente" sem o tipo do afastamento, o
- * aviso no mural e quem já leu, e abre a impressão e a duplicação. [F2] [F2-2]
+ * aviso no mural e quem já leu, e abre a impressão e a duplicação. Os botões
+ * seguem o que o servidor diz que o papel pode, na situação dela. [F2] [F2-2] [5x2-4B]
  */
 export function EscalaPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const { canWrite } = useModuleAccess("ferramenta_escala");
   const [escala, setEscala] = useState<Escala | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [editando, setEditando] = useState<{ pessoa: string; dia: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [janela, setJanela] = useState<"publicar" | "duplicar" | "incluir" | "tirar" | null>(null);
+  const [janela, setJanela] = useState<"publicar" | "aprovar" | "enviar" | "devolver" | "duplicar" | "incluir" | "tirar" | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -117,7 +119,23 @@ export function EscalaPage() {
     }
   }
 
-  async function mudouQuemEsta(mensagem: string) {
+  async function retirar() {
+    if (!window.confirm("Retirar o envio? A escala volta a ser rascunho e fica editável.")) return;
+    setOcupado(true);
+    setErro(null);
+    try {
+      await retirarEnvioDaEscala(id);
+      setAviso("Envio retirado. A escala voltou para rascunho.");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível retirar o envio.");
+    } finally {
+      /* Se a recusa veio de uma decisão feita enquanto isso, a tela passa a mostrá-la. */
+      await carregar();
+      setOcupado(false);
+    }
+  }
+
+  async function mudou(mensagem: string) {
     setJanela(null);
     setEditando(null);
     setErro(null);
@@ -138,7 +156,10 @@ export function EscalaPage() {
   }
 
   const publicada = escala.situacao === "PUBLISHED";
-  const editavel = canWrite && !publicada;
+  const { pode } = escala;
+  const editavel = pode.editar;
+  /* Fora da gestão central, o afastamento aparece só como "Ausente", em qualquer situação. [5x2-4B] */
+  const semTipo = publicada || !pode.regras;
   const titulo = `${escala.filial.name}${escala.setor ? ` — ${escala.setor.name}` : ""}`;
   const resumoDe = new Map(escala.resumo.por_pessoa.map((r) => [r.pessoa, r]));
   /* Os críticos primeiro; a ordem de dentro de cada nível é a do servidor. [5x2-3B] */
@@ -153,7 +174,7 @@ export function EscalaPage() {
       <PageHeader title={`Escala de ${mesPorExtenso(escala.mes)}`} description={titulo} />
       <p className="escala-aviso">{AVISO_DE_APOIO}</p>
       <div className="escala-meta">
-        {publicada ? <Chip tone="success">Publicada</Chip> : <Chip tone="info">Rascunho</Chip>}
+        <ChipDaSituacao situacao={escala.situacao} />
         <span>
           Padrão: <strong>{escala.padrao.nome}</strong> · {descricaoDoPadrao(escala.padrao)}
         </span>
@@ -164,11 +185,34 @@ export function EscalaPage() {
         <Link className="btn btn-secondary" to="/escalas">
           Voltar às escalas
         </Link>
+        {pode.publicar && (
+          <Button type="button" onClick={() => setJanela("publicar")} disabled={ocupado}>
+            {rotuloDePublicar(escala.situacao)}
+          </Button>
+        )}
+        {pode.aprovar && (
+          <Button type="button" variant="secondary" onClick={() => setJanela("aprovar")} disabled={ocupado}>
+            Aprovar sem publicar
+          </Button>
+        )}
+        {pode.devolver && (
+          <Button type="button" variant="secondary" onClick={() => setJanela("devolver")} disabled={ocupado}>
+            Devolver
+          </Button>
+        )}
+        {pode.enviar && (
+          <Button type="button" variant={pode.publicar ? "secondary" : "primary"} onClick={() => setJanela("enviar")} disabled={ocupado}>
+            Enviar para aprovação
+          </Button>
+        )}
+        {/* Quem pode devolver com o motivo não precisa do atalho de quem enviou. */}
+        {pode.retirar && !pode.devolver && (
+          <Button type="button" variant="secondary" onClick={retirar} disabled={ocupado}>
+            Retirar o envio
+          </Button>
+        )}
         {editavel && (
           <>
-            <Button type="button" onClick={() => setJanela("publicar")} disabled={ocupado}>
-              Publicar
-            </Button>
             <Button type="button" variant="secondary" onClick={deNovo} disabled={ocupado}>
               Gerar de novo
             </Button>
@@ -192,17 +236,18 @@ export function EscalaPage() {
             Imprimir
           </Link>
         )}
-        {publicada && canWrite && (
-          <>
-            <Button type="button" variant="secondary" onClick={() => setJanela("duplicar")} disabled={ocupado}>
-              Duplicar para outro mês
-            </Button>
-            <Button type="button" variant="secondary" onClick={voltar} disabled={ocupado}>
-              Voltar para rascunho
-            </Button>
-          </>
+        {publicada && pode.duplicar && (
+          <Button type="button" variant="secondary" onClick={() => setJanela("duplicar")} disabled={ocupado}>
+            Duplicar para outro mês
+          </Button>
+        )}
+        {pode.voltar && (
+          <Button type="button" variant="secondary" onClick={voltar} disabled={ocupado}>
+            Voltar para rascunho
+          </Button>
         )}
       </div>
+      {escala.caminho && <CaminhoDaEscala caminho={escala.caminho} />}
       {publicada && <Publicacao escala={escala} />}
       {aviso && <p className="escala-ok">{aviso}</p>}
       {erro && (
@@ -211,12 +256,12 @@ export function EscalaPage() {
         </p>
       )}
 
-      <SituacaoDaEscala escala={escala} cobertura={cobertura} />
+      {pode.acompanhar && <SituacaoDaEscala escala={escala} cobertura={cobertura} />}
 
       <div className="escala-legenda" aria-label="Legenda">
         {TIPOS.map((t) => (
           <span key={t.id} className={`escala-celula escala-${t.id}`}>
-            {t.sigla} <span className="muted">{rotuloNaLegenda(t.id, publicada)}</span>
+            {t.sigla} <span className="muted">{rotuloNaLegenda(t.id, semTipo)}</span>
           </span>
         ))}
         <span className="muted">• editada à mão · — fora da escala (antes da entrada ou depois do desligamento)</span>
@@ -263,7 +308,7 @@ export function EscalaPage() {
                   {escala.dias.map((d) => {
                     const fora = Boolean((p.desligado_em && d.dia > p.desligado_em) || (p.admitido_em && d.dia < p.admitido_em));
                     const c = porChave.get(`${p.id}|${d.dia}`);
-                    const rotulo = fora ? "fora da escala" : c ? descreverCelula(c, publicada) : "sem célula";
+                    const rotulo = fora ? "fora da escala" : c ? descreverCelula(c, semTipo) : "sem célula";
                     return (
                       <td key={d.dia} className={d.dia_da_semana === 0 ? "escala-domingo" : ""}>
                         {fora || !c ? (
@@ -333,6 +378,7 @@ export function EscalaPage() {
           dia={editando.dia}
           atual={porChave.get(`${editando.pessoa}|${editando.dia}`) ?? null}
           pessoa={editando.pessoa}
+          semTipo={semTipo}
           comAlmoco={Boolean(escala.padrao.pessoas?.[editando.pessoa]?.turno?.almocoMinutos || porChave.get(`${editando.pessoa}|${editando.dia}`)?.intervalo)}
           aoFechar={() => setEditando(null)}
           aoSalvar={async () => {
@@ -342,61 +388,54 @@ export function EscalaPage() {
         />
       )}
 
-      {janela === "publicar" && (
-        <PublicarEscala
-          escala={escala}
-          aoFechar={() => setJanela(null)}
-          aoPublicar={async (mensagem) => {
-            setJanela(null);
-            setEditando(null);
-            setAviso(mensagem);
-            await carregar();
-          }}
-        />
-      )}
-      {janela === "incluir" && <IncluirPessoa escala={escala} aoFechar={() => setJanela(null)} aoIncluir={mudouQuemEsta} />}
-      {janela === "tirar" && <TirarPessoa escala={escala} aoFechar={() => setJanela(null)} aoTirar={mudouQuemEsta} />}
+      {(janela === "publicar" || janela === "aprovar") && <PublicarEscala escala={escala} modo={janela} aoFechar={() => setJanela(null)} aoPublicar={mudou} />}
+      {janela === "enviar" && <EnviarEscala escala={escala} aoFechar={() => setJanela(null)} aoEnviar={mudou} />}
+      {janela === "devolver" && <DevolverEscala escala={escala} aoFechar={() => setJanela(null)} aoDevolver={mudou} />}
+      {janela === "incluir" && <IncluirPessoa escala={escala} aoFechar={() => setJanela(null)} aoIncluir={mudou} />}
+      {janela === "tirar" && <TirarPessoa escala={escala} aoFechar={() => setJanela(null)} aoTirar={mudou} />}
       {janela === "duplicar" && <DuplicarEscala escala={escala} aoFechar={() => setJanela(null)} />}
 
-      <CoberturaNaEscala escala={escala} cobertura={cobertura} />
+      {pode.acompanhar && <CoberturaNaEscala escala={escala} cobertura={cobertura} />}
 
-      <section className="form-section">
-        <h2>Alertas</h2>
-        <p className="muted">{AVISO_DAS_REGRAS} Os dias seguidos e os descansos contam também as escalas da pessoa nos meses vizinhos.</p>
-        {escala.alertas.length === 0 && <p>Nenhum alerta com as regras atuais.</p>}
-        {alertasGerais.length > 0 && (
-          <ul className="escala-alertas">
-            {alertasGerais.map((a, i) => (
-              <li key={i}>
-                <ChipDoNivel nivel={a.nivel} /> {a.mensagem}
-              </li>
-            ))}
-          </ul>
-        )}
-        {alertasPorPessoa.map(({ p, alertas }) => (
-          <div key={p.id}>
-            <h3>{p.nome}</h3>
+      {pode.acompanhar && (
+        <section className="form-section">
+          <h2>Alertas</h2>
+          <p className="muted">{AVISO_DAS_REGRAS} Os dias seguidos e os descansos contam também as escalas da pessoa nos meses vizinhos.</p>
+          {escala.alertas.length === 0 && <p>Nenhum alerta com as regras atuais.</p>}
+          {alertasGerais.length > 0 && (
             <ul className="escala-alertas">
-              {alertas.map((a, i) => (
+              {alertasGerais.map((a, i) => (
                 <li key={i}>
                   <ChipDoNivel nivel={a.nivel} /> {a.mensagem}
                 </li>
               ))}
             </ul>
-          </div>
-        ))}
-        <p className="muted">
-          Limites em <Link to="/escalas/configuracao">Padrões e regras</Link>.
-        </p>
-      </section>
+          )}
+          {alertasPorPessoa.map(({ p, alertas }) => (
+            <div key={p.id}>
+              <h3>{p.nome}</h3>
+              <ul className="escala-alertas">
+                {alertas.map((a, i) => (
+                  <li key={i}>
+                    <ChipDoNivel nivel={a.nivel} /> {a.mensagem}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="muted">
+            Limites em <PadroesERegras abre={pode.regras} />.
+          </p>
+        </section>
+      )}
 
       <VersoesDaEscala escala={escala} />
     </div>
   );
 }
 
-function descreverCelula(c: CelulaDaEscala, publicada: boolean): string {
-  const partes = [rotuloDaCelula(c, publicada)];
+function descreverCelula(c: CelulaDaEscala, semTipo: boolean): string {
+  const partes = [rotuloDaCelula(c, semTipo)];
   if (c.inicio && c.fim) partes.push(`${c.inicio}–${c.fim}`);
   if (c.almoco) partes.push(`almoço às ${c.almoco}`);
   if (c.observacao) partes.push(c.observacao);
@@ -410,6 +449,7 @@ function EditorDeCelula(props: {
   nome: string;
   dia: string;
   atual: CelulaDaEscala | null;
+  semTipo: boolean;
   /** A pessoa tem almoço no turno ou na célula: só aí há o que marcar. [5x2-3] */
   comAlmoco: boolean;
   aoFechar: () => void;
@@ -452,7 +492,7 @@ function EditorDeCelula(props: {
           <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDeDia)}>
             {TIPOS.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.rotulo}
+                {rotuloNaLegenda(t.id, props.semTipo)}
               </option>
             ))}
           </select>
@@ -501,10 +541,10 @@ function Publicacao({ escala }: { escala: Escala }) {
     <section className="escala-publicacao" aria-label="Publicação">
       <p>
         Publicada em {formatDay(escala.publicada_em)}
-        {escala.publicada_por ? ` por ${escala.publicada_por}` : ""}. A escala está só leitura: para mudar, volte para rascunho.
+        {escala.publicada_por ? ` por ${escala.publicada_por}` : ""}. A escala está só leitura{escala.pode.voltar ? ": para mudar, volte para rascunho" : ""}.
       </p>
       {!a && <p className="muted">Publicada sem aviso no mural.</p>}
-      {a && a.retirado && <p>O aviso desta escala foi retirado do mural. Voltar para rascunho e publicar de novo cria um aviso novo.</p>}
+      {a && a.retirado && <p>O aviso desta escala foi retirado do mural.{escala.pode.voltar ? " Voltar para rascunho e publicar de novo cria um aviso novo." : ""}</p>}
       {a && !a.retirado && (
         <>
           <p>

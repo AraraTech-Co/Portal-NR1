@@ -7,10 +7,13 @@ export const MAX_JUSTIFICATIVA = 500;
 
 export const contarItens = (grupos: GrupoConferido[]) => grupos.reduce((n, g) => n + g.itens.length, 0);
 
-/** Nada sai com ponto que impede, e o que pede justificativa espera o motivo. */
-export function podePublicar(c: Conferencia | null, justificativa: string): boolean {
+/**
+ * Nada sai com ponto que impede, e o que pede justificativa espera o motivo.
+ * O motivo dado na aprovação vale enquanto a lista for a mesma. [5x2-4B]
+ */
+export function podePublicar(c: Conferencia | null, justificativa: string, jaJustificada: string | null = null): boolean {
   if (!c || c.impede.length > 0) return false;
-  return c.libera.length === 0 || justificativa.trim().length >= MIN_JUSTIFICATIVA;
+  return c.libera.length === 0 || jaJustificada !== null || justificativa.trim().length >= MIN_JUSTIFICATIVA;
 }
 
 /** A conferência nova que vem junto da recusa do servidor, quando vem. */

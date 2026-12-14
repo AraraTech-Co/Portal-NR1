@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { fetchConferencia, fetchVersoes, publicarEscala, type Conferencia, type Escala, type GrupoConferido, type VersaoDaEscala } from "@/api/ferramenta-escala";
+import { aprovarEscala, fetchConferencia, fetchVersoes, publicarEscala, type Conferencia, type Escala, type GrupoConferido, type VersaoDaEscala } from "@/api/ferramenta-escala";
 import { ApiError } from "@/api/client";
 import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
 import { LoadingState } from "@/components/LoadingState";
 import { mensagemDePublicada } from "@/lib/escala";
+import { rotuloDePublicar } from "@/lib/escala-caminho";
 import { MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, conferenciaDaRecusa, contarItens, podePublicar } from "@/lib/escala-publicar";
 import { formatDay } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
@@ -41,12 +42,19 @@ export function PontosConferidos({ grupos }: { grupos: GrupoConferido[] }) {
 
 const pontos = (n: number, um: string, varios: string) => (n === 1 ? `1 ponto ${um}` : `${n} pontos ${varios}`);
 
-/** A conferência, a justificativa do que o RH libera e o aviso no mural. [F2-2] [P4] [5x2-4A] */
-export function PublicarEscala(props: { escala: Escala; aoFechar: () => void; aoPublicar: (mensagem: string) => Promise<void> }) {
+/**
+ * A conferência, a justificativa do que o RH libera e o aviso no mural. Em
+ * "aprovar", a mesma conferência sem o mural. [F2-2] [P4] [5x2-4A] [5x2-4B]
+ */
+export function PublicarEscala(props: { escala: Escala; modo: "publicar" | "aprovar"; aoFechar: () => void; aoPublicar: (mensagem: string) => Promise<void> }) {
+  const aprovando = props.modo === "aprovar";
+  const acao = aprovando ? "Aprovar" : rotuloDePublicar(props.escala.situacao);
   const { canWrite: escreveNoMural } = useModuleAccess("mural");
   const [mural, setMural] = useState(escreveNoMural);
   const [conferencia, setConferencia] = useState<Conferencia | null>(null);
   const [justificativa, setJustificativa] = useState("");
+  /** O motivo dado na aprovação, quando a lista ainda é a mesma. [5x2-4B] */
+  const [jaJustificada, setJaJustificada] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const ajuda = useAjuda("escala.justificativa");
@@ -55,7 +63,10 @@ export function PublicarEscala(props: { escala: Escala; aoFechar: () => void; ao
   const conferir = useCallback(() => {
     setErro(null);
     fetchConferencia(id)
-      .then((r) => setConferencia(r.conferencia))
+      .then((r) => {
+        setConferencia(r.conferencia);
+        setJaJustificada(r.justificativa_aprovada);
+      })
       .catch((e) => setErro(e instanceof Error ? e.message : "Não foi possível conferir a escala."));
   }, [id]);
   useEffect(() => conferir(), [conferir]);
@@ -65,24 +76,36 @@ export function PublicarEscala(props: { escala: Escala; aoFechar: () => void; ao
     setEnviando(true);
     setErro(null);
     try {
-      const r = await publicarEscala(id, {
-        mural,
-        justificativa: conferencia.libera.length > 0 ? justificativa.trim() : null,
+      const decisao = {
+        justificativa: conferencia.libera.length > 0 && jaJustificada === null ? justificativa.trim() : null,
         assinatura: conferencia.assinatura,
-      });
+      };
+      if (aprovando) {
+        await aprovarEscala(id, decisao);
+        await props.aoPublicar("Escala aprovada. A filial só a vê depois de publicada.");
+        return;
+      }
+      const r = await publicarEscala(id, { mural, ...decisao });
       await props.aoPublicar(`${r.aviso ? mensagemDePublicada(r.avisados) : "Escala publicada sem aviso no mural."} Versão ${r.versao} guardada.`);
     } catch (e) {
       /* A recusa traz a conferência refeita: a lista na tela passa a ser ela, e o texto escrito fica. */
       const nova = e instanceof ApiError ? conferenciaDaRecusa(e.body) : null;
-      if (nova) setConferencia(nova);
-      setErro(e instanceof Error ? e.message : "Não foi possível publicar.");
+      if (nova) {
+        setConferencia(nova);
+        setJaJustificada(null);
+      }
+      setErro(e instanceof Error ? e.message : aprovando ? "Não foi possível aprovar." : "Não foi possível publicar.");
       setEnviando(false);
     }
   }
 
   const c = conferencia;
   return (
-    <Dialog title="Publicar a escala" description="A escala publicada fica só leitura. Para mudar, volte para rascunho." onClose={props.aoFechar}>
+    <Dialog
+      title={`${acao} a escala`}
+      description={aprovando ? "Aprovar não publica: a filial só vê a escala depois de publicada." : "A escala publicada fica só leitura. Para mudar, volte para rascunho."}
+      onClose={props.aoFechar}
+    >
       {!c && !erro && <LoadingState label="Conferindo a escala…" />}
       {c && c.impede.length > 0 && (
         <section aria-label="O que impede a publicação">
@@ -100,7 +123,8 @@ export function PublicarEscala(props: { escala: Escala; aoFechar: () => void; ao
         <section aria-label="O que pede justificativa">
           <h3>{pontos(contarItens(c.libera), "pede justificativa", "pedem justificativa")}</h3>
           <PontosConferidos grupos={c.libera} />
-          {c.impede.length === 0 && (
+          {c.impede.length === 0 && jaJustificada !== null && <p className="conferencia-citada">Justificativa dada na aprovação: {jaJustificada}</p>}
+          {c.impede.length === 0 && jaJustificada === null && (
             <>
               <label className="form-field">
                 <RotuloDoCampo ajuda={ajuda}>Justificativa</RotuloDoCampo>
@@ -114,7 +138,7 @@ export function PublicarEscala(props: { escala: Escala; aoFechar: () => void; ao
         </section>
       )}
       {c && c.impede.length === 0 && c.libera.length === 0 && <p>Nada apontado na conferência.</p>}
-      {c && c.impede.length === 0 && (
+      {c && c.impede.length === 0 && !aprovando && (
         <>
           <label className="escala-check">
             <input type="checkbox" checked={mural} disabled={!escreveNoMural} onChange={(e) => setMural(e.target.checked)} />
@@ -138,8 +162,8 @@ export function PublicarEscala(props: { escala: Escala; aoFechar: () => void; ao
       )}
       <div className="form-actions">
         {c && c.impede.length === 0 && (
-          <Button type="button" onClick={publicar} disabled={enviando || !podePublicar(c, justificativa)}>
-            {enviando ? "Publicando…" : "Publicar"}
+          <Button type="button" onClick={publicar} disabled={enviando || !podePublicar(c, justificativa, jaJustificada)}>
+            {enviando ? (aprovando ? "Aprovando…" : "Publicando…") : acao}
           </Button>
         )}
         {!c && erro && (

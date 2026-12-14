@@ -175,7 +175,7 @@
     "configuracoes": "none",
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
-    "ferramenta_escala": "none",
+    "ferramenta_escala": "read",
     "ferramenta_contrato": "none",
     "ferramenta_trilha": "none"
   },
@@ -211,7 +211,7 @@
     "configuracoes": "none",
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
-    "ferramenta_escala": "none",
+    "ferramenta_escala": "write",
     "ferramenta_contrato": "none",
     "ferramenta_trilha": "none"
   },
@@ -247,7 +247,7 @@
     "configuracoes": "none",
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
-    "ferramenta_escala": "none",
+    "ferramenta_escala": "write",
     "ferramenta_contrato": "none",
     "ferramenta_trilha": "none"
   },
@@ -283,7 +283,7 @@
     "configuracoes": "none",
     "ferramenta_custo": "none",
     "ferramenta_desligamento": "none",
-    "ferramenta_escala": "none",
+    "ferramenta_escala": "read",
     "ferramenta_contrato": "none",
     "ferramenta_trilha": "none"
   },

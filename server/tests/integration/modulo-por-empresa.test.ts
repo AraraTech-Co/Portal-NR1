@@ -51,6 +51,13 @@ const fotoAntes = Object.fromEntries(
 ) as Record<string, Record<string, string>>;
 const MODULOS_ANTIGOS = [...new Set(Object.values(fotoAntes).flatMap((r) => Object.keys(r)))];
 
+/** O nível de cada papel no módulo de plano. Na escala, gerentes, supervisor e ADM loja entram desde 14/12/2026. [5x2-4B] */
+const nivelNoPlano = (papel: string, modulo: string): "read" | "write" | undefined => {
+  if (["master", "owner", "rh"].includes(papel)) return "write";
+  if (modulo !== "ferramenta_escala") return undefined;
+  return ({ gerente_geral: "write", gerente: "write", supervisor: "read", adm_loja: "read" } as const)[papel];
+};
+
 let app: Express;
 let sonda: Express;
 const token: Record<string, string> = {};
@@ -189,18 +196,18 @@ describe("módulo de plano sem contrato", () => {
 });
 
 describe("módulo de plano contratado", () => {
-  it("abre para Master, Dono e RH; Gerente geral, Gerente e Colaborador continuam de fora", async () => {
+  it("abre para Master, Dono e RH; a escala, também para gerentes, supervisor e ADM loja", async () => {
     for (const m of PLANO) expect((await ligar(m, true)).status).toBe(200);
     for (const papel of Object.keys(PAPEIS)) {
       for (const m of PLANO) {
         const res = await request(sonda).get(`/sonda/${m}`).set(as(token[papel]));
-        expect(res.status, `${papel}/${m}`).toBe(["master", "owner", "rh"].includes(papel) ? 200 : 403);
+        expect(res.status, `${papel}/${m}`).toBe(nivelNoPlano(papel, m) ? 200 : 403);
       }
     }
     const login = await entrar("teste.rh");
     for (const m of PLANO) expect(login.user.modules[m], m).toBe("write");
     const gg = await entrar("teste.gerentegeral");
-    for (const m of PLANO) expect(gg.user.modules[m], m).toBeUndefined();
+    for (const m of PLANO) expect(gg.user.modules[m], m).toBe(nivelNoPlano("gerente_geral", m));
     const pessoas = await request(app).get("/api/pessoas-acessos").set(as(token.master));
     const lista = pessoas.body.people;
     const doRh = lista.find((p: { login?: string }) => p.login === "teste.rh");
@@ -329,11 +336,11 @@ describe("ligar e desligar é só do Master", () => {
 });
 
 describe("a matriz dos módulos de plano", () => {
-  it("só Master, Dono e RH têm escrita; o resto, nada", () => {
+  it("só Master, Dono e RH têm escrita; o resto, nada, menos na escala", () => {
     for (const papel of Object.keys(PAPEIS)) {
       const mapa = modulesForRole(papel);
       for (const m of PLANO) {
-        expect(mapa[m], `${papel}/${m}`).toBe(["master", "owner", "rh"].includes(papel) ? "write" : undefined);
+        expect(mapa[m], `${papel}/${m}`).toBe(nivelNoPlano(papel, m));
       }
     }
   });

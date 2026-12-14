@@ -1,3 +1,4 @@
+import { QUEM_ABRE } from "../fixtures/rotas-da-escala";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { HolidayCalendar } from "../../src/helper/business-days";
@@ -328,12 +329,18 @@ describe("a tela da cobertura [5x2-3]", () => {
 
 /* Hoje todo papel que lê a escala também a grava, então a chamada não distingue as duas guardas: a rota é lida no arquivo. */
 describe("guarda das rotas da escala [5x2-3]", () => {
-  it("toda rota que grava usa a guarda de gravar, e toda leitura, a de ler", () => {
+  it("toda rota da escala declara o poder que pede, na forma que o inventário lê", () => {
     const codigo = readFileSync(new URL("../../src/api/hr/ferramentas.route.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const rotas = [...codigo.matchAll(/router\.(get|post|put|patch|delete)\(`\$\{E\}([^`]*)`, (\w+),/g)];
     expect(rotas.filter((r) => r[2].includes("cobertura"))).toHaveLength(5);
     expect(rotas.length).toBe([...codigo.matchAll(/`\$\{E\}/g)].length);
-    for (const [, verbo, caminho, guarda] of rotas) expect(guarda, `${verbo} ${caminho}`).toBe(verbo === "get" ? "escLer" : "escGravar");
+    // Quem abre cada uma está em `rotas-da-escala`, e é conferido chamando a rota. [5x2-4B]
+    const GUARDAS = ["escPublicada", "escAcompanhar", "escMontar", "escAprovar", "escRegras"];
+    for (const [, verbo, caminho, guarda] of rotas) {
+      expect(GUARDAS, `${verbo} ${caminho}`).toContain(guarda);
+      if (verbo !== "get") expect(["escPublicada", "escAcompanhar"], `${verbo} ${caminho}`).not.toContain(guarda);
+    }
+    expect(rotas.map(([, verbo, caminho]) => `${verbo} ${caminho}`).sort()).toEqual(Object.keys(QUEM_ABRE).sort());
   });
 });
 

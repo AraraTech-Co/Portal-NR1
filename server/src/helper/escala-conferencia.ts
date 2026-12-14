@@ -183,7 +183,7 @@ export function conferirEscala(e: ParaConferir): Conferencia {
   const avisos: string[] = [];
   if (e.rascunhos.length > 0 && loja.temFaixas) {
     const nomes = e.rascunhos.map((r) => `${r.nome}${r.comResponsavel ? " (tem quem responda pela loja)" : ""}`);
-    avisos.push(`Só contam esta escala e as já publicadas da loja. Em rascunho neste mês: ${lista(nomes)}. Se uma delas completa a loja, publique-a antes.`);
+    avisos.push(`Só contam esta escala e as já publicadas da loja. Ainda não publicadas neste mês: ${lista(nomes)}. Se uma delas completa a loja, publique-a antes.`);
   }
   return { impede, libera, avisos, assinatura: createHash("sha256").update(JSON.stringify([e.escala, assinados])).digest("hex") };
 }

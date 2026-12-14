@@ -257,7 +257,8 @@ describe("a justificativa vale para a lista vista [5x2-4A]", () => {
     const v = await prisma.scheduleVersion.findFirstOrThrow({ where: { scheduleId: m.escalaLoja } });
     expect(v).toMatchObject({ number: 1, justification: MOTIVO, released: c.libera });
     const evento = await prisma.auditEvent.findFirstOrThrow({ where: { entityId: m.escalaLoja, action: "SCHEDULE_PUBLISHED" } });
-    expect(evento.after).toEqual({ mural: false, aviso: null, versao: 1, liberados: { FALTA_NA_FAIXA: c.libera[0].itens.length }, justificativa: MOTIVO });
+    expect(evento.after).toEqual({ situacao: "PUBLISHED", mural: false, aviso: null, versao: 1, liberados: { FALTA_NA_FAIXA: c.libera[0].itens.length }, justificativa: MOTIVO, aprovada_por: rhId });
+    expect(evento.before).toEqual({ situacao: "DRAFT" });
     await minimo(1);
   });
 });
