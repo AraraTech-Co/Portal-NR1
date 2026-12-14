@@ -136,6 +136,7 @@ afterAll(async () => {
 
 let almoco: string;
 let escala: string;
+const fichaCom = (extra: Record<string, unknown> = {}) => ({ carga_semanal_minutos: null, turno: m.turno, folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: null, pode_responder: false, ...extra });
 
 describe("turno e ficha com turmas de almoço [5x2-3]", () => {
   it("grava os horários do turno, mantém ao editar outro campo e recusa o que não cabe", async () => {
@@ -150,7 +151,7 @@ describe("turno e ficha com turmas de almoço [5x2-3]", () => {
   });
 
   it("a turma da ficha é um dos horários do turno; a que saiu do turno fica, mas não se escolhe de novo", async () => {
-    const ficha = (turma: string | null) => ({ carga_semanal_minutos: null, turno: m.turno, folga_fixa: null, grupo_domingo: null, restricoes: null, turma_almoco: turma });
+    const ficha = (turma: string | null) => fichaCom({ turma_almoco: turma });
     expect((await api.put(`/fichas/${m.ana}`, ficha("15:00"))).status).toBe(400);
     const ok = await api.put(`/fichas/${m.ana}`, ficha("12:00"));
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
@@ -317,6 +318,103 @@ describe("a cobertura do mês [5x2-3]", () => {
     expect((await api.get(`/escalas/${escala}/cobertura?dia=2027-01-01`)).status).toBe(400);
     expect((await api.get(`/escalas/${escala}/cobertura?dia=ontem`)).status).toBe(400);
     expect((await api.get(`/escalas/${escala}/cobertura`, "colaborador")).status).toBe(403);
+  });
+});
+
+describe("responsável da loja e níveis [5x2-3B]", () => {
+  const semResp = async (dia: string) => (await api.get(`/escalas/${escala}/cobertura?dia=${dia}`)).body.sem_responsavel;
+
+  it("ninguém é presumido: sem marca, diz que ninguém foi marcado e não aponta dia", async () => {
+    const c = await conta(escala);
+    expect(c).toMatchObject({ tem_faixas: true, responsavel: "NINGUEM_MARCADO", sem_responsavel: [] });
+    expect(await semResp("2026-12-08")).toEqual([]);
+  });
+
+  it("a ficha exige sim ou não, guarda a loja, aparece na lista e na auditoria com quem marcou", async () => {
+    const { pode_responder: _, ...sem } = fichaCom();
+    expect((await api.put(`/fichas/${m.ana}`, sem)).status).toBe(400);
+    expect((await api.put(`/fichas/${m.ana}`, fichaCom({ pode_responder: "sim" }))).status).toBe(400);
+    const r = await api.put(`/fichas/${m.ana}`, fichaCom({ turma_almoco: "12:00", pode_responder: true }));
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.ficha.pode_responder).toBe(true);
+    const daLista = async () => Object.fromEntries((await api.get(`/fichas?filial=${m.f1}`)).body.pessoas.map((p: { id: string; ficha: { pode_responder: boolean } }) => [p.id, p.ficha.pode_responder]));
+    expect(await daLista()).toMatchObject({ [m.ana]: true, [m.beto]: false });
+    const ficha = await prisma.scheduleProfile.findUniqueOrThrow({ where: { profileId: m.ana } });
+    expect(ficha.leadsStoreId).toBe(m.f1);
+    const evento = await prisma.auditEvent.findFirstOrThrow({ where: { entityId: ficha.id, action: "SCHEDULE_PROFILE_UPDATED" }, orderBy: { createdAt: "desc" } });
+    expect(evento).toMatchObject({ before: { responde_pela_loja: null }, after: { responde_pela_loja: m.f1 }, context: { pessoa: m.ana } });
+    expect(evento.actorId).toBe((await prisma.user.findFirstOrThrow({ where: { login: "teste.rh" } })).id);
+  });
+
+  it("aponta o almoço e a folga da única autorizada; com duas em turmas diferentes, o almoço fica coberto", async () => {
+    expect(await semResp("2026-12-08")).toEqual([{ inicio: "12:00", fim: "13:00", no_almoco: 1 }]);
+    const c = await conta(escala);
+    expect(c.responsavel).toBe("CONFERIDO");
+    // 05/12 é sábado, a folga fixa da função: a faixa inteira fica sem responsável.
+    expect(await semResp("2026-12-05")).toEqual([{ inicio: "12:00", fim: "15:00", no_almoco: 0 }]);
+    expect(c.sem_responsavel).toEqual(expect.arrayContaining([{ dia: "2026-12-08", trechos: 1 }, { dia: "2026-12-05", trechos: 1 }]));
+    expect(c.sem_responsavel.map((d: { dia: string }) => d.dia)).not.toContain("2026-12-25");
+
+    const noDia8 = (await ver(escala)).celulas.filter((x) => x.dia === "2026-12-08" && x.almoco === "13:00").map((x) => x.pessoa);
+    expect(noDia8).toHaveLength(1);
+    await api.put(`/fichas/${noDia8[0]}`, fichaCom({ pode_responder: true }));
+    expect(await semResp("2026-12-08")).toEqual([]);
+    await api.put(`/fichas/${noDia8[0]}`, fichaCom());
+  });
+
+  it("quem muda de filial não chega autorizado na nova, e deixa de contar como marcado na antiga", async () => {
+    await prisma.employeeProfile.update({ where: { id: m.rita }, data: { establishmentId: m.f2, jobRoleId: m.daF2 } });
+    await prisma.scheduleProfile.update({ where: { profileId: m.rita }, data: { leadsStoreId: m.f1 } });
+    const ritaNaF2 = (await api.get(`/fichas?filial=${m.f2}`)).body.pessoas.find((p: { id: string }) => p.id === m.rita);
+    expect(ritaNaF2.ficha.pode_responder).toBe(false);
+    const r = await api.post("/escalas", { filial: m.f2, mes: "2026-12", geracao: "5X2", trabalha_feriado: false, pessoas: [{ id: m.rita, defasagem: null }] });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    criados.escalas.push(r.body.escala.id);
+    await api.post("/cobertura/faixas", faixa({ filial: m.f2 }));
+    expect((await conta(r.body.escala.id)).responsavel).toBe("NINGUEM_MARCADO");
+    await api.put(`/fichas/${m.rita}`, fichaCom({ turno: null, pode_responder: true }));
+    expect((await conta(r.body.escala.id)).responsavel).toBe("CONFERIDO");
+    await prisma.schedule.delete({ where: { id: r.body.escala.id } });
+    await prisma.employeeProfile.update({ where: { id: m.rita }, data: { establishmentId: m.f1, jobRoleId: m.repositor } });
+    await api.put(`/fichas/${m.rita}`, fichaCom());
+  });
+
+  it("autorizado que não está em nenhuma escala do mês vira um aviso só", async () => {
+    const gerente = await pessoa(m.f1, m.caixa, "Gerente Cobertura");
+    await api.put(`/fichas/${m.ana}`, fichaCom({ turma_almoco: "12:00" }));
+    await api.put(`/fichas/${gerente}`, fichaCom({ pode_responder: true }));
+    expect(await conta(escala)).toMatchObject({ responsavel: "FORA_DA_ESCALA", sem_responsavel: [] });
+    await prisma.employeeProfile.update({ where: { id: gerente }, data: { dismissedAt: new Date("2026-12-01T00:00:00Z") } });
+    expect((await conta(escala)).responsavel).toBe("NINGUEM_MARCADO");
+    await api.put(`/fichas/${m.ana}`, fichaCom({ turma_almoco: "12:00", pode_responder: true }));
+  });
+
+  it("diz o horário entre as faixas e o dia com gente e sem faixa", async () => {
+    const r = await api.post("/cobertura/faixas", faixa({ nome: "Fechamento", inicio: "17:00", fim: "20:00", dias_da_semana: [1, 2] }));
+    const so = await api.patch(`/cobertura/faixas/${almoco}`, { dias_da_semana: [1, 2, 3, 4] });
+    expect([r.status, so.status]).toEqual([201, 200]);
+    const c = await conta(escala);
+    expect(c.horarios_sem_faixa).toEqual([{ inicio: "15:00", fim: "17:00", dias_da_semana: [1, 2] }]);
+    expect(c.dias_sem_faixa).toEqual([5]);
+    await prisma.coverageBand.delete({ where: { id: r.body.faixa.id } });
+    await api.patch(`/cobertura/faixas/${almoco}`, { dias_da_semana: TODOS });
+  });
+
+  it("a escala traz o nível de cada alerta e os limites vazios, e a carga vazia da ficha", async () => {
+    const limites = async (data: Record<string, number | null>) => {
+      await prisma.scheduleRuleSet.upsert({ where: { organizationId: ORG_ID }, create: { organizationId: ORG_ID, updatedById: masterId, ...data }, update: data });
+      return (await api.get(`/escalas/${escala}`)).body.escala;
+    };
+    const vazios = { maxConsecutiveWorkDays: null, maxConsecutiveSundaysWorked: null, maxWeeklyMinutes: null, minRestBetweenShiftsMinutes: null, minWeeklyRestMinutes: null };
+    const antes = await limites(vazios);
+    expect(antes.nao_conferido.limites).toEqual(["Dias seguidos de trabalho", "Domingos trabalhados seguidos", "Minutos na semana", "Descanso entre jornadas", "Descanso semanal"]);
+    expect(antes.nao_conferido.sem_carga).toContain("Ana Cobertura");
+    const depois = await limites({ ...vazios, maxConsecutiveWorkDays: 1 });
+    expect(depois.nao_conferido.limites).not.toContain("Dias seguidos de trabalho");
+    expect(depois.alertas.find((a: { tipo: string }) => a.tipo === "DIAS_SEGUIDOS").nivel).toBe("CRITICO");
+    const { organizationId: _o, ...eram } = regrasAntes ?? ({} as NonNullable<typeof regrasAntes>);
+    if (regrasAntes) await prisma.scheduleRuleSet.update({ where: { organizationId: ORG_ID }, data: eram });
+    else await limites(vazios);
   });
 });
 

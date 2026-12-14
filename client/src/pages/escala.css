@@ -625,3 +625,11 @@ button.escala-celula:focus-visible {
   gap: 0.15rem 0.9rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Respiro entre as linhas que levam o chip do nível. [5x2-3B] */
+.escala-alertas li {
+  margin: 0.2rem 0;
+}
+.escala-bloco {
+  margin-top: 1rem;
+}

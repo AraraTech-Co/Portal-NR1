@@ -652,6 +652,7 @@ function Fichas(props: { filial: string; funcoes: FuncaoComFolga[] | null; turno
                     <strong>{p.nome}</strong>
                     <span className="padrao-obs">{p.funcao?.nome ?? "sem função"}</span>
                     {!p.ficha && <Chip>sem ficha</Chip>}
+                    {p.ficha?.pode_responder && <Chip tone="info">responde pela loja</Chip>}
                   </td>
                   <td>{p.ficha?.carga_semanal_minutos ? horas(p.ficha.carga_semanal_minutos) : <span className="muted">—</span>}</td>
                   <td>
@@ -731,6 +732,7 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
   const [grupo, setGrupo] = useState<"A" | "B" | "">(f?.grupo_domingo ?? "");
   const [restricoes, setRestricoes] = useState(f?.restricoes ?? "");
   const [turma, setTurma] = useState(f?.turma_almoco ?? "");
+  const [responde, setResponde] = useState(f?.pode_responder ?? false);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const aj = {
@@ -740,6 +742,7 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
     grupo: useAjuda("escala.ficha_grupo"),
     restricoes: useAjuda("escala.ficha_restricoes"),
     turma: useAjuda("escala.ficha_turma"),
+    responde: useAjuda("escala.ficha_responde"),
   };
   const daFuncao = props.pessoa.folga_fixa.origem === "funcao" ? rotuloDoDia(props.pessoa.folga_fixa.dia) : null;
   /* O turno desativado só aparece para quem já o tem. */
@@ -764,6 +767,7 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
         grupo_domingo: grupo || null,
         restricoes: restricoes.trim() || null,
         turma_almoco: turma || null,
+        pode_responder: responde,
       });
       await props.aoSalvar();
     } catch (e) {
@@ -836,6 +840,10 @@ function EditorDeFicha(props: { pessoa: PessoaComFicha; turnos: TurnoDaLoja[]; a
             </select>
           </label>
         </div>
+        <label className="escala-check">
+          <input type="checkbox" {...aj.responde.campo} checked={responde} onChange={(e) => setResponde(e.target.checked)} />
+          <RotuloDoCampo ajuda={aj.responde}>Pode responder pela loja</RotuloDoCampo>
+        </label>
         <label className="form-field">
           <RotuloDoCampo ajuda={aj.restricoes}>Restrições de horário</RotuloDoCampo>
           <textarea {...aj.restricoes.campo} rows={3} maxLength={500} value={restricoes} onChange={(e) => setRestricoes(e.target.value)} />

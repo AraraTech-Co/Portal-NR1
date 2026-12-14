@@ -7,13 +7,14 @@ import { Recusa, diaDoDesligamento } from "../helper/checklist-de-desligamento";
 import { holidayCalendarFor } from "../helper/ethics-deadline";
 import { diaTexto, diasDoMes, feriadosDoMes, lerDia, type TipoDeDia } from "../helper/escala";
 import { CHAVES_DA_FAIXA, MAX_FAIXAS, MAX_FUNCOES, validarFaixa, validarMinimos } from "../helper/escala-5x2";
-import { cobertura, type FaixaDaLoja } from "../helper/escala-cobertura";
+import { cobertura, horariosSemFaixa, type FaixaDaLoja } from "../helper/escala-cobertura";
 import { afastamentosAprovados } from "./FerramentaEscalaController";
 import { Erro, ator, fail, filialDa } from "./FerramentaEscala5x2Controller";
 
 /**
  * Cobertura da loja (fatia 5x2-3A): as faixas de horário, o mínimo de cada
- * função em cada faixa e a conta da cobertura do mês. A empresa é sempre a
+ * função em cada faixa e a conta da cobertura do mês, com o responsável
+ * autorizado da loja. A empresa é sempre a
  * do ator. Função, ficha e afastamento são só lidos. A conta é feita na
  * leitura, com os mínimos de agora, e nada dela é gravado. [5x2-3]
  */
@@ -253,7 +254,7 @@ class FerramentaCoberturaController {
       const doMes = new Set(escalas.flatMap((s) => s.members.map((m) => m.profileId)));
       const fichas = await prisma.employeeProfile.findMany({
         where: { organizationId: a.organizationId, id: { in: [...new Set([...doMes, ...celulas.map((c) => c.profileId)])] } },
-        select: { id: true, userId: true, jobRoleId: true, admittedAt: true, dismissedAt: true, user: { select: { name: true } } },
+        select: { id: true, userId: true, jobRoleId: true, admittedAt: true, dismissedAt: true, user: { select: { name: true } }, fichaDeEscala: { select: { leadsStoreId: true } } },
       });
       const ausencias = await afastamentosAprovados(prisma, a.organizationId, e.month, fichas);
 
@@ -271,6 +272,7 @@ class FerramentaCoberturaController {
         pessoas: fichas.map((f) => ({
           profileId: f.id,
           funcao: f.jobRoleId,
+          responde: f.fichaDeEscala?.leadsStoreId === filial,
           admitidoEm: f.admittedAt ? diaDoDesligamento(f.admittedAt) : null,
           desligadoEm: f.dismissedAt ? diaDoDesligamento(f.dismissedAt) : null,
         })),
@@ -293,9 +295,13 @@ class FerramentaCoberturaController {
       const semNinguem = new Set(pend.semNinguem);
       const trechos = (d: Date) => (fechado(d) ? [] : conta.trechosDoDia(d).filter((t) => !semNinguem.has(t.funcao)));
 
+      /* Sem autorizado nas escalas, a falta também seria o mês inteiro: um aviso só. [5x2-3B] */
+      const semResponsavel = (d: Date) => (fechado(d) || !pend.temAutorizado ? [] : conta.semResponsavel(d));
+
       if (pedido) {
         return void res.json({
           dia: diaTexto(pedido),
+          sem_responsavel: semResponsavel(pedido).map((t) => ({ inicio: t.inicio, fim: t.fim, no_almoco: t.noAlmoco })),
           trechos: trechos(pedido).map((t) => ({
             faixa: t.faixa,
             ...rotulo(t.funcao),
@@ -308,6 +314,12 @@ class FerramentaCoberturaController {
           })),
         });
       }
+      const marcados = pend.temAutorizado
+        ? 1
+        : await prisma.scheduleProfile.count({
+            where: { organizationId: a.organizationId, leadsStoreId: filial, profile: { establishmentId: filial, dismissedAt: null } },
+          });
+      const abertos = dias.filter((d) => conta.alguemTrabalha(d));
       const nome = new Map(fichas.map((f) => [f.id, f.user.name]));
       const nomes = (ids: string[]) => ids.map((id) => nome.get(id)!).sort((x, y) => x.localeCompare(y, "pt-BR"));
       const chavesComMinimo = new Set(faixas.flatMap((f) => f.minimos.map((m) => chaveDoCargo(funcaoDe.get(m.funcao)!.name))));
@@ -315,12 +327,19 @@ class FerramentaCoberturaController {
         cobertura: {
           filial: e.establishment,
           mes: e.month,
+          tem_faixas: faixas.length > 0,
           tem_minimos: faixas.some((f) => f.minimos.length > 0),
           escalas: escalas.map((s) => ({ id: s.id, setor: s.sector?.name ?? null, situacao: s.status })),
           dias: dias
             .map((d) => ({ d, t: trechos(d) }))
             .filter((x) => x.t.length > 0)
             .map((x) => ({ dia: diaTexto(x.d), trechos: x.t.length, maior_falta: Math.max(...x.t.map((t) => t.faltam)), funcoes: [...new Set(x.t.map((t) => rotulo(t.funcao).funcao))] })),
+          // CONFERIDO, FORA_DA_ESCALA (há autorizado na loja, mas não nas escalas do mês) ou NINGUEM_MARCADO.
+          responsavel: pend.temAutorizado ? "CONFERIDO" : marcados > 0 ? "FORA_DA_ESCALA" : "NINGUEM_MARCADO",
+          sem_responsavel: dias.map((d) => ({ dia: diaTexto(d), trechos: semResponsavel(d).length })).filter((x) => x.trechos > 0),
+          horarios_sem_faixa: horariosSemFaixa(faixas).map((h) => ({ inicio: h.inicio, fim: h.fim, dias_da_semana: h.diasDaSemana })),
+          // Dia da semana com gente trabalhando e nenhuma faixa.
+          dias_sem_faixa: [...new Set(abertos.map((d) => d.getUTCDay()))].filter((d) => !faixas.some((f) => f.diasDaSemana.includes(d))).sort((x, y) => x - y),
           feriados_sem_trabalho: dias.filter(fechado).map(diaTexto),
           funcoes_sem_ninguem: pend.semNinguem.map(rotulo),
           funcoes_arquivadas: [...funcaoDe].filter(([, f]) => arquivada(f)).map(([id]) => rotulo(id)),

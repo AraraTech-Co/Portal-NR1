@@ -393,6 +393,7 @@ class FerramentaEscala5x2Controller {
                   grupo_domingo: ficha.sundayGroup,
                   restricoes: ficha.restrictions,
                   turma_almoco: ficha.breakStart,
+                  pode_responder: ficha.leadsStoreId === filial,
                 }
               : null,
           };
@@ -428,6 +429,7 @@ class FerramentaEscala5x2Controller {
           throw new Recusa("A turma do almoço tem de ser um dos horários de almoço do turno.");
         }
       }
+      if (f.podeResponder && !pessoa.establishmentId) throw new Recusa("A pessoa não tem filial: escolha a filial na ficha dela.");
       const dados = {
         weeklyMinutes: f.cargaSemanalMinutos,
         shiftId: f.turno,
@@ -435,6 +437,8 @@ class FerramentaEscala5x2Controller {
         sundayGroup: f.grupoDomingo,
         restrictions: f.restricoes,
         breakStart: f.turmaAlmoco,
+        // A loja é a da pessoa agora: quem muda de filial não chega autorizado na nova. [5x2-3B]
+        leadsStoreId: f.podeResponder ? pessoa.establishmentId : null,
       };
       const salvo = await prisma.scheduleProfile.upsert({
         where: { profileId: pessoa.id },
@@ -444,7 +448,7 @@ class FerramentaEscala5x2Controller {
       /* A restrição pode ter dado pessoal: a auditoria registra só que mudou. */
       const resumo = (x: typeof atual) =>
         x
-          ? { carga_semanal_minutos: x.weeklyMinutes, turno: x.shiftId, folga_fixa: x.fixedDayOff, grupo_domingo: x.sundayGroup, turma_almoco: x.breakStart, tem_restricoes: x.restrictions !== null }
+          ? { carga_semanal_minutos: x.weeklyMinutes, turno: x.shiftId, folga_fixa: x.fixedDayOff, grupo_domingo: x.sundayGroup, turma_almoco: x.breakStart, responde_pela_loja: x.leadsStoreId, tem_restricoes: x.restrictions !== null }
           : null;
       await writeAudit({
         organizationId: a.organizationId,
@@ -464,6 +468,7 @@ class FerramentaEscala5x2Controller {
           grupo_domingo: salvo.sundayGroup,
           restricoes: salvo.restrictions,
           turma_almoco: salvo.breakStart,
+          pode_responder: salvo.leadsStoreId !== null,
         },
       });
     } catch (err) {

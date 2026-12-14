@@ -68,6 +68,8 @@ export const AJUDA_FERRAMENTAS = {
   "escala.ficha_grupo": "Para quem alterna domingos. O grupo A folga no domingo de referência e o B trabalha nele; depois os dois trocam a cada domingo.",
   "escala.ficha_restricoes": "O que a escala precisa respeitar, como não fechar a loja. Não escreva diagnóstico nem dado de saúde. O texto não vai para o histórico de alterações.",
   "escala.ficha_turma": "Escolha só se a pessoa almoça sempre no mesmo horário. Vazio: a escala escolhe a cada dia o horário com menos gente da função dela em almoço.",
+  "escala.ficha_responde": "Marque só quem a empresa autorizou. Ninguém é marcado pela função. A escala aponta os horários das faixas sem nenhuma pessoa marcada disponível. Vale só para a loja atual: ao mudar de filial, marque de novo.",
+  "escala.situacao": "Crítico: passou de um limite cadastrado ou a loja ficou sem responsável autorizado. Atenção: falta gente numa faixa ou o cadastro está incompleto. Não conferido: falta preencher o que está na lista. Regular: nada apontado e tudo preenchido.",
   "escala.faixa_nome": "Como a faixa aparece na tabela de mínimos e nas faltas da escala. Não pode repetir entre as faixas ativas da mesma loja.",
   "escala.faixa_inicio": "Hora em que a faixa começa, no formato HH:MM.",
   "escala.faixa_fim": "Hora em que a faixa termina, no formato HH:MM. Tem de ser depois do início, no mesmo dia.",
