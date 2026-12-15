@@ -698,3 +698,102 @@ button.escala-celula:focus-visible {
   margin: 0.25rem 0 0;
   max-width: 28rem;
 }
+
+/* Semana, quinzena ou mês, filtros e cor do turno. [5x2-5B] */
+.recorte {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.recorte-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+.recorte-campo {
+  min-width: 9rem;
+  max-width: 16rem;
+}
+.recorte-andar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.recorte-agrupar {
+  padding-bottom: 0.5rem;
+}
+.recorte-aviso {
+  margin: 0 0 0.5rem;
+}
+.doc-toolbar .recorte {
+  flex-basis: 100%;
+  margin: 0.5rem 0 0;
+}
+.escala-de-fora {
+  opacity: 0.55;
+}
+.escala-grade .escala-grupo th {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.25rem;
+  background: var(--muted);
+  font-weight: 600;
+}
+.escala-impressao th.escala-impressao-grupo {
+  font-weight: 700;
+  background: var(--muted);
+}
+
+/* As 8 cores dos turnos, pela ordem da entrada. O nome do turno sempre vai junto. */
+.turno-cor-0 { --turno: oklch(0.62 0.15 250); }
+.turno-cor-1 { --turno: oklch(0.66 0.15 150); }
+.turno-cor-2 { --turno: oklch(0.72 0.15 75); }
+.turno-cor-3 { --turno: oklch(0.6 0.19 25); }
+.turno-cor-4 { --turno: oklch(0.58 0.17 305); }
+.turno-cor-5 { --turno: oklch(0.66 0.12 195); }
+.turno-cor-6 { --turno: oklch(0.64 0.17 350); }
+.turno-cor-7 { --turno: oklch(0.55 0.08 60); }
+.turno-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.turno-ponto {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--turno, transparent);
+  border: 1px solid var(--turno, var(--border));
+}
+.escala-celula.escala-com-turno {
+  box-shadow: inset 0 -3px 0 var(--turno);
+}
+.escala-impressao .turno-marca {
+  margin-left: 0;
+  font-size: inherit;
+  color: inherit;
+}
+@media print {
+  .turno-ponto {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+@media (max-width: 640px) {
+  .escala-grade .escala-nome {
+    min-width: 7.5rem;
+    max-width: 9.5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .escala-grade .escala-nome > .muted,
+  .escala-grade .escala-nome .turno-marca {
+    display: flex;
+    margin-left: 0;
+    font-size: 0.75rem;
+  }
+}
