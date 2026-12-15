@@ -379,7 +379,7 @@ describe("classificar [C3-7]", () => {
     expect(await unidadeDe("ponto", reg.ponto.Ana)).toBeNull();
   });
 
-  it("o ADM loja passa a ver o holerite depois da classificação, com trilha", async () => {
+  it("o holerite ganha a unidade na classificação, com trilha; o ADM loja segue sem o dos outros", async () => {
     const antes = await request(app).get("/api/payslips").set(as(token.lia));
     expect(antes.status).toBe(200);
     const viaAntes = (antes.body.payslips as { id: string }[]).map((p) => p.id);
@@ -396,10 +396,19 @@ describe("classificar [C3-7]", () => {
     expect(await unidadeDe("holerite", reg.holerite.Ana)).toBe(loja);
     expect(await unidadeDe("holerite", reg.holerite.Caio)).toBe(loja);
 
+    /*
+      Só o RH, o Dono e o Master veem o holerite dos outros: a unidade não
+      abre a lista para o ADM loja. [PL-1]
+    */
     const depois = await request(app).get("/api/payslips").set(as(token.lia));
+    expect(depois.status).toBe(200);
     const viaDepois = (depois.body.payslips as { id: string }[]).map((p) => p.id);
-    expect(viaDepois).toContain(reg.holerite.Ana);
-    expect(viaDepois).toContain(reg.holerite.Caio);
+    expect(viaDepois).not.toContain(reg.holerite.Ana);
+    expect(viaDepois).not.toContain(reg.holerite.Caio);
+    const doRh = await request(app).get("/api/payslips").set(as(token.rh));
+    const viaRh = (doRh.body.payslips as { id: string }[]).map((p) => p.id);
+    expect(viaRh).toContain(reg.holerite.Ana);
+    expect(viaRh).toContain(reg.holerite.Caio);
 
     const trilha = await prisma.auditEvent.findMany({
       where: { organizationId: empresa.orgId, action: "history.classify" },

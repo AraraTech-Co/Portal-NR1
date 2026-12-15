@@ -7,7 +7,7 @@ import { Payslip } from "../model/schema/Payslip/Payslip";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { writeAudit } from "../helper/audit";
 import { notify } from "../helper/notify";
-import { canManageModule } from "../helper/module-access";
+import { canManageModule, canSeeAllInModule } from "../helper/module-access";
 import { randomUUID } from "crypto";
 import { PDFDocument } from "pdf-lib";
 import {
@@ -50,6 +50,14 @@ function fail(res: Response, err: unknown) {
 
 function isRh(req: AuthRequest): boolean {
   return Boolean(req.actor && canManageModule(req.actor.permission, "holerites"));
+}
+
+/**
+ * Vê a lista do que foi publicado para outras pessoas: o RH, que publica, e o
+ * Dono e o Master, que só acompanham. O arquivo continua só do titular. [PL-1]
+ */
+function veOsPublicados(req: AuthRequest): boolean {
+  return Boolean(req.actor && canSeeAllInModule(req.actor.permission, "holerites"));
 }
 
 /**
@@ -622,8 +630,8 @@ class PayslipController {
         where: {
           organizationId: orgId,
           /* Quem administra vê a equipe das unidades sob sua gestão. [C2-13] */
-          ...(!isRh(auth) ? { userId } : personRecordScope(escopo)),
-          ...(req.query.user_id && isRh(auth)
+          ...(!veOsPublicados(auth) ? { userId } : personRecordScope(escopo)),
+          ...(req.query.user_id && veOsPublicados(auth)
             ? { userId: String(req.query.user_id) }
             : {}),
           ...(year ? { referenceYear: year } : {}),

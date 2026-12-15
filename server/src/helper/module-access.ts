@@ -131,6 +131,13 @@ const SEES_ALL_READ_ONLY: Record<string, readonly ModuleId[]> = {
   */
   supervisor: ["colaboradores"],
   /*
+    Holerites: só o RH publica e responde dúvida. O Dono vê o que foi
+    publicado, e o Master o acompanha para dar suporte. O arquivo continua
+    abrindo só para o titular. Decisão 5 do Léo, 15/12/2026. [PL-1]
+  */
+  master: ["holerites"],
+  owner: ["holerites"],
+  /*
     Sem Documentos do RH: pela decisão, o fiscal deixa de ver a pasta. A
     ciência da ordem de serviço continua aberta pela rota dela. [CB-43]
   */
@@ -257,7 +264,7 @@ export function cuidaDaFilial(roleKey: string): boolean {
  * Os dados da planilha da folha (documentos, endereço, dependentes,
  * rescisão): Master, Dono e RH leem e editam os de todos; a própria pessoa
  * lê os seus, sem editar; ninguém mais. Decisão do Leonardo em 12/11/2026,
- * nem o ADM loja, que publica holerite. [PF-2] O Gerente geral também, que
+ * nem o ADM loja. [PF-2] O Gerente geral também, que
  * importa a planilha da folha: decisão do Leonardo em 17/11/2026. [GG]
  */
 const PAYROLL_DATA_ROLES: readonly string[] = ["master", "owner", "rh", "gerente_geral"];

@@ -320,9 +320,10 @@ describe("o lote de holerite escolhe a filial [C3-3]", () => {
     );
     expect(Object.keys(central.body.filiais[0]).sort()).toEqual(["id", "name"]);
 
-    const recortado = await request(app).get("/api/payslips/lote/filiais").set(as(admLoja));
-    expect(recortado.status).toBe(200);
-    expect(recortado.body.filiais.map((f: { id: string }) => f.id)).toEqual([loja.id]);
+    /* Só o RH publica holerite: o ADM loja não chega à lista. [PL-1] */
+    const doAdm = await request(app).get("/api/payslips/lote/filiais").set(as(admLoja));
+    expect(doAdm.status).toBe(403);
+    expect(doAdm.body.filiais).toBeUndefined();
 
     const unica = await request(app).get("/api/payslips/lote/filiais").set(as(sozinha.rhToken));
     expect(unica.body.por_filial).toBe(false);
@@ -400,20 +401,17 @@ describe("o lote de holerite escolhe a filial [C3-3]", () => {
     }
   });
 
-  it("o ADM loja não envia a folha de uma filial que não é dele", async () => {
+  it("o ADM loja não envia a folha, nem a da própria filial [PL-1]", async () => {
     for (const rota of ["/api/payslips/lote/previa", "/api/payslips/lote"]) {
-      const fora = await request(app)
-        .post(rota)
-        .set(as(admLoja))
-        .send(lote(folha, { establishment_id: ag.id }));
-      expect(fora.status, rota).toBe(400);
+      for (const filial of [ag.id, loja.id]) {
+        const res = await request(app)
+          .post(rota)
+          .set(as(admLoja))
+          .send(lote(folha, { establishment_id: filial }));
+        expect(res.status, rota).toBe(403);
+      }
     }
-    const dele = await request(app)
-      .post("/api/payslips/lote/previa")
-      .set(as(admLoja))
-      .send(lote(folha, { establishment_id: loja.id }));
-    expect(dele.status).toBe(200);
-    expect((dele.body.parts as Parte[]).every((p) => p.situacao === "CONFERE")).toBe(true);
+    expect(await prisma.payslip.count({ where: { organizationId: grupo.orgId } })).toBe(0);
   });
 
   it("publicar pela Loja entrega à Ana e à Carla, e o Bruno fica sem nada", async () => {

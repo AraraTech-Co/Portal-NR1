@@ -61,7 +61,7 @@ describe("Payslips, certificates, leaves", () => {
     }
   });
 
-  it("publishes payslip and Q&A", async () => {
+  it("o Dono não publica nem responde; pergunta sobre o próprio holerite [PL-1]", async () => {
     const created = await request(app)
       .post("/api/payslips")
       .set("Authorization", `Bearer ${token}`)
@@ -71,35 +71,45 @@ describe("Payslips, certificates, leaves", () => {
         reference_year: 2026,
         file_name: "holerite-09.pdf",
         mime_type: "application/pdf",
-        // O documento é conferido contra o cadastro: precisa ser da pessoa.
         content_base64: holerite("MAT-001", "Owner Conta Matriz", "SETEMBRO/2026"),
       });
-    expect([200, 201]).toContain(created.status);
+    /* Só o RH publica holerite. [PL-1] */
+    expect(created.status).toBe(403);
+
+    /* O holerite do Dono, como o RH o teria publicado. */
+    const chave = { organizationId: ORG_ID, userId, referenceYear: 2026, referenceMonth: 9, kind: "MONTHLY" as const };
+    const existente = await prisma.payslip.findUnique({
+      where: { organizationId_userId_referenceYear_referenceMonth_kind: chave },
+      select: { id: true },
+    });
     const payslipId =
-      created.status === 201
-        ? created.body.payslip.id
-        : (
-            await request(app)
-              .get("/api/payslips?year=2026")
-              .set("Authorization", `Bearer ${token}`)
-          ).body.payslips.find(
-            (p: { referenceMonth: number }) => p.referenceMonth === 9,
-          ).id;
+      existente?.id ??
+      (
+        await prisma.payslip.create({
+          data: { ...chave, storagePath: "teste/holerite-09.pdf", fileName: "holerite-09.pdf", publishedById: userId },
+        })
+      ).id;
 
-    const q = await request(app)
-      .post(`/api/payslips/${payslipId}/questions`)
-      .set("Authorization", `Bearer ${token}`)
-      .send({ body: "Por que o desconto de VT aumentou?" });
-    expect(q.status).toBe(201);
+    try {
+      const q = await request(app)
+        .post(`/api/payslips/${payslipId}/questions`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({ body: "Por que o desconto de VT aumentou?" });
+      expect(q.status).toBe(201);
 
-    const a = await request(app)
-      .post(
-        `/api/payslips/${payslipId}/questions/${q.body.question.id}/answer`,
-      )
-      .set("Authorization", `Bearer ${token}`)
-      .send({ answer: "Reajuste da tabela municipal." });
-    expect(a.status).toBe(200);
-    expect(a.body.question.answeredAt).toBeTruthy();
+      const a = await request(app)
+        .post(`/api/payslips/${payslipId}/questions/${q.body.question.id}/answer`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({ answer: "Reajuste da tabela municipal." });
+      expect(a.status).toBe(403);
+      const guardada = await prisma.payslipQuestion.findUnique({ where: { id: q.body.question.id } });
+      expect(guardada?.answer).toBeNull();
+    } finally {
+      if (!existente) {
+        await prisma.payslipQuestion.deleteMany({ where: { payslipId } });
+        await prisma.payslip.delete({ where: { id: payslipId } });
+      }
+    }
   });
 
   it("submits and reviews medical certificate", async () => {
