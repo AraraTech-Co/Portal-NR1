@@ -44,6 +44,8 @@ const MODULO_POR_ROTA: Record<string, string> = {
   /* Feriados do prazo da denúncia, no Canal e comitê. [C4-11] */
   feriados: "conta",
   configuracoes: "configuracoes",
+  /* Gerador de escalas: módulo de plano, o sino confere também o contrato. [5x2-4B] */
+  escalas: "ferramenta_escala",
 };
 
 /** Nulo quando a tela não pertence a módulo nenhum (o Início, por exemplo). */

@@ -2,36 +2,45 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   criarEscala,
+  fetchAcessoAsEscalas,
   fetchCandidatos,
   fetchEscalas,
   fetchPadroesDeEscala,
+  type AcessoAsEscalas,
   type EscalaNaLista,
   type PadraoDeEscala,
   type PessoaCandidata,
 } from "@/api/ferramenta-escala";
-import { fetchEstablishments, fetchSectors, type Establishment, type Sector } from "@/api/operation";
+import { fetchSectors, type Sector } from "@/api/operation";
 import { Button } from "@/components/Button";
 import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
-import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
 import { AprendaComoFazer } from "@/components/AprendaComoFazer";
 import { AVISO_DE_APOIO, DESCRICAO_DO_5X2, NOME_DO_5X2, OPCAO_5X2, descricaoDoPadrao, mesPorExtenso, proximoMes } from "@/lib/escala";
-import { useModuleAccess } from "@/lib/module-access";
+import { ChipDaSituacao } from "./EscalaCaminho";
+import { PadroesERegras } from "./EscalaCobertura";
 import "@/components/data-table.css";
 import "./escala.css";
 
 /**
  * Gerador de escalas (ferramentas de RH, fase 2): as escalas por mês e a
  * criação de uma nova, por filial e setor opcional. A escala nasce em
- * rascunho, já com feriados e afastamentos aprovados. [F2]
+ * rascunho, já com feriados e afastamentos aprovados. Cada um vê as lojas que
+ * o servidor diz que são dele. [F2] [5x2-4B]
  */
 export function EscalasPage() {
-  const { canWrite } = useModuleAccess("ferramenta_escala");
+  const [acesso, setAcesso] = useState<AcessoAsEscalas | null>(null);
   const [mes, setMes] = useState(proximoMes());
   const [escalas, setEscalas] = useState<EscalaNaLista[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchAcessoAsEscalas()
+      .then(setAcesso)
+      .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar as suas lojas."));
+  }, []);
 
   useEffect(() => {
     setEscalas(null);
@@ -46,72 +55,77 @@ export function EscalasPage() {
       <PageHeader title="Gerador de escalas" description="A escala do mês por filial, com folgas, feriados e afastamentos." />
       <p className="escala-aviso">{AVISO_DE_APOIO}</p>
       <AprendaComoFazer tela="escalas" />
-      <div className="form-actions">
-        <Link className="btn btn-secondary" to="/escalas/configuracao">
-          Padrões e regras
-        </Link>
-      </div>
-
-      {canWrite && <NovaEscala />}
-
-      <section className="form-section">
-        <div className="escala-cabeca">
-          <h2>Escalas de {mes ? mesPorExtenso(mes) : "todos os meses"}</h2>
-          <label className="form-field escala-campo-curto">
-            Mês
-            <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
-          </label>
+      {acesso?.regras && (
+        <div className="form-actions">
+          <Link className="btn btn-secondary" to="/escalas/configuracao">
+            Padrões e regras
+          </Link>
         </div>
-        {erro && (
-          <p className="form-error" role="alert">
-            {erro}
-          </p>
-        )}
-        {!escalas && !erro && <LoadingState label="Carregando…" />}
-        {escalas && escalas.length === 0 && <EmptyState title="Nenhuma escala neste mês" description="Monte uma escala nova acima." />}
-        {escalas && escalas.length > 0 && (
-          <div className="data-table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Filial</th>
-                  <th>Setor</th>
-                  <th>Mês</th>
-                  <th>Padrão</th>
-                  <th>Pessoas</th>
-                  <th>Situação</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {escalas.map((e) => (
-                  <tr key={e.id}>
-                    <td>{e.filial.name}</td>
-                    <td>{e.setor?.name ?? "Filial inteira"}</td>
-                    <td>{mesPorExtenso(e.mes)}</td>
-                    <td>{e.padrao}</td>
-                    <td>{e.pessoas}</td>
-                    <td>{e.situacao === "PUBLISHED" ? <Chip tone="success">Publicada</Chip> : <Chip tone="info">Rascunho</Chip>}</td>
-                    <td>
-                      <Link to={`/escalas/${encodeURIComponent(e.id)}`}>Abrir</Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      )}
+
+      {acesso?.sem_loja && <EmptyState title="Nenhuma loja atribuída a você" description="As escalas aparecem por loja. Peça ao RH para atribuir a sua." />}
+      {acesso?.montar && !acesso.sem_loja && <NovaEscala lojas={acesso.lojas} regras={acesso.regras} />}
+
+      {!acesso?.sem_loja && (
+        <section className="form-section">
+          <div className="escala-cabeca">
+            <h2>Escalas de {mes ? mesPorExtenso(mes) : "todos os meses"}</h2>
+            <label className="form-field escala-campo-curto">
+              Mês
+              <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
+            </label>
           </div>
-        )}
-      </section>
+          {erro && (
+            <p className="form-error" role="alert">
+              {erro}
+            </p>
+          )}
+          {!escalas && !erro && <LoadingState label="Carregando…" />}
+          {escalas && escalas.length === 0 && <EmptyState title="Nenhuma escala neste mês" description={acesso?.montar ? "Monte uma escala nova acima." : acesso?.acompanhar ? undefined : "Aqui aparecem só as escalas publicadas."} />}
+          {escalas && escalas.length > 0 && (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Filial</th>
+                    <th>Setor</th>
+                    <th>Mês</th>
+                    <th>Padrão</th>
+                    <th>Pessoas</th>
+                    <th>Situação</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {escalas.map((e) => (
+                    <tr key={e.id}>
+                      <td>{e.filial.name}</td>
+                      <td>{e.setor?.name ?? "Filial inteira"}</td>
+                      <td>{mesPorExtenso(e.mes)}</td>
+                      <td>{e.padrao}</td>
+                      <td>{e.pessoas}</td>
+                      <td><ChipDaSituacao situacao={e.situacao} /></td>
+                      <td>
+                        <Link to={`/escalas/${encodeURIComponent(e.id)}`}>Abrir</Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }
 
-function NovaEscala() {
+function NovaEscala({ lojas, regras }: { lojas: AcessoAsEscalas["lojas"]; regras: boolean }) {
   const navigate = useNavigate();
-  const [filiais, setFiliais] = useState<Establishment[]>([]);
   const [setores, setSetores] = useState<Sector[]>([]);
   const [padroes, setPadroes] = useState<PadraoDeEscala[] | null>(null);
-  const [filial, setFilial] = useState("");
+  /* Com uma loja só, ela já vem escolhida. [5x2-4B] */
+  const [filial, setFilial] = useState(lojas.length === 1 ? lojas[0].id : "");
   const [setor, setSetor] = useState("");
   const [mes, setMes] = useState(proximoMes());
   const [padrao, setPadrao] = useState("");
@@ -131,9 +145,6 @@ function NovaEscala() {
   };
 
   useEffect(() => {
-    fetchEstablishments()
-      .then((r) => setFiliais(r.establishments.filter((e) => !e.archivedAt)))
-      .catch(() => setFiliais([]));
     fetchPadroesDeEscala()
       .then((r) => setPadroes(r.padroes.filter((p) => p.ativo)))
       .catch(() => setPadroes([]));
@@ -202,7 +213,7 @@ function NovaEscala() {
           <RotuloDoCampo ajuda={ajuda.filial}>Filial</RotuloDoCampo>
           <select value={filial} {...ajuda.filial.campo} onChange={(e) => setFilial(e.target.value)}>
             <option value="">— escolha —</option>
-            {filiais.map((f) => (
+            {lojas.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
               </option>
@@ -237,7 +248,7 @@ function NovaEscala() {
           {escolhido && <span className="muted">{descricaoDoPadrao(escolhido)}</span>}
           {pela5x2 && (
             <span className="muted">
-              {DESCRICAO_DO_5X2}. O cadastro fica em <Link to="/escalas/configuracao">Padrões e regras</Link>.
+              {DESCRICAO_DO_5X2}. O cadastro fica em <PadroesERegras abre={regras} />.
             </span>
           )}
         </label>

@@ -4,9 +4,11 @@ import {
   atualizarPadraoDeEscala,
   criarPadraoDeEscala,
   criarPadroesIniciais,
+  fetchAcessoAsEscalas,
   fetchPadroesDeEscala,
   fetchRegrasDaEscala,
   gravarRegrasDaEscala,
+  type AcessoAsEscalas,
   type CorpoDoPadrao,
   type PadraoDeEscala,
   type RegrasDaEscala,
@@ -15,6 +17,7 @@ import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Dialog } from "@/components/Dialog";
+import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
 import { Cadastro5x2, Jornada5x2 } from "./EscalaCadastro5x2";
@@ -48,6 +51,38 @@ import "./escala.css";
  * janela; o ciclo é montado em quadradinhos e as horas vão em 08:00. [U1]
  */
 export function EscalasConfiguracaoPage() {
+  const [acesso, setAcesso] = useState<AcessoAsEscalas | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    fetchAcessoAsEscalas()
+      .then(setAcesso)
+      .catch((e) => setErro(e instanceof Error ? e.message : "Falha ao carregar."));
+  }, []);
+  if (erro) {
+    return (
+      <p className="form-error" role="alert">
+        {erro}
+      </p>
+    );
+  }
+  if (!acesso) return <LoadingState label="Carregando…" />;
+  if (!acesso.regras) {
+    return (
+      <div className="escala-pagina">
+        <PageHeader title="Padrões e regras da escala" />
+        <EmptyState title="Esta tela é do RH" description="Só Master, Dono e RH abrem os padrões e as regras da escala." />
+        <div className="form-actions">
+          <Link className="btn btn-secondary" to="/escalas">
+            Voltar às escalas
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  return <Configuracao />;
+}
+
+function Configuracao() {
   const { canWrite } = useModuleAccess("ferramenta_escala");
   const [padroes, setPadroes] = useState<PadraoDeEscala[] | null>(null);
   const [editando, setEditando] = useState<PadraoDeEscala | "novo" | null>(null);

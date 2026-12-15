@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import custo from "../../controller/FerramentaCustoController";
 import rescisao from "../../controller/FerramentaRescisaoController";
 import desligamento from "../../controller/FerramentaDesligamentoController";
@@ -8,6 +8,7 @@ import cobertura from "../../controller/FerramentaCoberturaController";
 import contrato from "../../controller/FerramentaContratoController";
 import trilha from "../../controller/FerramentaTrilhaController";
 import { verifyModule } from "../../model/lib/Auth";
+import { exigirNaEscala, type PoderNaEscala } from "../../helper/escala-papeis";
 
 /**
  * Ferramentas de RH, vendidas à parte. Toda rota daqui usa verifyModule com
@@ -19,8 +20,17 @@ const custoLer = verifyModule("ferramenta_custo", "read");
 const custoGravar = verifyModule("ferramenta_custo", "write");
 const deslLer = verifyModule("ferramenta_desligamento", "read");
 const deslGravar = verifyModule("ferramenta_desligamento", "write");
-const escLer = verifyModule("ferramenta_escala", "read");
-const escGravar = verifyModule("ferramenta_escala", "write");
+/* Na escala, ler e gravar não bastam: cada rota diz o poder que pede, conferido depois do papel e do contrato. [5x2-4B] */
+function naEscala(nivel: "read" | "write", poder: PoderNaEscala): RequestHandler {
+  const modulo = verifyModule("ferramenta_escala", nivel);
+  const guarda = exigirNaEscala(poder);
+  return (req, res, next) => modulo(req, res, () => guarda(req, res, next));
+}
+const escPublicada = naEscala("read", "LER_PUBLICADA");
+const escAcompanhar = naEscala("read", "ACOMPANHAR");
+const escMontar = naEscala("write", "MONTAR");
+const escAprovar = naEscala("write", "APROVAR");
+const escRegras = naEscala("write", "REGRAS");
 const ctrLer = verifyModule("ferramenta_contrato", "read");
 const ctrGravar = verifyModule("ferramenta_contrato", "write");
 const trlLer = verifyModule("ferramenta_trilha", "read");
@@ -56,48 +66,53 @@ router.post(`${D}/checklists/:id/cancelar`, deslGravar, (req, res) => desligamen
 
 /* Gerador de escalas. "iniciais" antes de ":id". [F2] */
 const E = "/api/ferramentas/escala";
-router.get(`${E}/padroes`, escLer, (req, res) => escala.listarPadroes(req, res));
-router.post(`${E}/padroes`, escGravar, (req, res) => escala.criarPadrao(req, res));
-router.post(`${E}/padroes/iniciais`, escGravar, (req, res) => escala.criarPadroesIniciais(req, res));
-router.patch(`${E}/padroes/:id`, escGravar, (req, res) => escala.atualizarPadrao(req, res));
-router.get(`${E}/regras`, escLer, (req, res) => escala.lerRegras(req, res));
-router.put(`${E}/regras`, escGravar, (req, res) => escala.gravarRegras(req, res));
-router.get(`${E}/pessoas`, escLer, (req, res) => escala.pessoas(req, res));
-router.get(`${E}/escalas`, escLer, (req, res) => escala.listarEscalas(req, res));
-router.post(`${E}/escalas`, escGravar, (req, res) => escala.criarEscala(req, res));
-router.get(`${E}/escalas/:id`, escLer, (req, res) => escala.verEscala(req, res));
-router.post(`${E}/escalas/:id/gerar-de-novo`, escGravar, (req, res) => escala.gerarDeNovo(req, res));
-router.patch(`${E}/escalas/:id/celulas`, escGravar, (req, res) => escala.editarCelulas(req, res));
-router.post(`${E}/escalas/:id/pessoas`, escGravar, (req, res) => escala.incluirPessoa(req, res));
-router.delete(`${E}/escalas/:id/pessoas/:pessoa`, escGravar, (req, res) => escala.tirarPessoa(req, res));
-router.delete(`${E}/escalas/:id`, escGravar, (req, res) => escala.excluirEscala(req, res));
-/* Publicar, voltar para rascunho e duplicar. [F2-2] */
-router.get(`${E}/escalas/:id/conferencia`, escLer, (req, res) => escala.conferencia(req, res));
-router.get(`${E}/escalas/:id/versoes`, escLer, (req, res) => escala.versoes(req, res));
-router.get(`${E}/escalas/:id/versoes/:numero`, escLer, (req, res) => escala.verVersao(req, res));
-router.post(`${E}/escalas/:id/publicar`, escGravar, (req, res) => escala.publicar(req, res));
-router.post(`${E}/escalas/:id/rascunho`, escGravar, (req, res) => escala.voltarParaRascunho(req, res));
-router.post(`${E}/escalas/:id/duplicar`, escGravar, (req, res) => escala.duplicar(req, res));
+router.get(`${E}/padroes`, escMontar, (req, res) => escala.listarPadroes(req, res));
+router.post(`${E}/padroes`, escRegras, (req, res) => escala.criarPadrao(req, res));
+router.post(`${E}/padroes/iniciais`, escRegras, (req, res) => escala.criarPadroesIniciais(req, res));
+router.patch(`${E}/padroes/:id`, escRegras, (req, res) => escala.atualizarPadrao(req, res));
+router.get(`${E}/regras`, escRegras, (req, res) => escala.lerRegras(req, res));
+router.put(`${E}/regras`, escRegras, (req, res) => escala.gravarRegras(req, res));
+router.get(`${E}/pessoas`, escMontar, (req, res) => escala.pessoas(req, res));
+router.get(`${E}/acesso`, escPublicada, (req, res) => escala.acesso(req, res));
+router.get(`${E}/escalas`, escPublicada, (req, res) => escala.listarEscalas(req, res));
+router.post(`${E}/escalas`, escMontar, (req, res) => escala.criarEscala(req, res));
+router.get(`${E}/escalas/:id`, escPublicada, (req, res) => escala.verEscala(req, res));
+router.post(`${E}/escalas/:id/gerar-de-novo`, escMontar, (req, res) => escala.gerarDeNovo(req, res));
+router.patch(`${E}/escalas/:id/celulas`, escMontar, (req, res) => escala.editarCelulas(req, res));
+router.post(`${E}/escalas/:id/pessoas`, escMontar, (req, res) => escala.incluirPessoa(req, res));
+router.delete(`${E}/escalas/:id/pessoas/:pessoa`, escMontar, (req, res) => escala.tirarPessoa(req, res));
+router.delete(`${E}/escalas/:id`, escMontar, (req, res) => escala.excluirEscala(req, res));
+/* Enviar, aprovar, devolver, publicar, voltar para rascunho e duplicar. [F2-2] [5x2-4B] */
+router.get(`${E}/escalas/:id/conferencia`, escMontar, (req, res) => escala.conferencia(req, res));
+router.get(`${E}/escalas/:id/versoes`, escAcompanhar, (req, res) => escala.versoes(req, res));
+router.get(`${E}/escalas/:id/versoes/:numero`, escAcompanhar, (req, res) => escala.verVersao(req, res));
+router.post(`${E}/escalas/:id/enviar`, escMontar, (req, res) => escala.enviar(req, res));
+router.post(`${E}/escalas/:id/retirar-envio`, escMontar, (req, res) => escala.retirarEnvio(req, res));
+router.post(`${E}/escalas/:id/aprovar`, escAprovar, (req, res) => escala.aprovar(req, res));
+router.post(`${E}/escalas/:id/devolver`, escAprovar, (req, res) => escala.devolver(req, res));
+router.post(`${E}/escalas/:id/publicar`, escAprovar, (req, res) => escala.publicar(req, res));
+router.post(`${E}/escalas/:id/rascunho`, escAprovar, (req, res) => escala.voltarParaRascunho(req, res));
+router.post(`${E}/escalas/:id/duplicar`, escMontar, (req, res) => escala.duplicar(req, res));
 
 /* Escala 5x2, cadastro: turnos da loja, folga por função, ficha e jornada. [5x2-1] */
-router.get(`${E}/turnos`, escLer, (req, res) => escala5x2.listarTurnos(req, res));
-router.post(`${E}/turnos`, escGravar, (req, res) => escala5x2.criarTurno(req, res));
-router.post(`${E}/turnos/referencia`, escGravar, (req, res) => escala5x2.criarTurnosDeReferencia(req, res));
-router.patch(`${E}/turnos/:id`, escGravar, (req, res) => escala5x2.atualizarTurno(req, res));
-router.get(`${E}/folgas`, escLer, (req, res) => escala5x2.listarRegrasDeFolga(req, res));
-router.put(`${E}/folgas/:funcao`, escGravar, (req, res) => escala5x2.gravarRegraDeFolga(req, res));
-router.delete(`${E}/folgas/:funcao`, escGravar, (req, res) => escala5x2.removerRegraDeFolga(req, res));
-router.get(`${E}/fichas`, escLer, (req, res) => escala5x2.listarFichas(req, res));
-router.put(`${E}/fichas/:pessoa`, escGravar, (req, res) => escala5x2.gravarFicha(req, res));
-router.get(`${E}/jornada`, escLer, (req, res) => escala5x2.lerJornada(req, res));
-router.put(`${E}/jornada`, escGravar, (req, res) => escala5x2.gravarJornada(req, res));
+router.get(`${E}/turnos`, escRegras, (req, res) => escala5x2.listarTurnos(req, res));
+router.post(`${E}/turnos`, escRegras, (req, res) => escala5x2.criarTurno(req, res));
+router.post(`${E}/turnos/referencia`, escRegras, (req, res) => escala5x2.criarTurnosDeReferencia(req, res));
+router.patch(`${E}/turnos/:id`, escRegras, (req, res) => escala5x2.atualizarTurno(req, res));
+router.get(`${E}/folgas`, escRegras, (req, res) => escala5x2.listarRegrasDeFolga(req, res));
+router.put(`${E}/folgas/:funcao`, escRegras, (req, res) => escala5x2.gravarRegraDeFolga(req, res));
+router.delete(`${E}/folgas/:funcao`, escRegras, (req, res) => escala5x2.removerRegraDeFolga(req, res));
+router.get(`${E}/fichas`, escRegras, (req, res) => escala5x2.listarFichas(req, res));
+router.put(`${E}/fichas/:pessoa`, escRegras, (req, res) => escala5x2.gravarFicha(req, res));
+router.get(`${E}/jornada`, escRegras, (req, res) => escala5x2.lerJornada(req, res));
+router.put(`${E}/jornada`, escRegras, (req, res) => escala5x2.gravarJornada(req, res));
 
 /* Cobertura da loja: faixas, mínimos por função e a conta do mês. [5x2-3] */
-router.get(`${E}/cobertura`, escLer, (req, res) => cobertura.ler(req, res));
-router.post(`${E}/cobertura/faixas`, escGravar, (req, res) => cobertura.criarFaixa(req, res));
-router.patch(`${E}/cobertura/faixas/:id`, escGravar, (req, res) => cobertura.atualizarFaixa(req, res));
-router.patch(`${E}/cobertura/minimos`, escGravar, (req, res) => cobertura.gravarMinimos(req, res));
-router.get(`${E}/escalas/:id/cobertura`, escLer, (req, res) => cobertura.daEscala(req, res));
+router.get(`${E}/cobertura`, escRegras, (req, res) => cobertura.ler(req, res));
+router.post(`${E}/cobertura/faixas`, escRegras, (req, res) => cobertura.criarFaixa(req, res));
+router.patch(`${E}/cobertura/faixas/:id`, escRegras, (req, res) => cobertura.atualizarFaixa(req, res));
+router.patch(`${E}/cobertura/minimos`, escRegras, (req, res) => cobertura.gravarMinimos(req, res));
+router.get(`${E}/escalas/:id/cobertura`, escAcompanhar, (req, res) => cobertura.daEscala(req, res));
 
 /* Contrato e regimento. "modelos-base" antes de ":id". [F3] */
 const C = "/api/ferramentas/contrato";

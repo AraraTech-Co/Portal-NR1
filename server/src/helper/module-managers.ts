@@ -77,3 +77,24 @@ export async function usersWhoManageRewards(
     )
     .map((m) => m.userId);
 }
+
+/**
+ * Quem é avisado da escala enviada para aprovação: o RH; sem RH na empresa, o
+ * Dono. Master, Dono e RH aprovam, mas o aviso vai a quem cuida disso no dia a
+ * dia. [5x2-4B]
+ */
+export async function usersWhoReviewSchedules(
+  organizationId: string,
+  now = new Date(),
+): Promise<string[]> {
+  const membros = await prisma.membership.findMany({
+    where: { organizationId, suspendedAt: null, user: { active: true } },
+    select: { userId: true, role: true, accessExpiresAt: true },
+  });
+  const com = (papel: string) =>
+    membros
+      .filter((m) => !accessEnded(m.accessExpiresAt, now) && effectivePermission(m.role) === papel)
+      .map((m) => m.userId);
+  const rh = com("rh");
+  return rh.length > 0 ? rh : com("owner");
+}

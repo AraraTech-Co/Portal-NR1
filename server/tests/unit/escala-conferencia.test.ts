@@ -140,7 +140,7 @@ describe("o que impede e o que libera [5x2-4A]", () => {
 
   it("o rascunho que ficou de fora vira aviso, e não entra na assinatura", () => {
     const c = conferir({ rascunhos: [{ nome: "Caixa", comResponsavel: true }, { nome: "Loja", comResponsavel: false }] });
-    expect(c.avisos).toEqual(["Só contam esta escala e as já publicadas da loja. Em rascunho neste mês: Caixa (tem quem responda pela loja) e Loja. Se uma delas completa a loja, publique-a antes."]);
+    expect(c.avisos).toEqual(["Só contam esta escala e as já publicadas da loja. Ainda não publicadas neste mês: Caixa (tem quem responda pela loja) e Loja. Se uma delas completa a loja, publique-a antes."]);
     expect(c.assinatura).toBe(conferir().assinatura);
   });
 });
@@ -194,6 +194,9 @@ describe("textos e botão [5x2-4A]", () => {
     expect(podePublicar(c(grupo, grupo), "um motivo bem escrito")).toBe(false);
     expect(podePublicar(c([], grupo), "  nove let  ")).toBe(false);
     expect(podePublicar(c([], grupo), "dez letras")).toBe(true);
+    // Aprovada com a mesma lista: o motivo já foi dado. O que impede, continua impedindo. [5x2-4B]
+    expect(podePublicar(c([], grupo), "", "o motivo da aprovação")).toBe(true);
+    expect(podePublicar(c(grupo, grupo), "", "o motivo da aprovação")).toBe(false);
     expect(conferenciaDaRecusa({ message: "x" })).toBeNull();
     expect(conferenciaDaRecusa({ conferencia: c([], grupo) })).toEqual(c([], grupo));
     expect([limiteEmHoras(null), limiteEmHoras(660), limiteEmHoras(665)]).toEqual(["sem limite", "11h", "11h05"]);

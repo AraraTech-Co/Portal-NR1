@@ -426,7 +426,7 @@ export type CoberturaDaLoja = Awaited<ReturnType<typeof coberturaDaLoja>>;
 /**
  * A conferência da publicação e o conteúdo da versão, da mesma leitura: o que
  * foi conferido é o que fica guardado. A cobertura conta só esta escala e as
- * já publicadas da loja; os rascunhos que ficaram de fora vão num aviso. [5x2-4A]
+ * já publicadas da loja; as que ficaram de fora vão num aviso. [5x2-4A]
  */
 export async function conferirParaPublicar(db: Db, e: EscalaParaAvaliar & { sectorId: string | null; worksHolidays: boolean }, membros: Membro[]) {
   const filial = await db.establishment.findUniqueOrThrow({ where: { id: e.establishmentId }, select: { id: true, name: true } });
@@ -435,7 +435,7 @@ export async function conferirParaPublicar(db: Db, e: EscalaParaAvaliar & { sect
   const loja = await coberturaDaLoja(db, { organizationId: e.organizationId, filial, mes: e.month, soEstaEAsPublicadas: e.id });
   const ausencias = await afastamentosAprovados(db, e.organizationId, e.month, membros.map((m) => ({ id: m.profileId, userId: m.userId })));
   const rascunhos = await db.schedule.findMany({
-    where: { organizationId: e.organizationId, establishmentId: filial.id, month: e.month, status: "DRAFT", id: { not: e.id } },
+    where: { organizationId: e.organizationId, establishmentId: filial.id, month: e.month, status: { not: "PUBLISHED" }, id: { not: e.id } },
     orderBy: { createdAt: "asc" },
     select: { sector: { select: { name: true } }, members: { where: { profile: { fichaDeEscala: { leadsStoreId: filial.id } } }, select: { profileId: true }, take: 1 } },
   });

@@ -35,7 +35,21 @@ export type RegrasDaEscala = {
 
 export type PessoaCandidata = { id: string; nome: string; funcao: string | null; admitido_em: string | null };
 
-export type SituacaoDaEscala = "DRAFT" | "PUBLISHED";
+/** Rascunho, enviada, aprovada e publicada. [5x2-4B] */
+export type SituacaoDaEscala = "DRAFT" | "IN_REVIEW" | "APPROVED" | "PUBLISHED";
+
+/** O que o papel pode fazer com esta escala, na situação dela. Quem decide é o servidor. [5x2-4B] */
+export type PassosDaEscala = Record<"editar" | "enviar" | "retirar" | "aprovar" | "devolver" | "publicar" | "voltar" | "duplicar" | "acompanhar" | "regras", boolean>;
+
+/** O que o papel faz no gerador e em que lojas. [5x2-4B] */
+export type AcessoAsEscalas = {
+  montar: boolean;
+  acompanhar: boolean;
+  aprovar: boolean;
+  regras: boolean;
+  lojas: { id: string; name: string }[];
+  sem_loja: boolean;
+};
 
 export type EscalaNaLista = {
   id: string;
@@ -124,6 +138,13 @@ export type Escala = {
   nao_conferido: { limites: string[]; sem_carga: string[] };
   /** Quantas vezes já foi publicada. Com versão guardada, a escala não é excluída. [5x2-4A] */
   versoes: number;
+  pode: PassosDaEscala;
+  /** Ausente para quem só lê a publicada. [5x2-4B] */
+  caminho?: {
+    envio: { em: string; por: string | null } | null;
+    aprovacao: { em: string | null; por: string | null; justificativa: string | null } | null;
+    devolucao: { em: string | null; por: string | null; motivo: string } | null;
+  };
 };
 
 /** Um tipo de ponto da conferência, com cada ocorrência. [5x2-4A] */
@@ -159,7 +180,7 @@ export type ConteudoDaVersao = {
 };
 
 /** A versão de impressão: só da publicada, sem observação, sem tipo de afastamento, sem resumo nem alertas. [P2] */
-export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas" | "nao_conferido" | "versoes">;
+export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas" | "nao_conferido" | "versoes" | "pode" | "caminho">;
 
 export type CelulaEditada = { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; almoco?: string | null; observacao: string | null };
 
@@ -180,6 +201,7 @@ export const gravarRegrasDaEscala = (r: Omit<RegrasDaEscala, "nome">) => request
 export const fetchCandidatos = (filial: string, setor: string | null) =>
   request<{ pessoas: PessoaCandidata[] }>(`${E}/pessoas?filial=${id(filial)}${setor ? `&setor=${id(setor)}` : ""}`);
 
+export const fetchAcessoAsEscalas = () => request<AcessoAsEscalas>(`${E}/acesso`);
 export const fetchEscalas = (mes?: string) => request<{ escalas: EscalaNaLista[] }>(`${E}/escalas${mes ? `?mes=${id(mes)}` : ""}`);
 export const criarEscala = (corpo: {
   filial: string;
@@ -199,7 +221,12 @@ export const editarCelulas = (escala: string, celulas: CelulaEditada[]) =>
   request<{ celulas: number }>(`${E}/escalas/${id(escala)}/celulas`, json("PATCH", { celulas }));
 export const fetchEscalaParaImprimir = (escala: string) =>
   request<{ escala: EscalaParaImprimir }>(`${E}/escalas/${id(escala)}?para=impressao`);
-export const fetchConferencia = (escala: string) => request<{ conferencia: Conferencia }>(`${E}/escalas/${id(escala)}/conferencia`);
+export const fetchConferencia = (escala: string) => request<{ conferencia: Conferencia; justificativa_aprovada: string | null }>(`${E}/escalas/${id(escala)}/conferencia`);
+export const enviarEscala = (escala: string) => request<{ situacao: "IN_REVIEW" }>(`${E}/escalas/${id(escala)}/enviar`, json("POST", {}));
+export const retirarEnvioDaEscala = (escala: string) => request<{ situacao: "DRAFT" }>(`${E}/escalas/${id(escala)}/retirar-envio`, json("POST", {}));
+export const devolverEscala = (escala: string, motivo: string) => request<{ situacao: "DRAFT" }>(`${E}/escalas/${id(escala)}/devolver`, json("POST", { motivo }));
+export const aprovarEscala = (escala: string, corpo: { justificativa: string | null; assinatura: string }) =>
+  request<{ situacao: "APPROVED" }>(`${E}/escalas/${id(escala)}/aprovar`, json("POST", corpo));
 /** A assinatura é a da lista que está na tela: se ela mudou, o servidor recusa e devolve a nova. [5x2-4A] */
 export const publicarEscala = (escala: string, corpo: { mural: boolean; justificativa: string | null; assinatura: string }) =>
   request<{ situacao: "PUBLISHED"; aviso: string | null; avisados: number; versao: number }>(`${E}/escalas/${id(escala)}/publicar`, json("POST", corpo));

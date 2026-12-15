@@ -6,6 +6,7 @@ import { Recusa } from "../helper/checklist-de-desligamento";
 import { diaTexto, diasDoMes, lerDia } from "../helper/escala";
 import { CHAVES_DA_FAIXA, MAX_FAIXAS, MAX_FUNCOES, validarFaixa, validarMinimos } from "../helper/escala-5x2";
 import { FUNCAO, arquivada, coberturaDaLoja, repetidas } from "../helper/escala-dados";
+import { alcanceDe, escalasDoAlcance } from "../helper/escala-papeis";
 import { Erro, ator, fail, filialDa } from "./FerramentaEscala5x2Controller";
 
 /**
@@ -203,9 +204,9 @@ class FerramentaCoberturaController {
    */
   async daEscala(req: Request, res: Response) {
     try {
-      const a = ator(req);
+      const alcance = await alcanceDe(req);
       const e = await prisma.schedule.findFirst({
-        where: { id: req.params.id, organizationId: a.organizationId },
+        where: { AND: [{ id: req.params.id }, escalasDoAlcance(alcance)] },
         select: { month: true, establishment: { select: { id: true, name: true } } },
       });
       if (!e) throw new Erro(404, "Escala não encontrada.");
@@ -213,7 +214,7 @@ class FerramentaCoberturaController {
       const pedido = req.query.dia === undefined ? null : lerDia(req.query.dia);
       if (req.query.dia !== undefined && (!pedido || !dias.some((d) => d.getTime() === pedido.getTime()))) throw new Recusa("Dia inválido: use um dia do mês da escala.");
 
-      const loja = await coberturaDaLoja(prisma, { organizationId: a.organizationId, filial: e.establishment, mes: e.month });
+      const loja = await coberturaDaLoja(prisma, { organizationId: alcance.organizationId, filial: e.establishment, mes: e.month });
       if (pedido) {
         return void res.json({
           dia: diaTexto(pedido),

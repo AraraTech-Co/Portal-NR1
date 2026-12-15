@@ -593,17 +593,18 @@ describe("trava [F2]", () => {
 });
 
 describe("quem lê a grade [F2]", () => {
-  it("um papel com leitura em ferramenta_escala vê a grade com o tipo do afastamento; não grava", async () => {
+  it("a matriz sozinha não abre: o papel sem poder na escala fica de fora; a gestão central vê o tipo do afastamento", async () => {
     const p = await padrao();
     const id = await escala({ filial: m.f1, setor: m.s1, padrao: p, pessoas: [{ id: m.p1 }] });
     expect((await api.get(`/escalas/${id}`, "sst")).status).toBe(403);
     expect((await api.get(`/escalas/${id}`, "colaborador")).status).toBe(403);
-    // Hoje só Master, Dono e RH leem. Enquanto o teste roda, o SST ganha leitura na matriz que a guarda consulta.
+    // Enquanto o teste roda, o SST ganha escrita na matriz que a guarda consulta: ainda falta o poder na escala. [5x2-4B]
     const linha = (matriz as Record<string, Record<string, string>>).sst;
     expect(linha[MODULO]).toBe("none");
     try {
-      linha[MODULO] = "read";
-      const e = await ver(id, "sst");
+      linha[MODULO] = "write";
+      expect((await api.get(`/escalas/${id}`, "sst")).status).toBe(403);
+      const e = await ver(id, "rh");
       expect(e.celulas.filter((c) => c.tipo === "LEAVE").map((c) => c.afastamento)).toEqual(["Férias", "Férias", "Férias"]);
       expect((await api.patch(`/escalas/${id}/celulas`, { celulas: [{ pessoa: m.p1, dia: "2027-03-01", tipo: "OFF" }] }, "sst")).status).toBe(403);
       expect((await api.del(`/escalas/${id}`, "sst")).status).toBe(403);

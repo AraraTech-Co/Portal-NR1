@@ -2010,6 +2010,12 @@ enum NotificationKind {
   /// Documento do RH publicado para a pessoa, a filial dela ou a empresa.
   /// [Item 10, 13/11]
   HR_DOCUMENT_PUBLISHED
+  /// Escala enviada para aprovação, para quem aprova. [5x2-4B]
+  SCHEDULE_SUBMITTED
+  /// A escala enviada voltou com um motivo, para quem enviou. [5x2-4B]
+  SCHEDULE_RETURNED
+  /// A escala enviada foi publicada, para quem enviou. [5x2-4B]
+  SCHEDULE_PUBLISHED
 }
 
 model Notification {
@@ -3207,6 +3213,10 @@ enum ScheduleDayType {
 enum ScheduleStatus {
   DRAFT
   PUBLISHED
+  /// Enviada pelo gerente, à espera de quem aprova. Ninguém muda a grade. [5x2-4B]
+  IN_REVIEW
+  /// Aprovada e ainda não publicada. [5x2-4B]
+  APPROVED
 }
 
 model ShiftPattern {
@@ -3276,6 +3286,18 @@ model Schedule {
   publishedById   String?
   /// O aviso ativo desta publicação no mural; nulo depois de voltar a rascunho.
   announcementId  String?
+  /// O último envio para aprovação; fica depois de publicada, para avisar quem enviou. [5x2-4B]
+  submittedAt     DateTime?
+  submittedById   String?
+  /// Quem aprovou, com o motivo e a assinatura da lista que liberou. [5x2-4B]
+  approvedAt      DateTime?
+  approvedById    String?
+  approvalJustification String?
+  approvalSignature     String?
+  /// A última devolução; some no próximo envio. [5x2-4B]
+  returnedAt      DateTime?
+  returnedById    String?
+  returnReason    String?
 
   organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   establishment Establishment    @relation(fields: [establishmentId], references: [id], onDelete: Cascade)

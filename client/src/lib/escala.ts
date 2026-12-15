@@ -15,11 +15,11 @@ export const TIPOS: { id: TipoDeDia; rotulo: string; sigla: string }[] = [
 export const rotuloDoTipo = (t: TipoDeDia) => TIPOS.find((x) => x.id === t)?.rotulo ?? t;
 
 /** Na publicada, o afastamento é só "Ausente", sem o tipo. [E3] */
-export const rotuloNaLegenda = (t: TipoDeDia, publicada: boolean) => (publicada && t === "LEAVE" ? "Ausente" : rotuloDoTipo(t));
+export const rotuloNaLegenda = (t: TipoDeDia, semTipo: boolean) => (semTipo && t === "LEAVE" ? "Ausente" : rotuloDoTipo(t));
 
-/** O rótulo da célula: no rascunho, o tipo do afastamento lido do pedido; na publicada, "Ausente". [E3] */
-export function rotuloDaCelula(c: { tipo: TipoDeDia; afastamento?: string }, publicada: boolean): string {
-  if (c.tipo === "LEAVE") return publicada ? "Ausente" : (c.afastamento ?? rotuloDoTipo(c.tipo));
+/** O rótulo da célula: o tipo do afastamento lido do pedido ou, na publicada e para quem não o vê, "Ausente". [E3] [5x2-4B] */
+export function rotuloDaCelula(c: { tipo: TipoDeDia; afastamento?: string }, semTipo: boolean): string {
+  if (c.tipo === "LEAVE") return semTipo ? "Ausente" : (c.afastamento ?? rotuloDoTipo(c.tipo));
   return rotuloDoTipo(c.tipo);
 }
 export const siglaDoTipo = (t: TipoDeDia) => TIPOS.find((x) => x.id === t)?.sigla ?? "?";

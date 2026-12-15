@@ -555,14 +555,30 @@ export const MAX_JUSTIFICATIVA = 500;
  */
 export function validarPublicacao(raw: unknown): { mural: boolean; justificativa: string | null; assinatura: string | null } {
   if (!objeto(raw)) throw new Recusa("Corpo inválido.");
-  semCamposEstranhos(raw, ["mural", "justificativa", "assinatura"]);
-  if (typeof raw.mural !== "boolean") throw new Recusa("Diga se a escala vai para o mural.");
+  const { mural, ...resto } = raw;
+  if (typeof mural !== "boolean") throw new Recusa("Diga se a escala vai para o mural.");
+  return { mural, ...validarAprovacao(resto) };
+}
+
+/** Aprovar: o motivo e a assinatura da lista, quando há o que liberar. [5x2-4B] */
+export function validarAprovacao(raw: unknown): { justificativa: string | null; assinatura: string | null } {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, ["justificativa", "assinatura"]);
   const justificativa = texto(raw.justificativa, MAX_JUSTIFICATIVA, "A justificativa", false);
   if (justificativa !== null && justificativa.length < MIN_JUSTIFICATIVA) throw new Recusa(`A justificativa precisa de pelo menos ${MIN_JUSTIFICATIVA} caracteres.`);
   const assinatura = raw.assinatura ?? null;
   if (assinatura !== null && (typeof assinatura !== "string" || !/^[0-9a-f]{64}$/.test(assinatura))) throw new Recusa("Assinatura da lista inválida.");
   if (justificativa !== null && assinatura === null) throw new Recusa("A justificativa vale para uma lista: envie a assinatura dela.");
-  return { mural: raw.mural, justificativa, assinatura };
+  return { justificativa, assinatura };
+}
+
+/** Devolver: o motivo é obrigatório, do mesmo tamanho da justificativa. [5x2-4B] */
+export function validarDevolucao(raw: unknown): { motivo: string } {
+  if (!objeto(raw)) throw new Recusa("Corpo inválido.");
+  semCamposEstranhos(raw, ["motivo"]);
+  const motivo = texto(raw.motivo, MAX_JUSTIFICATIVA, "O motivo", false);
+  if (motivo === null || motivo.length < MIN_JUSTIFICATIVA) throw new Recusa(`Escreva o motivo da devolução, com pelo menos ${MIN_JUSTIFICATIVA} caracteres.`);
+  return { motivo };
 }
 
 /** Defasagem de cada pessoa: a informada, de 0 a tamanho − 1, ou i mod tamanho. */
