@@ -42,6 +42,10 @@ const PAPEIS: Record<string, string> = {
 const DEPOIS_DA_FOTO: Record<string, Record<string, string>> = {
   /* 10/12/2026: o RH lê e grava a Operação (#198). */
   rh: { operacao: "write" },
+  /* 15/12/2026: só o RH publica holerite; Dono, Master e ADM loja só leem (#218). [PL-1] */
+  master: { holerites: "read" },
+  owner: { holerites: "read" },
+  adm_loja: { holerites: "read" },
 };
 const fotoAntes = Object.fromEntries(
   Object.entries(antes as Record<string, Record<string, string>>).map(([papel, modulos]) => [
