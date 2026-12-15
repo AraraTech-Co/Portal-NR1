@@ -38,7 +38,8 @@ describe("auth API", () => {
     expect(res.body.user.role).toBe("OWNER");
     expect(res.body.user.account_role).toBeUndefined();
     expect(res.body.user.modules.conta).toBe("write");
-    expect(res.body.user.modules.holerites).toBe("write");
+    /* Só o RH publica holerite; o Dono acompanha a lista. [PL-1] */
+    expect(res.body.user.modules.holerites).toBe("read");
     expect(res.body.accounts).toHaveLength(1);
     expect(res.body.accounts[0].name).toBe("Conta Matriz");
   });

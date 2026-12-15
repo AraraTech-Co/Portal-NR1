@@ -52,6 +52,11 @@ function kindLabel(kind: string): string {
 export function PayslipsPage() {
   const { user } = useAuth();
   const { canWrite: isRh } = useModuleAccess("holerites");
+  /*
+    Só o RH publica e responde. O Dono e o Master acompanham a lista do que
+    foi publicado, que o servidor manda para eles. [PL-1]
+  */
+  const acompanha = !isRh && (user?.permission === "owner" || user?.permission === "master");
   const [rows, setRows] = useState<PayslipListItem[]>([]);
   const [openQs, setOpenQs] = useState<OpenPayslipQuestion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -276,7 +281,9 @@ export function PayslipsPage() {
         description={
           isRh
             ? "Publique e acompanhe se o colaborador abriu. Só o titular baixa o arquivo."
-            : "Consulte seus holerites e tire dúvidas com o RH."
+            : acompanha
+              ? "Acompanhe se o colaborador abriu. Quem publica e responde é o RH. Só o titular baixa o arquivo."
+              : "Consulte seus holerites e tire dúvidas com o RH."
         }
       />
 
@@ -506,7 +513,9 @@ export function PayslipsPage() {
           description={
             isRh
               ? "Use o formulário acima para publicar o primeiro."
-              : "Quando o RH publicar, seus holerites aparecem aqui."
+              : acompanha
+                ? "Quando o RH publicar, os holerites aparecem aqui."
+                : "Quando o RH publicar, seus holerites aparecem aqui."
           }
         />
       )}
@@ -534,7 +543,8 @@ export function PayslipsPage() {
         </section>
       )}
 
-      {!loading && !error && isRh && published.length > 0 && (
+      {/* A lista vem do servidor só para quem acompanha a equipe. [PL-1] */}
+      {!loading && !error && published.length > 0 && (
         <section className="form-section">
           <h2>Publicados na organização</h2>
           <p className="muted">
