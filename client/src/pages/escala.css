@@ -797,3 +797,42 @@ button.escala-celula:focus-visible {
     font-size: 0.75rem;
   }
 }
+
+/* Horário e almoço do dia na semana e na quinzena; almoço por turma no mês. [5x2-5C] */
+.escala-impressao .escala-impressao-horario {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 400;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.escala-impressao .escala-impressao-almoco {
+  white-space: normal;
+}
+.escala-impressao-almocos ul {
+  margin: 0.15rem 0 0;
+  padding-left: 1rem;
+  columns: 2;
+  column-gap: 2rem;
+}
+.escala-impressao-almocos li {
+  break-inside: avoid;
+  margin: 0.1rem 0;
+}
+@media print {
+  .escala-impressao .escala-impressao-horario {
+    font-size: 6.5pt;
+  }
+}
+@media (max-width: 640px) {
+  .escala-impressao-col-nome {
+    width: 7rem;
+  }
+  .escala-impressao .escala-impressao-horario {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .escala-impressao-almocos ul {
+    columns: 1;
+  }
+}

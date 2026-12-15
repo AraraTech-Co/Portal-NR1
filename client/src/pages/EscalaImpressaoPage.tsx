@@ -7,9 +7,22 @@ import { LoadingState } from "@/components/LoadingState";
 import { AVISO_DE_APOIO, INICIAL_DO_DIA, TIPOS, descricaoDoPadrao, horarioEspecial, mesPorExtenso, rotuloNaLegenda, siglaDoTipo } from "@/lib/escala";
 import { formatDay } from "@/lib/labels";
 import { agruparPorFuncao, filtrarPessoas, periodoPorExtenso } from "@/lib/escala-recorte";
+import { almocoDoDia, almocosPorTurma, linhasDoExcel, nomeDoExcel, trabalha } from "@/lib/escala-exportar";
+import { gerarXlsx } from "@/lib/xlsx";
 import { ControlesDoRecorte, MarcaDoTurno, avisoDaVizinha, colunasDoRecorte, turnoDaPessoa, useCoresDosTurnos, useRecorte, useVizinha } from "./EscalaRecorte";
 import "./document-view.css";
 import "./escala.css";
+
+function baixar(blob: Blob, nome: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 /**
  * A escala publicada impressa em A4 paisagem, para o quadro da filial. Usa só
@@ -18,6 +31,11 @@ import "./escala.css";
  * cabeçalho se repete em cada folha, com a data da publicação e o aviso de
  * modelo de apoio; um rodapé repetido o Chrome desenha por cima do que vem
  * depois da tabela na última folha. [F2-2] [E3] [P2]
+ *
+ * Sai da última versão publicada. Na semana e na quinzena, cada dia traz o
+ * horário e o almoço; no mês, o almoço vai numa tabela por turma, abaixo. O
+ * PDF é o "Salvar como PDF" da impressão; o Excel tem uma linha por pessoa e
+ * dia do recorte, com os mesmos filtros. [5x2-5C]
  */
 export function EscalaImpressaoPage() {
   const { id = "" } = useParams();
@@ -64,6 +82,13 @@ export function EscalaImpressaoPage() {
   const titulo = recorte.visao === "mes" ? `Escala de ${mesPorExtenso(escala.mes)}` : `Escala de ${periodoPorExtenso(dias)}`;
   const onde = [escala.filial.name, escala.setor ? `setor ${escala.setor.name}` : null].filter(Boolean).join(" · ");
   const largura = colunas.length + 1;
+  const porDia = recorte.visao !== "mes";
+  const turmas = porDia ? [] : almocosPorTurma(visiveis, escala.celulas, noRecorte);
+  const baixarExcel = () =>
+    baixar(
+      new Blob([gerarXlsx(linhasDoExcel(escala, visiveis, colunas), "Escala") as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+      nomeDoExcel(escala, dias),
+    );
 
   return (
     <div className="doc-view escala-impressao-pagina">
@@ -72,7 +97,10 @@ export function EscalaImpressaoPage() {
           ← Voltar à escala
         </Link>
         <Button type="button" onClick={() => window.print()}>
-          Imprimir
+          Imprimir ou salvar em PDF
+        </Button>
+        <Button type="button" variant="secondary" onClick={baixarExcel} disabled={visiveis.length === 0}>
+          Baixar Excel
         </Button>
         <ControlesDoRecorte mes={escala.mes} recorte={recorte} filtros={filtros} dias={dias} pessoas={escala.pessoas} turnoDe={turnoDe} aoMudar={mudar} />
       </div>
@@ -97,7 +125,8 @@ export function EscalaImpressaoPage() {
                 Padrão {escala.padrao.nome} · {descricaoDoPadrao(escala.padrao)}
               </span>
               <small className="escala-impressao-apoio">
-                Publicada em {formatDay(escala.publicada_em)} · {AVISO_DE_APOIO}
+                Publicada em {formatDay(escala.versao?.publicada_em ?? escala.publicada_em)}
+                {escala.versao ? ` · versão ${escala.versao.numero}` : ""} · {AVISO_DE_APOIO}
               </small>
             </th>
           </tr>
@@ -148,10 +177,18 @@ export function EscalaImpressaoPage() {
                       const quem = daqui.pessoas.find((x) => x.id === p.id);
                       const fora = !quem || Boolean(quem.desligado_em && d.dia > quem.desligado_em);
                       const c = d.de === "esta" ? porChave.get(`${p.id}|${d.dia}`) : daqui.celulas.find((x) => x.pessoa === p.id && x.dia === d.dia);
+                      /* Na semana e na quinzena, o horário e o almoço do dia, como foram publicados. [5x2-5C] */
+                      const almoco = porDia && c && !fora ? almocoDoDia(c) : null;
                       return (
                         <td key={d.dia} className={`${d.dia_da_semana === 0 ? "escala-domingo" : ""} ${c && !fora ? `escala-${c.tipo}` : ""}`}>
                           {fora || !c ? "—" : siglaDoTipo(c.tipo)}
-                          {!fora && c && d.de === "esta" && horarioEspecial(c, escala.padrao) ? "*" : ""}
+                          {!porDia && !fora && c && d.de === "esta" && horarioEspecial(c, escala.padrao) ? "*" : ""}
+                          {porDia && c && !fora && trabalha(c.tipo) && c.inicio && c.fim && (
+                            <small className="escala-impressao-horario">
+                              {c.inicio}–{c.fim}
+                            </small>
+                          )}
+                          {almoco && <small className="escala-impressao-horario escala-impressao-almoco">alm. {almoco}</small>}
                         </td>
                       );
                     })}
@@ -170,9 +207,24 @@ export function EscalaImpressaoPage() {
           <tr>
             <td colSpan={largura} className="escala-impressao-notas">
               <p>
-                {TIPOS.map((t) => `${t.sigla} = ${rotuloNaLegenda(t.id, true)}`).join(" · ")} · * horário especial · — fora da escala
+                {TIPOS.map((t) => `${t.sigla} = ${rotuloNaLegenda(t.id, true)}`).join(" · ")}
+                {porDia ? " · alm. = almoço" : " · * horário especial"} · — fora da escala
               </p>
-              {especiais.length > 0 && <p>Horário especial: {especiais.join("; ")}.</p>}
+              {!porDia && especiais.length > 0 && <p>Horário especial: {especiais.join("; ")}.</p>}
+              {turmas.length > 0 && (
+                <div className="escala-impressao-almocos">
+                  <p>
+                    <strong>Almoço</strong>
+                  </p>
+                  <ul>
+                    {turmas.map((t) => (
+                      <li key={t.turma}>
+                        <strong>{t.turma}:</strong> {t.pessoas.map((p) => (p.todos ? p.nome : `${p.nome} (${p.dias} ${p.dias === 1 ? "dia" : "dias"})`)).join(", ")}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {aviso && <p>{aviso}</p>}
             </td>
           </tr>

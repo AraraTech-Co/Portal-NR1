@@ -61,6 +61,7 @@ import {
 } from "../helper/announcement-create";
 import { registrarErroInesperado, responderErroInesperado } from "../helper/falha";
 import { emLotes, montarPainel, pontosDa, situacaoNoPainel, type PontosNoPainel } from "../helper/escala-painel";
+import { impressaoDaVersao } from "../helper/escala-impressao";
 import { notify, notifyMany } from "../helper/notify";
 import { usersWhoReviewSchedules } from "../helper/module-managers";
 import { alcanceDe, escalasDoAlcance, lojaNoAlcance, passosDe, podeNaEscala, recusaDoPasso, type AlcanceNaEscala, type PassoDaEscala } from "../helper/escala-papeis";
@@ -780,7 +781,8 @@ class FerramentaEscalaController {
    * Grade, resumo e alertas, calculados na leitura. No rascunho, o tipo do
    * afastamento é lido do pedido agora. Na publicada, só "Ausente": nem o
    * tipo nem a observação do afastamento. Com `para=impressao` (só na
-   * publicada), nenhuma observação, nenhum tipo, sem resumo nem alertas.
+   * publicada), nenhuma observação, nenhum tipo, sem resumo nem alertas, lida
+   * da última versão e com o almoço. [5x2-5C]
    * Quem não é da gestão central vê "Ausente" em qualquer situação, e quem só
    * lê a publicada não recebe observação nem alerta. [E3] [P2] [5x2-4B]
    */
@@ -807,6 +809,31 @@ class FerramentaEscalaController {
       if (impressao && !publicada) throw new Erro(409, "Publique a escala para imprimir.");
       /* A publicada não muda com a admissão da ficha: publicar já tirou os dias antes dela. [5x2-3] */
       const membros = (await membrosDa(prisma, e.id, a.organizationId)).map((m) => (publicada ? { ...m, admitidoEm: null } : m));
+      /*
+       * A impressão sai da última versão publicada: nomes, funções, turnos e
+       * almoço como foram publicados. A publicada antes das versões lê a
+       * grade, que está travada. [5x2-5C]
+       */
+      const ultima = impressao
+        ? await prisma.scheduleVersion.findFirst({ where: { scheduleId: e.id }, orderBy: { number: "desc" }, select: { number: true, publishedAt: true, content: true } })
+        : null;
+      const daVersao = ultima ? impressaoDaVersao(ultima.content, e.month) : null;
+      if (ultima && daVersao) {
+        res.json({
+          escala: {
+            id: e.id,
+            mes: e.month,
+            situacao: e.status,
+            ...daVersao,
+            criada_em: e.createdAt,
+            atualizada_em: e.updatedAt,
+            copiada_de: e.copiedFromId,
+            ...(await publicacao(e, membros)),
+            versao: { numero: ultima.number, publicada_em: ultima.publishedAt },
+          },
+        });
+        return;
+      }
       const [calendario, afastamentos, conta, versoes] = await Promise.all([
         holidayCalendarFor(a.organizationId, e.establishmentId),
         !veTipo
@@ -871,13 +898,13 @@ class FerramentaEscalaController {
               inicio: c.startTime,
               fim: c.endTime,
               intervalo: c.breakMinutes,
-              ...(impressao ? {} : { almoco: c.breakStart }),
+              almoco: c.breakStart,
               observacao: observacao(c),
               manual: c.manual,
               ...(c.type === "LEAVE" && veTipo ? { afastamento: tipoDoAfastamento(c.profileId, c.day) } : {}),
             })),
           ...(impressao
-            ? {}
+            ? { versao: null }
             : {
                 regras: regrasParaSaida(regras),
                 resumo: conta.resumo,

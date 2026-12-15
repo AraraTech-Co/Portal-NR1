@@ -478,6 +478,7 @@ describe("a célula, gerar de novo e publicar [5x2-3]", () => {
     expect(await primeiro()).toBe("2026-12-03");
     const impressa = await api.get(`/escalas/${escala}?para=impressao`);
     expect(impressa.status).toBe(200);
-    expect("almoco" in impressa.body.escala.celulas[0]).toBe(false);
+    /* Desde a 5x2-5C a impressão traz o almoço de cada dia. [5x2-5C] */
+    expect("almoco" in impressa.body.escala.celulas[0]).toBe(true);
   });
 });
