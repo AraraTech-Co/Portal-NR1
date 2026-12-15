@@ -170,6 +170,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `get ${E}/pessoas`,
       `get ${E}/acesso`,
       `get ${E}/escalas`,
+      `get ${E}/escalas/painel`,
       `post ${E}/escalas`,
       `get ${E}/escalas/${X}`,
       `post ${E}/escalas/${X}/gerar-de-novo`,

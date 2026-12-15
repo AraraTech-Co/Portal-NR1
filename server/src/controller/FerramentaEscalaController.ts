@@ -59,7 +59,8 @@ import {
   depoisDeRetirarAviso,
   retirarAvisoNaTransacao,
 } from "../helper/announcement-create";
-import { responderErroInesperado } from "../helper/falha";
+import { registrarErroInesperado, responderErroInesperado } from "../helper/falha";
+import { emLotes, montarPainel, pontosDa, situacaoNoPainel, type PontosNoPainel } from "../helper/escala-painel";
 import { notify, notifyMany } from "../helper/notify";
 import { usersWhoReviewSchedules } from "../helper/module-managers";
 import { alcanceDe, escalasDoAlcance, lojaNoAlcance, passosDe, podeNaEscala, recusaDoPasso, type AlcanceNaEscala, type PassoDaEscala } from "../helper/escala-papeis";
@@ -286,6 +287,9 @@ async function caminhoDaEscala(e: {
 
 /** A conferência lê a loja inteira com a escala travada: mais tempo do que o padrão de 5 segundos. [5x2-4A] */
 const TEMPO_DE_PUBLICAR = { maxWait: 10_000, timeout: 30_000 };
+
+/** No painel, quantas conferências rodam juntas: cada uma faz várias leituras, e o pool do Prisma é dividido com as outras rotas. [5x2-5A] */
+const CONFERENCIAS_DE_CADA_VEZ = 4;
 
 const DA_VERSAO = { number: true, released: true, justification: true, approvedById: true, publishedById: true, publishedAt: true } as const;
 type LinhaDaVersao = Prisma.ScheduleVersionGetPayload<{ select: typeof DA_VERSAO }>;
@@ -562,6 +566,59 @@ class FerramentaEscalaController {
         /** Recortado por loja e sem nenhuma atribuída. */
         sem_loja: alcance.lojas !== null && lojas.length === 0,
       });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /**
+   * O painel do RH: todas as lojas do alcance no mês, inclusive a que não tem
+   * escala, com a situação e os pontos da mesma conferência da publicação. A
+   * publicada não é conferida de novo; uma conferência que falha não derruba
+   * as outras. Não grava nada. [5x2-5A]
+   */
+  async painel(req: Request, res: Response) {
+    try {
+      const alcance = await alcanceDe(req);
+      const mes = req.query.mes;
+      if (typeof mes !== "string" || !lerMes(mes)) throw new Recusa("Mês inválido: use AAAA-MM.");
+      const lojas = await prisma.establishment.findMany({
+        where: { organizationId: alcance.organizationId, archivedAt: null, ...(alcance.lojas ? { id: { in: alcance.lojas } } : {}) },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        select: { id: true, name: true },
+      });
+      const escalas = await prisma.schedule.findMany({
+        where: { AND: [escalasDoAlcance(alcance), { month: mes, establishmentId: { in: lojas.map((l) => l.id) } }] },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        include: { sector: { select: { id: true, name: true } }, _count: { select: { members: true } } },
+      });
+      const ids = [...new Set(escalas.flatMap((e) => [e.submittedById, e.returnedById]).filter((x): x is string => x !== null))];
+      const nomes = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
+      const por = (id: string | null) => (id ? nomes.get(id) ?? null : null);
+
+      const linhas = await emLotes(escalas, CONFERENCIAS_DE_CADA_VEZ, async (e) => {
+        const situacao = situacaoNoPainel(e);
+        let pontos: PontosNoPainel = null;
+        if (e.status !== "PUBLISHED") {
+          try {
+            pontos = pontosDa((await conferirParaPublicar(prisma, e, await membrosDa(prisma, e.id, e.organizationId))).conferencia);
+          } catch (err) {
+            registrarErroInesperado(err, `painel da escala ${e.id}`);
+            pontos = { falhou: true };
+          }
+        }
+        return {
+          id: e.id,
+          loja: e.establishmentId,
+          setor: e.sector ? { id: e.sector.id, nome: e.sector.name } : null,
+          situacao,
+          pontos,
+          pessoas: e._count.members,
+          envio: (e.status === "IN_REVIEW" || e.status === "APPROVED") && e.submittedAt ? { em: e.submittedAt, por: por(e.submittedById) } : null,
+          devolucao: situacao === "RETURNED" ? { em: e.returnedAt, por: por(e.returnedById), motivo: e.returnReason } : null,
+        };
+      });
+      res.json({ mes, ...montarPainel(lojas.map((l) => ({ id: l.id, nome: l.name })), linhas) });
     } catch (err) {
       fail(res, err);
     }

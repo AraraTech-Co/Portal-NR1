@@ -13,6 +13,7 @@ export const QUEM_ABRE: Record<string, string[]> = {
   "get /escalas": LEEM_A_PUBLICADA,
   "get /escalas/:id": LEEM_A_PUBLICADA,
 
+  "get /escalas/painel": ACOMPANHAM,
   "get /escalas/:id/versoes": ACOMPANHAM,
   "get /escalas/:id/versoes/:numero": ACOMPANHAM,
   "get /escalas/:id/cobertura": ACOMPANHAM,

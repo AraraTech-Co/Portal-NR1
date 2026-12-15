@@ -55,11 +55,18 @@ export function EscalasPage() {
       <PageHeader title="Gerador de escalas" description="A escala do mês por filial, com folgas, feriados e afastamentos." />
       <p className="escala-aviso">{AVISO_DE_APOIO}</p>
       <AprendaComoFazer tela="escalas" />
-      {acesso?.regras && (
+      {(acesso?.regras || (acesso?.acompanhar && !acesso.sem_loja)) && (
         <div className="form-actions">
-          <Link className="btn btn-secondary" to="/escalas/configuracao">
-            Padrões e regras
-          </Link>
+          {acesso.acompanhar && !acesso.sem_loja && (
+            <Link className="btn btn-secondary" to="/escalas/painel">
+              Painel das lojas
+            </Link>
+          )}
+          {acesso.regras && (
+            <Link className="btn btn-secondary" to="/escalas/configuracao">
+              Padrões e regras
+            </Link>
+          )}
         </div>
       )}
 
