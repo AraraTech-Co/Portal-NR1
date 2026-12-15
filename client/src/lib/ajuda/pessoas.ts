@@ -66,7 +66,7 @@ export const AJUDA_PESSOAS = {
   "holerite.lote_arquivo": "O PDF da folha inteira. O portal separa as páginas de cada pessoa pela matrícula e guarda só o trecho dela, que só ela abre. Conferir não publica nada; ao publicar, o arquivo é conferido de novo.",
   "holerite.resposta": "O começo da resposta vai no aviso para quem perguntou, e ela aparece inteira no detalhe do holerite, com o seu nome. Respondida, a dúvida sai desta lista.",
   "holerite.situacao": "Visto: o titular baixou o arquivo. Abrir o detalhe sem baixar não conta. Se o holerite é substituído, volta a Não visto. Ao lado, as dúvidas do titular: em aberto ou respondidas.",
-  "holerite.pergunta": "Vai para quem cuida dos holerites, na lista de dúvidas em aberto, com o seu nome e a competência. Essa pessoa não recebe aviso. A resposta chega para você como aviso e aparece aqui.",
+  "holerite.pergunta": "Vai para o RH, na lista de dúvidas em aberto, com o seu nome e a competência. O RH não recebe aviso. A resposta chega para você como aviso e aparece aqui.",
   "ferias.tipo": "Aparece na coluna O quê e no aviso da decisão. Quem decide não recebe aviso do pedido: ele aparece no Início, entre os pedidos sem resposta. Aprovado, os dias entram como ausência na escala de trabalho gerada ou refeita depois.",
   "ferias.observacao": "Aparece para quem decide, na coluna O que a pessoa escreveu, e para você na mesma lista. Não vai em aviso nenhum.",
   "ferias.primeiro_dia": "O pedido vai do primeiro ao último dia, os dois inclusive. O portal não confere se a data já passou nem se cruza com outro pedido seu.",
