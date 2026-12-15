@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   duplicarEscala,
@@ -39,6 +39,8 @@ import { CaminhoDaEscala, ChipDaSituacao, DevolverEscala, EnviarEscala } from ".
 import { ChipDoNivel, CoberturaNaEscala, PadroesERegras, SituacaoDaEscala, useCobertura } from "./EscalaCobertura";
 import { IncluirPessoa, TirarPessoa } from "./EscalaPessoas";
 import { PublicarEscala, VersoesDaEscala } from "./EscalaPublicar";
+import { ControlesDoRecorte, MarcaDoTurno, avisoDaVizinha, colunasDoRecorte, turnoDaPessoa, useCoresDosTurnos, useRecorte, useVizinha, type Coluna } from "./EscalaRecorte";
+import { agruparPorFuncao, filtrarPessoas } from "@/lib/escala-recorte";
 import "./escala.css";
 
 /**
@@ -73,6 +75,11 @@ export function EscalaPage() {
   const cobertura = useCobertura(escala);
   const porChave = useMemo(() => new Map((escala?.celulas ?? []).map((c) => [`${c.pessoa}|${c.dia}`, c])), [escala]);
   const nomeDe = useMemo(() => new Map((escala?.pessoas ?? []).map((p) => [p.id, p.nome])), [escala]);
+  /* Semana, quinzena ou mês, os filtros e o mês vizinho: a conta é sempre a do mês inteiro. [5x2-5B] */
+  const { recorte, filtros, mudar: mudarRecorte, dias, busca } = useRecorte(escala?.mes);
+  const vizinha = useVizinha<Escala>(escala, dias, false);
+  const cores = useCoresDosTurnos(escala?.padrao);
+  const turnoDe = useCallback((p: string) => (escala ? turnoDaPessoa(escala.padrao, p)?.nome ?? null : null), [escala]);
 
   if (erro && !escala) {
     return (
@@ -165,6 +172,13 @@ export function EscalaPage() {
   /* Os críticos primeiro; a ordem de dentro de cada nível é a do servidor. [5x2-3B] */
   const alertas = [...escala.alertas].sort((a, b) => Number(b.nivel === "CRITICO") - Number(a.nivel === "CRITICO"));
   const alertasGerais = alertas.filter((a) => !a.pessoa);
+  const colunas = colunasDoRecorte<Escala>(escala, dias, vizinha);
+  const visiveis = filtrarPessoas(escala.pessoas, filtros, turnoDe);
+  const grupos = filtros.agrupar ? agruparPorFuncao(visiveis) : [{ funcao: null, pessoas: visiveis }];
+  const noMes = recorte.visao === "mes" ? "" : " no mês";
+  const trabalhandoDe = new Map(escala.resumo.por_dia.map((d) => [d.dia, d.trabalhando]));
+  const trabalhandoNo = (d: Coluna<Escala>) =>
+    d.de === "esta" ? trabalhandoDe.get(d.dia) ?? null : d.de === "vizinha" ? d.escala.resumo.por_dia.find((x) => x.dia === d.dia)?.trabalhando ?? null : null;
   const alertasPorPessoa = escala.pessoas
     .map((p) => ({ p, alertas: alertas.filter((a) => a.pessoa === p.id) }))
     .filter((x) => x.alertas.length > 0);
@@ -232,7 +246,7 @@ export function EscalaPage() {
           </>
         )}
         {publicada && (
-          <Link className="btn btn-secondary" to={`/escalas/${encodeURIComponent(id)}/imprimir`}>
+          <Link className="btn btn-secondary" to={`/escalas/${encodeURIComponent(id)}/imprimir${busca ? `?${busca}` : ""}`}>
             Imprimir
           </Link>
         )}
@@ -267,6 +281,17 @@ export function EscalaPage() {
         <span className="muted">• editada à mão · — fora da escala (antes da entrada ou depois do desligamento)</span>
       </div>
 
+      <ControlesDoRecorte
+        mes={escala.mes}
+        recorte={recorte}
+        filtros={filtros}
+        dias={dias}
+        pessoas={escala.pessoas}
+        turnoDe={turnoDe}
+        aoMudar={mudarRecorte}
+      />
+      {avisoDaVizinha(vizinha, false) && <p className="muted recorte-aviso">{avisoDaVizinha(vizinha, false)}</p>}
+
       <div className="escala-grade-wrap">
         <table className="escala-grade">
           <thead>
@@ -274,30 +299,49 @@ export function EscalaPage() {
               <th scope="col" className="escala-nome">
                 Pessoa
               </th>
-              {escala.dias.map((d) => (
+              {colunas.map((d) => (
                 <th
                   key={d.dia}
                   scope="col"
-                  className={`${d.dia_da_semana === 0 ? "escala-domingo" : ""} ${d.feriado ? "escala-feriado" : ""}`}
-                  title={d.feriado ? "Feriado" : undefined}
+                  className={`${d.dia_da_semana === 0 ? "escala-domingo" : ""} ${d.feriado ? "escala-feriado" : ""} ${d.de === "esta" ? "" : "escala-de-fora"}`}
+                  title={d.feriado ? "Feriado" : d.de === "esta" ? undefined : `De ${mesPorExtenso(d.dia.slice(0, 7))}`}
                 >
                   <span>{Number(d.dia.slice(8))}</span>
                   <span className="escala-inicial">{INICIAL_DO_DIA[d.dia_da_semana]}</span>
                 </th>
               ))}
-              <th scope="col">Folgas</th>
-              <th scope="col">Dom.</th>
-              <th scope="col">Horas</th>
+              <th scope="col">Folgas{noMes}</th>
+              <th scope="col">Dom.{noMes}</th>
+              <th scope="col">Horas{noMes}</th>
             </tr>
           </thead>
           <tbody>
-            {escala.pessoas.map((p) => {
+            {visiveis.length === 0 && (
+              <tr>
+                <td colSpan={colunas.length + 4} className="muted">
+                  Ninguém com esses filtros.
+                </td>
+              </tr>
+            )}
+            {grupos.map((g) => (
+              <Fragment key={g.funcao ?? "—"}>
+                {filtros.agrupar && (
+                  <tr className="escala-grupo">
+                    <th scope="colgroup" colSpan={colunas.length + 4}>
+                      {g.funcao ?? "Sem função"} <span className="muted">· {g.pessoas.length}</span>
+                    </th>
+                  </tr>
+                )}
+                {g.pessoas.map((p) => {
               const r = resumoDe.get(p.id);
+              const turno = turnoDaPessoa(escala.padrao, p.id);
+              const cor = turno ? cores.get(turno.nome) : undefined;
               return (
                 <tr key={p.id}>
                   <th scope="row" className="escala-nome">
                     {p.nome}
-                    {p.funcao && <span className="muted"> {p.funcao}</span>}
+                    {p.funcao && !filtros.agrupar && <span className="muted"> {p.funcao}</span>}
+                    {turno && <MarcaDoTurno nome={turno.nome} cor={cor} />}
                     {p.admitido_em && p.admitido_em > escala.dias[0].dia && (
                       <Chip tone="info">
                         começa em {p.admitido_em.slice(8, 10)}/{p.admitido_em.slice(5, 7)}
@@ -305,10 +349,12 @@ export function EscalaPage() {
                     )}
                     {p.desligado_em && <Chip tone="warning">desligado em {p.desligado_em.slice(8, 10)}/{p.desligado_em.slice(5, 7)}</Chip>}
                   </th>
-                  {escala.dias.map((d) => {
+                  {colunas.map((d) => {
+                    if (d.de !== "esta") return <CelulaDeFora key={d.dia} coluna={d} pessoa={p.id} nome={p.nome} />;
                     const fora = Boolean((p.desligado_em && d.dia > p.desligado_em) || (p.admitido_em && d.dia < p.admitido_em));
                     const c = porChave.get(`${p.id}|${d.dia}`);
                     const rotulo = fora ? "fora da escala" : c ? descreverCelula(c, semTipo) : "sem célula";
+                    const doTurno = c && cor !== undefined && (c.tipo === "WORK" || c.tipo === "HOLIDAY_WORKED") ? ` escala-com-turno turno-cor-${cor}` : "";
                     return (
                       <td key={d.dia} className={d.dia_da_semana === 0 ? "escala-domingo" : ""}>
                         {fora || !c ? (
@@ -318,7 +364,7 @@ export function EscalaPage() {
                         ) : editavel ? (
                           <button
                             type="button"
-                            className={`escala-celula escala-${c.tipo} ${editando?.pessoa === p.id && editando.dia === d.dia ? "escala-selecionada" : ""}`}
+                            className={`escala-celula escala-${c.tipo}${doTurno} ${editando?.pessoa === p.id && editando.dia === d.dia ? "escala-selecionada" : ""}`}
                             title={`${p.nome}, ${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}: ${rotulo}`}
                             aria-label={`${p.nome}, dia ${Number(d.dia.slice(8))}: ${rotulo}`}
                             onClick={() => setEditando({ pessoa: p.id, dia: d.dia })}
@@ -327,7 +373,7 @@ export function EscalaPage() {
                             {c.manual && <span className="escala-manual">•</span>}
                           </button>
                         ) : (
-                          <span className={`escala-celula escala-${c.tipo}`} title={rotulo}>
+                          <span className={`escala-celula escala-${c.tipo}${doTurno}`} title={rotulo}>
                             {siglaDoTipo(c.tipo)}
                             {c.manual && <span className="escala-manual">•</span>}
                           </span>
@@ -349,21 +395,23 @@ export function EscalaPage() {
                   </td>
                 </tr>
               );
-            })}
+                })}
+              </Fragment>
+            ))}
           </tbody>
           <tfoot>
             <tr>
               <th scope="row" className="escala-nome">
                 Trabalhando
               </th>
-              {escala.resumo.por_dia.map((d) => (
-                <td
-                  key={d.dia}
-                  className={escala.cobertura_minima !== null && d.trabalhando < escala.cobertura_minima ? "escala-abaixo" : ""}
-                >
-                  {d.trabalhando}
-                </td>
-              ))}
+              {colunas.map((d) => {
+                const t = trabalhandoNo(d);
+                return (
+                  <td key={d.dia} className={d.de === "esta" && escala.cobertura_minima !== null && t !== null && t < escala.cobertura_minima ? "escala-abaixo" : ""}>
+                    {t ?? "—"}
+                  </td>
+                );
+              })}
               <td colSpan={3} />
             </tr>
           </tfoot>
@@ -431,6 +479,32 @@ export function EscalaPage() {
 
       <VersoesDaEscala escala={escala} />
     </div>
+  );
+}
+
+/** O dia de outro mês na semana ou quinzena: só leitura, da escala daquele mês ou vazio. [5x2-5B] */
+function CelulaDeFora({ coluna: d, pessoa, nome }: { coluna: Exclude<Coluna<Escala>, { de: "esta" }>; pessoa: string; nome: string }) {
+  const dom = d.dia_da_semana === 0 ? "escala-domingo " : "";
+  if (d.de === "sem") {
+    return (
+      <td className={`${dom}escala-de-fora`}>
+        <span className="escala-celula escala-fora" title="sem escala neste mês">
+          ·
+        </span>
+      </td>
+    );
+  }
+  const quem = d.escala.pessoas.find((p) => p.id === pessoa);
+  const fora = !quem || Boolean((quem.desligado_em && d.dia > quem.desligado_em) || (quem.admitido_em && d.dia < quem.admitido_em));
+  const c = fora ? undefined : d.escala.celulas.find((x) => x.pessoa === pessoa && x.dia === d.dia);
+  const semTipo = d.escala.situacao === "PUBLISHED" || !d.escala.pode.regras;
+  const rotulo = !quem ? "fora da escala deste mês" : fora ? "fora da escala" : c ? descreverCelula(c, semTipo) : "sem célula";
+  return (
+    <td className={`${dom}escala-de-fora`}>
+      <span className={`escala-celula ${c ? `escala-${c.tipo}` : "escala-fora"}`} title={`${nome}, ${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}: ${rotulo}`}>
+        {c ? siglaDoTipo(c.tipo) : "—"}
+      </span>
+    </td>
   );
 }
 
