@@ -195,8 +195,10 @@ describe("Rio Claro não alcança Barueri, e vice-versa [C2-13]", () => {
       const atestados = await request(app).get("/api/medical-certificates").set(as(gestor.token));
       expect(ids(atestados.body.certificates), nome).toContain(dentro.id);
       expect(ids(atestados.body.certificates), nome).not.toContain(fora.id);
+      /* Holerite dos outros: nem os da própria unidade. Só o RH publica. [PL-1] */
       const holerites = await request(app).get("/api/payslips").set(as(gestor.token));
-      expect(ids(holerites.body.payslips), nome).toContain(dentro.id);
+      expect(holerites.status, nome).toBe(200);
+      expect(ids(holerites.body.payslips), nome).not.toContain(dentro.id);
       expect(ids(holerites.body.payslips), nome).not.toContain(fora.id);
       const fichas = await request(app).get("/api/employee-profiles").set(as(gestor.token));
       expect(ids(fichas.body.profiles), nome).toContain(dentro.id);
@@ -213,9 +215,10 @@ describe("Rio Claro não alcança Barueri, e vice-versa [C2-13]", () => {
     const membros = await request(app).get("/api/org-members").set(as(admRC.token));
     expect(ids(membros.body.members, "id")).toContain(colabRC.id);
     expect(ids(membros.body.members, "id")).not.toContain(colabB.id);
+    /* Escolher para quem publicar é só do RH. [PL-1] */
     const destinatarios = await request(app).get("/api/payslips/recipients").set(as(admRC.token));
-    expect(ids(destinatarios.body.recipients, "id")).toContain(colabRC.id);
-    expect(ids(destinatarios.body.recipients, "id")).not.toContain(colabB.id);
+    expect(destinatarios.status).toBe(403);
+    expect(destinatarios.body.recipients).toBeUndefined();
   });
 
   it("contagens do Início não contam a unidade negada", async () => {

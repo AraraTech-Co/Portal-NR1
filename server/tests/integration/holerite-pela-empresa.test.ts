@@ -214,26 +214,22 @@ describe("o lote acha a filial pelo código da empresa [C3-3]", () => {
       expect(parte.situacao).toBe("SEM_CADASTRO");
       expect(parte.motivos[0]).toContain("Mais de uma filial tem o código da folha 0682");
       expect([parte.filial, parte.codigo_empresa]).toEqual([null, "0682"]);
-      /*
-        Quem gere só a Loja alcança uma das duas: mesmo assim a página não
-        leva o nome dela, porque o código não diz qual das duas é.
-      */
-      const [doAdm] = await previa(admLoja, [pagina("0682", "153")]);
-      expect(doAdm.motivos[0]).toContain("Mais de uma filial tem o código da folha 0682");
-      expect(doAdm.filial).toBeNull();
     } finally {
       await prisma.establishment.delete({ where: { id: sombra.id } });
     }
   });
 
-  it("quem gere só a Loja não alcança a página da AG, e o motivo não diz o nome dela", async () => {
-    const [daAg, daLoja] = await previa(admLoja, [pagina("0683", "153"), pagina("0682", "153")]);
-    expect(daAg.situacao).toBe("SEM_CADASTRO");
-    expect(daAg.user_id).toBeNull();
-    expect(daAg.motivos).toEqual(["Esta página é de uma filial fora das que você gere."]);
-    expect(daAg.motivos.join(" ")).not.toContain(ag.nome);
-    expect(daAg.filial, "o nome da filial de fora não sai").toBeNull();
-    expect([daLoja.situacao, daLoja.user_id, daLoja.filial]).toEqual(["CONFERE", pessoa.daLoja, loja.nome]);
+  it("o ADM loja não confere a folha, nem a da própria loja [PL-1]", async () => {
+    /* Só o RH publica holerite. O recorte por filial continua no servidor. */
+    for (const rota of ["/api/payslips/lote/previa", "/api/payslips/lote"]) {
+      const res = await request(app)
+        .post(rota)
+        .set(as(admLoja))
+        .send(lote(await pdfDePaginas([pagina("0682", "153")])));
+      expect(res.status, rota).toBe(403);
+      expect(JSON.stringify(res.body)).not.toContain(loja.nome);
+    }
+    expect(await prisma.payslip.count({ where: { organizationId: orgId } })).toBe(0);
   });
 
   it("publicar sem escolher filial entrega cada página à pessoa da sua empresa", async () => {
