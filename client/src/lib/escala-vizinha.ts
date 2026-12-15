@@ -1,4 +1,4 @@
-import type { EscalaNaLista, EscalaParaImprimir, PadraoGuardado, SituacaoDaEscala } from "@/api/ferramenta-escala";
+import type { EscalaNaLista, EscalaParaImprimir, PadraoDaImpressao, SituacaoDaEscala } from "@/api/ferramenta-escala";
 import { mesPorExtenso } from "./escala";
 import { SITUACAO } from "./escala-caminho";
 import { diaDaSemana } from "./escala-recorte";
@@ -12,7 +12,7 @@ import { diaDaSemana } from "./escala-recorte";
 export type EscalaBase = Pick<EscalaParaImprimir, "id" | "mes" | "filial" | "setor" | "padrao" | "dias" | "pessoas" | "celulas" | "situacao">;
 
 /** O turno da pessoa na 5x2, como ficou guardado; nulo nos outros padrões. */
-export const turnoDaPessoa = (padrao: PadraoGuardado, pessoa: string) => (padrao.tipo === "FIVE_TWO" ? padrao.pessoas?.[pessoa]?.turno ?? null : null);
+export const turnoDaPessoa = (padrao: PadraoDaImpressao, pessoa: string) => (padrao.tipo === "FIVE_TWO" ? padrao.pessoas?.[pessoa]?.turno ?? null : null);
 
 /** O mês vizinho que o recorte mostra: a escala dele, ou por que não aparece. */
 export type Vizinha<E> =

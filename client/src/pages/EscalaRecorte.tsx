@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { fetchEscala, fetchEscalaParaImprimir, fetchEscalas, type PadraoGuardado } from "@/api/ferramenta-escala";
+import { fetchEscala, fetchEscalaParaImprimir, fetchEscalas, type PadraoDaImpressao } from "@/api/ferramenta-escala";
 import { Button } from "@/components/Button";
 import {
   ROTULO_DA_VISAO,
@@ -38,7 +38,7 @@ export function useRecorte(mes: string | undefined) {
 }
 
 /** Cor de cada turno da escala, a mesma na tela e na impressão. */
-export function useCoresDosTurnos(padrao: PadraoGuardado | undefined) {
+export function useCoresDosTurnos(padrao: PadraoDaImpressao | undefined) {
   return useMemo(
     () => coresDosTurnos(Object.values(padrao?.pessoas ?? {}).flatMap((p) => (p.turno ? [{ nome: p.turno.nome, entrada: p.turno.entrada }] : []))),
     [padrao],

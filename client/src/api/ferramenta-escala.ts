@@ -99,7 +99,7 @@ export type CelulaDaEscala = {
   fim: string | null;
   /** O almoço do turno, em minutos (5x2). [5x2-2] */
   intervalo?: number | null;
-  /** "HH:MM" em que o almoço começa; ausente na impressão. [5x2-3] */
+  /** "HH:MM" em que o almoço começa. [5x2-3] [5x2-5C] */
   almoco?: string | null;
   observacao: string | null;
   manual: boolean;
@@ -208,8 +208,21 @@ export type ConteudoDaVersao = {
   faixas: { nome: string; inicio: string; fim: string; dias_da_semana: number[]; minimos: { funcao: string; setor: string; minimo: number }[] }[];
 };
 
-/** A versão de impressão: só da publicada, sem observação, sem tipo de afastamento, sem resumo nem alertas. [P2] */
-export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas" | "nao_conferido" | "versoes" | "pode" | "caminho">;
+/** O padrão na impressão: na 5x2, o turno como foi publicado (sem o almoço do cadastro). [5x2-5C] */
+export type PadraoDaImpressao = Omit<PadraoGuardado, "pessoas"> & {
+  pessoas?: Record<string, { turno: { nome: string; entrada: string; saida: string } | null }>;
+};
+
+/**
+ * A versão de impressão: só da publicada, sem observação, sem tipo de
+ * afastamento, sem resumo nem alertas. Sai da última versão publicada, com o
+ * almoço; `versao` é nula na publicada antes das versões. [P2] [5x2-5C]
+ */
+export type EscalaParaImprimir = Omit<Escala, "regras" | "resumo" | "alertas" | "nao_conferido" | "versoes" | "pode" | "caminho" | "padrao" | "pessoas"> & {
+  padrao: PadraoDaImpressao;
+  pessoas: Omit<Escala["pessoas"][number], "defasagem" | "pode_tirar">[];
+  versao?: { numero: number; publicada_em: string } | null;
+};
 
 export type CelulaEditada = { pessoa: string; dia: string; tipo: TipoDeDia; inicio: string | null; fim: string | null; almoco?: string | null; observacao: string | null };
 
