@@ -51,6 +51,35 @@ export type AcessoAsEscalas = {
   sem_loja: boolean;
 };
 
+/** A situação no painel do RH: a devolvida é o rascunho com o motivo da devolução. [5x2-5A] */
+export type SituacaoNoPainel = SituacaoDaEscala | "RETURNED";
+
+/** Os pontos da conferência; nulo na publicada, que não é conferida de novo. [5x2-5A] */
+export type PontosNoPainel = { impede: number; libera: number } | { falhou: true } | null;
+
+export type EscalaNoPainel = {
+  id: string;
+  loja: string;
+  setor: { id: string; nome: string } | null;
+  situacao: SituacaoNoPainel;
+  pontos: PontosNoPainel;
+  pessoas: number;
+  envio: { em: string | null; por: string | null } | null;
+  devolucao: { em: string | null; por: string | null; motivo: string | null } | null;
+};
+
+export type PainelDasLojas = {
+  mes: string;
+  lojas: { id: string; nome: string; escalas: EscalaNoPainel[] }[];
+  totais: {
+    lojas: number;
+    sem_escala: number;
+    situacoes: Record<SituacaoNoPainel, number>;
+    com_impedimento: number;
+    sem_conferir: number;
+  };
+};
+
 export type EscalaNaLista = {
   id: string;
   mes: string;
@@ -202,6 +231,7 @@ export const fetchCandidatos = (filial: string, setor: string | null) =>
   request<{ pessoas: PessoaCandidata[] }>(`${E}/pessoas?filial=${id(filial)}${setor ? `&setor=${id(setor)}` : ""}`);
 
 export const fetchAcessoAsEscalas = () => request<AcessoAsEscalas>(`${E}/acesso`);
+export const fetchPainelDasLojas = (mes: string) => request<PainelDasLojas>(`${E}/escalas/painel?mes=${id(mes)}`);
 export const fetchEscalas = (mes?: string) => request<{ escalas: EscalaNaLista[] }>(`${E}/escalas${mes ? `?mes=${id(mes)}` : ""}`);
 export const criarEscala = (corpo: {
   filial: string;

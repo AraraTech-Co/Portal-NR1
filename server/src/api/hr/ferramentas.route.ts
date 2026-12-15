@@ -75,6 +75,8 @@ router.put(`${E}/regras`, escRegras, (req, res) => escala.gravarRegras(req, res)
 router.get(`${E}/pessoas`, escMontar, (req, res) => escala.pessoas(req, res));
 router.get(`${E}/acesso`, escPublicada, (req, res) => escala.acesso(req, res));
 router.get(`${E}/escalas`, escPublicada, (req, res) => escala.listarEscalas(req, res));
+/* O painel do RH, antes de ":id". [5x2-5A] */
+router.get(`${E}/escalas/painel`, escAcompanhar, (req, res) => escala.painel(req, res));
 router.post(`${E}/escalas`, escMontar, (req, res) => escala.criarEscala(req, res));
 router.get(`${E}/escalas/:id`, escPublicada, (req, res) => escala.verEscala(req, res));
 router.post(`${E}/escalas/:id/gerar-de-novo`, escMontar, (req, res) => escala.gerarDeNovo(req, res));
