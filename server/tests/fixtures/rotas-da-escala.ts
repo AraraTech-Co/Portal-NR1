@@ -50,6 +50,8 @@ export const QUEM_ABRE: Record<string, string[]> = {
   "delete /folgas/:funcao": CENTRAL,
   "get /fichas": CENTRAL,
   "put /fichas/:pessoa": CENTRAL,
+  "post /fichas/importacao/previa": CENTRAL,
+  "post /fichas/importacao": CENTRAL,
   "get /jornada": CENTRAL,
   "put /jornada": CENTRAL,
   "get /cobertura": CENTRAL,

@@ -197,6 +197,8 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `delete ${E}/folgas/${X}`,
       `get ${E}/fichas`,
       `put ${E}/fichas/${X}`,
+      `post ${E}/fichas/importacao/previa`,
+      `post ${E}/fichas/importacao`,
       `get ${E}/jornada`,
       `put ${E}/jornada`,
       `get ${E}/cobertura`,

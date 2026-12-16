@@ -352,6 +352,43 @@ export const fetchFichas = (filial: string, funcao: string | null, pagina: numbe
   request<PaginaDeFichas>(`${E}/fichas?filial=${id(filial)}${funcao ? `&funcao=${id(funcao)}` : ""}&pagina=${pagina}`);
 export const gravarFicha = (pessoa: string, f: FichaDeEscala) => request<{ ficha: FichaDeEscala }>(`${E}/fichas/${id(pessoa)}`, json("PUT", f));
 
+// ------------------------------------------- importar fichas por planilha [5x2-6]
+
+export type LinhaDeFicha = {
+  linha: number;
+  matricula: string;
+  nome: string;
+  codigo_empresa: string;
+  carga: string;
+  turno: string;
+  folga: string;
+  grupo: string;
+  restricoes: string;
+};
+export type CampoDaImportacao = "carga" | "turno" | "folga" | "grupo" | "restricoes";
+export type SituacaoDaLinha = "revisao" | "erro" | "nova" | "completa" | "diverge" | "igual" | "sem_dado";
+export type LinhaConferida = {
+  linha: number;
+  matricula: string;
+  nome: string;
+  situacao: SituacaoDaLinha;
+  motivos: string[];
+  pessoa: { id: string; nome: string } | null;
+  campos: { campo: CampoDaImportacao; estado: "falta" | "igual" | "diverge" | "invalido"; portal: number | string | null; planilha: number | string | null; motivo?: string }[];
+};
+export type PreviaDaImportacao = {
+  filial: { id: string; nome: string; codigo_da_folha: string | null };
+  resumo: Record<SituacaoDaLinha, number>;
+  linhas: LinhaConferida[];
+};
+export const previaDaImportacao = (filial: string, linhas: LinhaDeFicha[]) =>
+  request<PreviaDaImportacao>(`${E}/fichas/importacao/previa`, json("POST", { filial, linhas }));
+export const importarFichas = (filial: string, linhas: LinhaDeFicha[], pessoas: string[]) =>
+  request<{ gravadas: { linha: number; nome: string }[]; mudaram: { linha: number; nome: string }[] }>(
+    `${E}/fichas/importacao`,
+    json("POST", { filial, linhas, pessoas }),
+  );
+
 export const fetchJornada = () => request<{ jornada: JornadaDaEscala }>(`${E}/jornada`);
 export const gravarJornada = (j: Omit<JornadaDaEscala, "nome">) => request<{ jornada: JornadaDaEscala }>(`${E}/jornada`, json("PUT", j));
 

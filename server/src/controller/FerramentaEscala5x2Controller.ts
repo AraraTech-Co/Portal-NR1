@@ -17,6 +17,17 @@ import {
   validarTurno,
   type Jornada,
 } from "../helper/escala-5x2";
+import {
+  MAX_LINHAS_DA_IMPORTACAO,
+  conferirLinhas,
+  lerLinhas,
+  type LinhaConferida,
+  type LinhaDaImportacao,
+  type PessoaDaFilial,
+  type PessoaDeOutraFilial,
+  type Situacao,
+} from "../helper/escala-importar-fichas";
+import { canonicalRegistration } from "../helper/auth-attempts";
 import type { AuthRequest } from "../types/auth";
 import { responderErroInesperado } from "../helper/falha";
 
@@ -110,6 +121,81 @@ async function nomeRepetido(establishmentId: string, nome: string, menos?: strin
   });
   return outro !== null;
 }
+
+type CamposDaFicha = Pick<
+  Prisma.ScheduleProfileGetPayload<object>,
+  "weeklyMinutes" | "shiftId" | "fixedDayOff" | "sundayGroup" | "breakStart" | "leadsStoreId" | "restrictions"
+>;
+
+/* A restrição pode ter dado pessoal: a auditoria registra só que mudou. */
+const resumoDaFicha = (x: CamposDaFicha | null) =>
+  x
+    ? { carga_semanal_minutos: x.weeklyMinutes, turno: x.shiftId, folga_fixa: x.fixedDayOff, grupo_domingo: x.sundayGroup, turma_almoco: x.breakStart, responde_pela_loja: x.leadsStoreId, tem_restricoes: x.restrictions !== null }
+    : null;
+
+/**
+ * As linhas da planilha conferidas com o banco de agora: as pessoas da filial
+ * pela matrícula, a mesma matrícula nas outras filiais e os turnos da loja.
+ * Não grava. [5x2-6]
+ */
+async function conferirImportacao(organizationId: string, filialId: string, linhas: LinhaDaImportacao[]) {
+  const filial = await prisma.establishment.findUniqueOrThrow({ where: { id: filialId }, select: { id: true, name: true, payrollCode: true } });
+  const chaves = [...new Set(linhas.filter((l) => l.matricula).map((l) => canonicalRegistration(l.matricula)))];
+  const [daFilial, turnos] = await Promise.all([
+    prisma.employeeProfile.findMany({
+      where: { organizationId, establishmentId: filialId, registrationKey: { in: chaves } },
+      select: { id: true, registrationKey: true, dismissedAt: true, user: { select: { name: true } }, fichaDeEscala: true },
+    }),
+    prisma.shiftDefinition.findMany({ where: { organizationId, establishmentId: filialId }, select: { id: true, name: true, active: true } }),
+  ]);
+  const pessoasDaFilial = new Map<string, PessoaDaFilial>();
+  for (const p of daFilial) {
+    if (!p.registrationKey) continue;
+    pessoasDaFilial.set(p.registrationKey, { id: p.id, nome: p.user.name, desligada: p.dismissedAt !== null, ficha: p.fichaDeEscala });
+  }
+  const semPessoa = chaves.filter((k) => !pessoasDaFilial.has(k));
+  const outrasFiliais = new Map<string, PessoaDeOutraFilial[]>();
+  if (semPessoa.length > 0) {
+    const fora = await prisma.employeeProfile.findMany({
+      where: { organizationId, establishmentId: { not: filialId }, registrationKey: { in: semPessoa } },
+      select: { registrationKey: true, user: { select: { name: true } }, establishment: { select: { name: true } } },
+    });
+    for (const p of fora) {
+      if (!p.registrationKey || !p.establishment) continue;
+      outrasFiliais.set(p.registrationKey, [...(outrasFiliais.get(p.registrationKey) ?? []), { nome: p.user.name, filial: p.establishment.name }]);
+    }
+  }
+  const conferidas = conferirLinhas(linhas, {
+    codigoDaFilial: filial.payrollCode,
+    pessoasDaFilial,
+    outrasFiliais,
+    turnos: turnos.map((t) => ({ id: t.id, nome: t.name, ativo: t.active })),
+  });
+  return { filial, conferidas, pessoasDaFilial };
+}
+
+const QUE_GRAVAM: readonly Situacao[] = ["nova", "completa"];
+
+/** O corpo da importação: só as chaves conhecidas. */
+function corpoDaImportacao(raw: unknown, comPessoas: boolean) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Recusa("Corpo inválido.");
+  const corpo = raw as Record<string, unknown>;
+  const chaves = comPessoas ? ["filial", "linhas", "pessoas"] : ["filial", "linhas"];
+  const estranha = Object.keys(corpo).find((k) => !chaves.includes(k));
+  if (estranha !== undefined) throw new Recusa(`Campo desconhecido: ${estranha}.`);
+  let pessoas: Set<string> = new Set();
+  if (comPessoas) {
+    const lista = corpo.pessoas;
+    if (!Array.isArray(lista) || lista.length > MAX_LINHAS_DA_IMPORTACAO || lista.some((p) => typeof p !== "string" || !p || p.length > 64)) {
+      throw new Recusa("Escolha as pessoas a gravar.");
+    }
+    if (lista.length === 0) throw new Recusa("Escolha ao menos uma pessoa para gravar.");
+    pessoas = new Set(lista as string[]);
+  }
+  return { filial: corpo.filial, linhas: lerLinhas(corpo.linhas), pessoas };
+}
+
+const linhaParaSaida = ({ gravar: _gravar, ...l }: LinhaConferida) => l;
 
 class FerramentaEscala5x2Controller {
   // ---------------------------------------------------------------- turnos
@@ -445,19 +531,14 @@ class FerramentaEscala5x2Controller {
         create: { organizationId: a.organizationId, profileId: pessoa.id, ...dados, createdById: a.userId },
         update: { ...dados, updatedById: a.userId },
       });
-      /* A restrição pode ter dado pessoal: a auditoria registra só que mudou. */
-      const resumo = (x: typeof atual) =>
-        x
-          ? { carga_semanal_minutos: x.weeklyMinutes, turno: x.shiftId, folga_fixa: x.fixedDayOff, grupo_domingo: x.sundayGroup, turma_almoco: x.breakStart, responde_pela_loja: x.leadsStoreId, tem_restricoes: x.restrictions !== null }
-          : null;
       await writeAudit({
         organizationId: a.organizationId,
         actorId: a.userId,
         action: "SCHEDULE_PROFILE_UPDATED",
         entityType: "ScheduleProfile",
         entityId: salvo.id,
-        before: resumo(atual),
-        after: resumo(salvo),
+        before: resumoDaFicha(atual),
+        after: resumoDaFicha(salvo),
         context: { pessoa: pessoa.id, restricoes_mudaram: (atual?.restrictions ?? null) !== salvo.restrictions },
       });
       res.json({
@@ -471,6 +552,80 @@ class FerramentaEscala5x2Controller {
           pode_responder: salvo.leadsStoreId !== null,
         },
       });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  // ------------------------------------------------ importar fichas [5x2-6]
+
+  /** A conferência da planilha, sem gravar nada. */
+  async previaDaImportacao(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const corpo = corpoDaImportacao(req.body, false);
+      const filialId = await filialDa(a.organizationId, corpo.filial);
+      const { filial, conferidas } = await conferirImportacao(a.organizationId, filialId, corpo.linhas);
+      const resumo: Record<Situacao, number> = { revisao: 0, erro: 0, nova: 0, completa: 0, diverge: 0, igual: 0, sem_dado: 0 };
+      for (const l of conferidas) resumo[l.situacao] += 1;
+      res.json({ filial: { id: filial.id, nome: filial.name, codigo_da_folha: filial.payrollCode }, resumo, linhas: conferidas.map(linhaParaSaida) });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /**
+   * Grava só o que está vazio na ficha, só das pessoas confirmadas. A prévia
+   * é refeita com o banco de agora, e a gravação exige que cada campo ainda
+   * esteja vazio: se alguém preencheu no meio, a pessoa volta como "mudou".
+   */
+  async importarFichas(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const corpo = corpoDaImportacao(req.body, true);
+      const filialId = await filialDa(a.organizationId, corpo.filial);
+      const { conferidas, pessoasDaFilial } = await conferirImportacao(a.organizationId, filialId, corpo.linhas);
+      const fichaDe = new Map([...pessoasDaFilial.values()].map((p) => [p.id, p.ficha]));
+      const gravadas: { linha: number; nome: string }[] = [];
+      const mudaram: { linha: number; nome: string }[] = [];
+      for (const l of conferidas) {
+        if (!l.pessoa || !corpo.pessoas.has(l.pessoa.id) || !QUE_GRAVAM.includes(l.situacao)) continue;
+        const atual = fichaDe.get(l.pessoa.id) ?? null;
+        const dados = l.gravar;
+        let salvo: Prisma.ScheduleProfileGetPayload<object> | null = null;
+        if (!atual) {
+          try {
+            salvo = await prisma.scheduleProfile.create({
+              data: { organizationId: a.organizationId, profileId: l.pessoa.id, ...dados, createdById: a.userId },
+            });
+          } catch (e) {
+            if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
+          }
+        } else {
+          const vazios = Object.fromEntries(Object.keys(dados).map((k) => [k, null]));
+          const r = await prisma.scheduleProfile.updateMany({
+            where: { id: atual.id, ...vazios },
+            data: { ...dados, updatedById: a.userId },
+          });
+          if (r.count === 1) salvo = await prisma.scheduleProfile.findUnique({ where: { id: atual.id } });
+        }
+        if (!salvo) {
+          mudaram.push({ linha: l.linha, nome: l.pessoa.nome });
+          continue;
+        }
+        await writeAudit({
+          organizationId: a.organizationId,
+          actorId: a.userId,
+          action: "SCHEDULE_PROFILE_UPDATED",
+          entityType: "ScheduleProfile",
+          entityId: salvo.id,
+          before: resumoDaFicha(atual),
+          after: resumoDaFicha(salvo),
+          context: { pessoa: l.pessoa.id, origem: "planilha", linha: l.linha, restricoes_mudaram: (atual?.restrictions ?? null) !== salvo.restrictions },
+        });
+        gravadas.push({ linha: l.linha, nome: l.pessoa.nome });
+      }
+      res.json({ gravadas, mudaram });
     } catch (err) {
       fail(res, err);
     }

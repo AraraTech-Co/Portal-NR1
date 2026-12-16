@@ -69,6 +69,7 @@ export const AJUDA_FERRAMENTAS = {
   "escala.ficha_restricoes": "O que a escala precisa respeitar, como não fechar a loja. Não escreva diagnóstico nem dado de saúde. O texto não vai para o histórico de alterações.",
   "escala.ficha_turma": "Escolha só se a pessoa almoça sempre no mesmo horário. Vazio: a escala escolhe a cada dia o horário com menos gente da função dela em almoço.",
   "escala.ficha_responde": "Marque só quem a empresa autorizou. Ninguém é marcado pela função. A escala aponta os horários das faixas sem nenhuma pessoa marcada disponível. Vale só para a loja atual: ao mudar de filial, marque de novo.",
+  "escala.importar_arquivo": "A planilha .xlsx do modelo ou a da folha. A pessoa é achada pela matrícula na filial escolhida, nunca pelo nome. Só o campo vazio na ficha é gravado, e só das pessoas que você marcar. O que diverge do Portal não é gravado.",
   "escala.situacao": "Crítico: passou de um limite cadastrado ou a loja ficou sem responsável autorizado. Atenção: falta gente numa faixa ou o cadastro está incompleto. Não conferido: falta preencher o que está na lista. Regular: nada apontado e tudo preenchido.",
   "escala.justificativa": "Um motivo só, que vale para a lista mostrada acima. Se a lista mudar antes de publicar, ela aparece de novo para você conferir. O motivo fica guardado na versão, com o seu nome. Não escreva dado de saúde.",
   "escala.motivo_devolucao": "O que precisa mudar antes de aprovar. Vai no aviso de quem enviou e fica no topo da escala até o próximo envio. Não escreva dado de saúde.",
