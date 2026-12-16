@@ -106,6 +106,9 @@ router.put(`${E}/folgas/:funcao`, escRegras, (req, res) => escala5x2.gravarRegra
 router.delete(`${E}/folgas/:funcao`, escRegras, (req, res) => escala5x2.removerRegraDeFolga(req, res));
 router.get(`${E}/fichas`, escRegras, (req, res) => escala5x2.listarFichas(req, res));
 router.put(`${E}/fichas/:pessoa`, escRegras, (req, res) => escala5x2.gravarFicha(req, res));
+/* Importar a ficha por planilha: a prévia não grava; a gravação só preenche o vazio. [5x2-6] */
+router.post(`${E}/fichas/importacao/previa`, escRegras, (req, res) => escala5x2.previaDaImportacao(req, res));
+router.post(`${E}/fichas/importacao`, escRegras, (req, res) => escala5x2.importarFichas(req, res));
 router.get(`${E}/jornada`, escRegras, (req, res) => escala5x2.lerJornada(req, res));
 router.put(`${E}/jornada`, escRegras, (req, res) => escala5x2.gravarJornada(req, res));
 

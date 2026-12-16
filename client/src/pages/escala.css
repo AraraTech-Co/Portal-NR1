@@ -836,3 +836,11 @@ button.escala-celula:focus-visible {
     columns: 1;
   }
 }
+
+/* Importar fichas: os totais da conferência, um ao lado do outro. [5x2-6] */
+.escala-importar-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}

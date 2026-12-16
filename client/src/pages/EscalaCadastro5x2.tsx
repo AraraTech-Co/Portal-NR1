@@ -40,6 +40,7 @@ import {
 } from "@/lib/escala-5x2";
 import { horariosDoTexto } from "@/lib/escala-cobertura";
 import { CoberturaDaLoja } from "./EscalaCobertura";
+import { ImportarFichas } from "./EscalaImportarFichas";
 import "@/components/data-table.css";
 import "./escala.css";
 
@@ -149,6 +150,14 @@ export function Cadastro5x2({ podeGravar }: { podeGravar: boolean }) {
             }}
           />
           <Fichas key={`p-${filial}`} filial={filial} funcoes={funcoes} turnos={turnos} podeGravar={podeGravar} versao={versao} />
+          {podeGravar && (
+            <ImportarFichas
+              key={`i-${filial}`}
+              filial={filial}
+              nomeDaFilial={filiais?.find((f) => f.id === filial)?.name ?? ""}
+              aoGravar={() => setVersao((v) => v + 1)}
+            />
+          )}
           <CoberturaDaLoja key={`c-${filial}`} filial={filial} podeGravar={podeGravar} />
         </>
       )}

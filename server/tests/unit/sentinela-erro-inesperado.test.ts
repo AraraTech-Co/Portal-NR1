@@ -81,7 +81,8 @@ describe("sentinela do erro inesperado", () => {
       Ferramentas de RH: `Erro` e `Recusa` (4xx) em Contrato, Desligamento e
       Escala, mais o 400/403 do helper de publicação no Contrato; os helpers
       de rescisão, alíquotas e checklist devolvem a `Recusa` como resultado,
-      não como resposta. Na Trilha é o log da leitura da pasta de módulos,
+      não como resposta; o da importação de fichas põe a `Recusa` da ficha
+      como motivo da linha. Na Trilha é o log da leitura da pasta de módulos,
       que é arquivo do repositório, não dado de pessoa.
     */
     const PERMITIDOS = {
@@ -101,6 +102,7 @@ describe("sentinela do erro inesperado", () => {
       "helper/checklist-de-desligamento.ts": 1,
       "helper/regras-de-rescisao.ts": 1,
       "helper/tabela-de-aliquotas.ts": 1,
+      "helper/escala-importar-fichas.ts": 1,
     };
     expect(
       Object.fromEntries(contar(/(\b(?:err|e|error|erro|ex)|\))\.message\b/)),
