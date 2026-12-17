@@ -185,6 +185,7 @@ describe("cada um no seu lugar [5x2-4B]", () => {
         const corpos: Record<string, unknown> = {
           "/escalas/:id/celulas": { celulas: [{ pessoa: m.beto, dia: "2027-09-01", tipo: "OFF" }] },
           "/escalas/:id/pessoas": { pessoa: m.beto, entra_em: "2027-09-01", defasagem: null },
+          "/escalas/:id/pessoas/:pessoa/saida": { sai_em: "2027-09-15" },
           "/escalas/:id/duplicar": { mes: "2027-10", pessoas: [{ id: m.beto }] },
         };
         for (const [chave, papel] of [["gil", "gerente"], ["sup", "supervisor"], ["adm", "adm_loja"], ["solto", "gerente"]]) {

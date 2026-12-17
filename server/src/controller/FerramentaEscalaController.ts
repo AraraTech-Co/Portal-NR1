@@ -48,7 +48,16 @@ import {
   type Regras,
   type TipoDeDia,
 } from "../helper/escala";
-import { celulasDaNova, comALinhaDela, conferirEntrada, defasagemDaNova, validarInclusao } from "../helper/escala-incluir";
+import {
+  celulasDaNova,
+  comALinhaDela,
+  conferirEntrada,
+  conferirSaida,
+  defasagemDaNova,
+  diasDaMudancaDeSaida,
+  validarInclusao,
+  validarSaida,
+} from "../helper/escala-incluir";
 import { e5x2, gerarGrade5x2, type Padrao5x2 } from "../helper/escala-5x2-gerar";
 import { almocoCabe } from "../helper/escala-5x2";
 import type { AuthRequest } from "../types/auth";
@@ -887,6 +896,7 @@ class FerramentaEscalaController {
             defasagem: m.defasagem,
             admitido_em: m.admitidoEm ? diaTexto(m.admitidoEm) : null,
             desligado_em: m.desligadoEm ? diaTexto(m.desligadoEm) : null,
+            sai_em: m.saiEm ? diaTexto(m.saiEm) : null,
             ...(rascunho ? { pode_tirar: podeTirar(m.profileId) } : {}),
           })),
           celulas: celulas
@@ -1008,7 +1018,7 @@ class FerramentaEscalaController {
           if (!m) throw new Recusa(`A pessoa da célula ${i + 1} não está nesta escala.`);
           if (!doMes.has(diaTexto(c.dia))) throw new Recusa(`O dia da célula ${i + 1} não é do mês da escala.`);
           if (antesDaAdmissao(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é antes da admissão ou da entrada na escala.`);
-          if (foraDaEscala(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é depois do desligamento.`);
+          if (foraDaEscala(m, c.dia)) throw new Recusa(`O dia da célula ${i + 1} é depois do desligamento ou da saída da escala.`);
         });
         const antes = await tx.scheduleAssignment.findMany({
           where: { scheduleId: e.id, OR: lote.map((c) => ({ profileId: c.pessoa, day: c.dia })) },
@@ -1156,6 +1166,76 @@ class FerramentaEscalaController {
         before: antes,
       });
       res.json({ ok: true });
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  /**
+   * "Sai a partir de": a pessoa deixa a escala num dia do mês, como na
+   * transferência entre lojas. Os dias dela a partir da saída são apagados;
+   * adiando ou cancelando a saída, os dias que voltam saem da mesma conta de
+   * "Incluir pessoa". Os dias dos outros não mudam.
+   */
+  async marcarSaida(req: Request, res: Response) {
+    try {
+      const a = ator(req);
+      const alcance = await alcanceDe(req);
+      const saiEm = validarSaida(req.body);
+      const pessoa = req.params.pessoa;
+      const r = await prisma.$transaction(async (tx) => {
+        const e = await travar(tx, req.params.id, alcance);
+        exigirPasso("EDITAR", e);
+        const membros = await membrosDa(tx, e.id, a.organizationId);
+        const dela = membros.find((m) => m.profileId === pessoa);
+        if (!dela) throw new Erro(404, "A pessoa não está nesta escala.");
+        if (saiEm) conferirSaida(e.month, saiEm, dela.admitidoEm);
+        const antes = dela.saiEm;
+        const { apagarDesde, voltam } = diasDaMudancaDeSaida(antes, saiEm);
+        let apagados = 0;
+        let criados = 0;
+        if (apagarDesde) {
+          apagados = (await tx.scheduleAssignment.deleteMany({ where: { scheduleId: e.id, profileId: pessoa, day: { gte: apagarDesde } } })).count;
+        }
+        if (voltam) {
+          const outros = membros.filter((m) => m.profileId !== pessoa);
+          const naGrade = await tx.scheduleAssignment.findMany({
+            where: { scheduleId: e.id, profileId: { not: pessoa } },
+            select: { profileId: true, day: true, type: true, startTime: true, breakMinutes: true, breakStart: true },
+          });
+          const ficha = { id: pessoa, userId: dela.userId };
+          /* Os dias que voltam: da saída antiga (ou da entrada, se for depois) até a nova. Nesse trecho ela não tem célula. */
+          const comeca = dela.admitidoEm && dela.admitidoEm.getTime() > voltam.de.getTime() ? dela.admitidoEm : voltam.de;
+          const celulas = celulasDaNova({
+            mes: e.month,
+            padrao: padraoCongelado(e.patternSnapshot),
+            membros: outros,
+            nova: { profileId: pessoa, defasagem: dela.defasagem, admitidoEm: comeca, desligadoEm: dela.desligadoEm, saiEm: voltam.ate },
+            naGrade: naGrade.map((c) => ({ profileId: c.profileId, dia: c.day, tipo: c.type as TipoDeDia, inicio: c.startTime, intervalo: c.breakMinutes, almoco: c.breakStart })),
+            calendario: await holidayCalendarFor(a.organizationId, e.establishmentId, tx),
+            afastamentos: (await afastamentosAprovados(tx, a.organizationId, e.month, [ficha])) as Afastamento[],
+            trabalhaFeriado: e.worksHolidays,
+          });
+          criados = (
+            await tx.scheduleAssignment.createMany({
+              data: celulas.map((c) => ({ scheduleId: e.id, profileId: c.profileId, day: c.dia, ...dadosDaCelula(c), updatedById: a.userId })),
+            })
+          ).count;
+        }
+        await tx.scheduleMember.update({ where: { scheduleId_profileId: { scheduleId: e.id, profileId: pessoa } }, data: { leavesOn: saiEm } });
+        await tx.schedule.update({ where: { id: e.id }, data: { updatedById: a.userId } });
+        return { antes: antes ? diaTexto(antes) : null, depois: saiEm ? diaTexto(saiEm) : null, apagados, criados };
+      });
+      await writeAudit({
+        organizationId: a.organizationId,
+        actorId: a.userId,
+        action: "SCHEDULE_MEMBER_LEAVES",
+        entityType: "Schedule",
+        entityId: req.params.id,
+        before: { pessoa, sai_em: r.antes },
+        after: { pessoa, sai_em: r.depois, dias_apagados: r.apagados, dias_criados: r.criados },
+      });
+      res.json({ pessoa: { id: pessoa, sai_em: r.depois, dias_apagados: r.apagados, dias_criados: r.criados } });
     } catch (err) {
       fail(res, err);
     }
@@ -1432,7 +1512,7 @@ class FerramentaEscalaController {
               filial: est.name,
               setor: sec?.name ?? null,
               padrao: padraoCongelado(e.patternSnapshot).nome,
-              pessoas: membros.map((m) => ({ profileId: m.profileId, nome: m.nome, admitidoEm: m.admitidoEm, desligadoEm: m.desligadoEm })),
+              pessoas: membros.map((m) => ({ profileId: m.profileId, nome: m.nome, admitidoEm: m.admitidoEm, desligadoEm: m.desligadoEm, saiEm: m.saiEm })),
               celulas: celulas.map((c) => ({ profileId: c.profileId, dia: c.day, tipo: c.type as TipoDeDia, inicio: c.startTime, fim: c.endTime })),
               turnos: turnosDoSnapshot(padraoCongelado(e.patternSnapshot)),
             }),

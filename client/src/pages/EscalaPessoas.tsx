@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchCandidatos, incluirPessoaNaEscala, tirarPessoaDaEscala, type Escala, type PessoaCandidata } from "@/api/ferramenta-escala";
+import { fetchCandidatos, incluirPessoaNaEscala, marcarSaidaDaEscala, tirarPessoaDaEscala, type Escala, type PessoaCandidata } from "@/api/ferramenta-escala";
 import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Dialog } from "@/components/Dialog";
@@ -165,6 +165,96 @@ export function TirarPessoa(props: { escala: Escala; aoFechar: () => void; aoTir
         </Button>
         <Button type="button" variant="secondary" onClick={props.aoFechar} disabled={enviando}>
           Cancelar
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * "Sai a partir de": a pessoa deixa esta escala num dia do mês, como na
+ * transferência entre lojas. Os dias dela a partir da saída são apagados; os
+ * anteriores e os dos outros não mudam. Cancelar devolve os dias.
+ */
+export function SaidaDaEscala(props: { escala: Escala; aoFechar: () => void; aoMudar: (mensagem: string) => void }) {
+  const e = props.escala;
+  const primeiro = e.dias[0].dia;
+  const ultimo = e.dias[e.dias.length - 1].dia;
+  const [pessoa, setPessoa] = useState("");
+  const [dia, setDia] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const ajudaPessoa = useAjuda("escala.saida_pessoa");
+  const ajudaDia = useAjuda("escala.saida_dia");
+  const escolhida = e.pessoas.find((p) => p.id === pessoa) ?? null;
+  const entrou = escolhida?.admitido_em && escolhida.admitido_em > primeiro ? escolhida.admitido_em : primeiro;
+  const problema = !escolhida || !dia ? null : dia < primeiro || dia > ultimo ? "O dia da saída não é do mês da escala." : dia < entrou ? "O dia da saída é antes de a pessoa entrar na escala." : null;
+
+  function escolher(id: string) {
+    setPessoa(id);
+    setDia(e.pessoas.find((p) => p.id === id)?.sai_em ?? "");
+  }
+
+  async function gravar(saiEm: string | null) {
+    if (!escolhida) return;
+    setEnviando(true);
+    setErro(null);
+    try {
+      await marcarSaidaDaEscala(e.id, escolhida.id, saiEm);
+      props.aoMudar(
+        saiEm
+          ? `${escolhida.nome} sai desta escala a partir de ${ddmm(saiEm)}. Os dias das outras pessoas não mudaram.`
+          : `A saída de ${escolhida.nome} foi cancelada: os dias dela voltaram até o fim do mês.`,
+      );
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : "Não foi possível gravar a saída.");
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title="Saída da escala"
+      description="A partir do dia escolhido, os dias da pessoa nesta escala são apagados. Os dias anteriores e os das outras pessoas não mudam."
+      onClose={props.aoFechar}
+    >
+      <div className="escala-form">
+        <label className="form-field">
+          <RotuloDoCampo ajuda={ajudaPessoa}>Pessoa</RotuloDoCampo>
+          <select {...ajudaPessoa.campo} value={pessoa} onChange={(x) => escolher(x.target.value)}>
+            <option value="">— escolha —</option>
+            {e.pessoas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nome}
+                {p.funcao ? ` · ${p.funcao}` : ""}
+                {p.sai_em ? ` · sai em ${ddmm(p.sai_em)}` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="form-field">
+          <RotuloDoCampo ajuda={ajudaDia}>Sai a partir de</RotuloDoCampo>
+          <input type="date" {...ajudaDia.campo} min={entrou} max={ultimo} value={dia} disabled={!escolhida} onChange={(x) => setDia(x.target.value)} />
+        </label>
+      </div>
+      {problema && <p className="form-error">{problema}</p>}
+      {escolhida && <p className="muted">Na transferência, use Incluir pessoa na escala da loja nova, a partir do mesmo dia.</p>}
+      {erro && (
+        <p className="form-error" role="alert">
+          {erro}
+        </p>
+      )}
+      <div className="form-actions">
+        <Button type="button" onClick={() => gravar(dia)} disabled={enviando || !escolhida || !dia || problema !== null || dia === (escolhida?.sai_em ?? "")}>
+          {enviando ? "Gravando…" : "Gravar a saída"}
+        </Button>
+        {escolhida?.sai_em && (
+          <Button type="button" variant="secondary" onClick={() => gravar(null)} disabled={enviando}>
+            Cancelar a saída
+          </Button>
+        )}
+        <Button type="button" variant="secondary" onClick={props.aoFechar} disabled={enviando}>
+          Fechar
         </Button>
       </div>
     </Dialog>

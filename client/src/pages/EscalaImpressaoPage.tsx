@@ -175,7 +175,7 @@ export function EscalaImpressaoPage() {
                       const daqui = d.de === "esta" ? escala : d.de === "vizinha" ? d.escala : null;
                       if (!daqui) return <td key={d.dia} className={d.dia_da_semana === 0 ? "escala-domingo" : ""} />;
                       const quem = daqui.pessoas.find((x) => x.id === p.id);
-                      const fora = !quem || Boolean(quem.desligado_em && d.dia > quem.desligado_em);
+                      const fora = !quem || Boolean((quem.desligado_em && d.dia > quem.desligado_em) || (quem.sai_em && d.dia >= quem.sai_em));
                       const c = d.de === "esta" ? porChave.get(`${p.id}|${d.dia}`) : daqui.celulas.find((x) => x.pessoa === p.id && x.dia === d.dia);
                       /* Na semana e na quinzena, o horário e o almoço do dia, como foram publicados. [5x2-5C] */
                       const almoco = porDia && c && !fora ? almocoDoDia(c) : null;

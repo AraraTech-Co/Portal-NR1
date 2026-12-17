@@ -177,6 +177,7 @@ describe("inventário: toda rota das ferramentas exige o módulo de plano [F1A]"
       `patch ${E}/escalas/${X}/celulas`,
       `post ${E}/escalas/${X}/pessoas`,
       `delete ${E}/escalas/${X}/pessoas/${X}`,
+      `put ${E}/escalas/${X}/pessoas/${X}/saida`,
       `delete ${E}/escalas/${X}`,
       `get ${E}/escalas/${X}/conferencia`,
       `get ${E}/escalas/${X}/versoes`,
