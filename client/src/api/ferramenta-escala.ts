@@ -151,6 +151,8 @@ export type Escala = {
     /** O dia em que começa: a admissão ou, se for depois, a entrada na escala. [5x2-4C] */
     admitido_em: string | null;
     desligado_em: string | null;
+    /** "Sai a partir de": o primeiro dia fora desta escala, como na transferência entre lojas. */
+    sai_em?: string | null;
     /** Só no rascunho: não está em nenhuma versão guardada. [5x2-4C] */
     pode_tirar?: boolean;
   }[];
@@ -286,6 +288,11 @@ export const incluirPessoaNaEscala = (escala: string, corpo: { pessoa: string; e
   request<{ pessoa: { id: string; entra_em: string; defasagem: number; dias: number } }>(`${E}/escalas/${id(escala)}/pessoas`, json("POST", corpo));
 export const tirarPessoaDaEscala = (escala: string, pessoa: string) =>
   request<{ ok: true }>(`${E}/escalas/${id(escala)}/pessoas/${id(pessoa)}`, { method: "DELETE" });
+export const marcarSaidaDaEscala = (escala: string, pessoa: string, sai_em: string | null) =>
+  request<{ pessoa: { id: string; sai_em: string | null; dias_apagados: number; dias_criados: number } }>(
+    `${E}/escalas/${id(escala)}/pessoas/${id(pessoa)}/saida`,
+    json("PUT", { sai_em }),
+  );
 export const excluirEscala = (escala: string) => request<{ ok: true }>(`${E}/escalas/${id(escala)}`, { method: "DELETE" });
 
 // ------------------------------------------------ escala 5x2, cadastro [5x2-1]

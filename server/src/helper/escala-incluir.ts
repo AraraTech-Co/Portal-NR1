@@ -45,6 +45,42 @@ export function conferirEntrada(mes: string, entraEm: Date, admitidoEm: Date | n
   if (antesDaAdmissao({ admitidoEm }, entraEm)) throw new Recusa("O dia de entrada é antes da admissão.");
 }
 
+/** "Sai a partir de": o primeiro dia fora da escala, ou vazio para cancelar a saída. */
+export function validarSaida(raw: unknown): Date | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Recusa("Corpo inválido.");
+  const r = raw as Record<string, unknown>;
+  const estranho = Object.keys(r).find((k) => k !== "sai_em");
+  if (estranho) throw new Recusa(`Campo desconhecido: ${estranho}.`);
+  if (!("sai_em" in r)) throw new Recusa("Informe o dia da saída, ou vazio para cancelar.");
+  if (r.sai_em === null) return null;
+  const dia = lerDia(r.sai_em);
+  if (!dia) throw new Recusa("Dia da saída inválido.");
+  return dia;
+}
+
+/**
+ * O dia da saída é do mês da escala e não é antes do dia em que a pessoa
+ * entrou nela. No mesmo dia, ela fica na escala sem nenhum dia.
+ */
+export function conferirSaida(mes: string, saiEm: Date, entrouEm: Date | null) {
+  const dias = diasDoMes(mes);
+  if (saiEm.getTime() < dias[0].getTime() || saiEm.getTime() > dias[dias.length - 1].getTime()) {
+    throw new Recusa("O dia da saída não é do mês da escala.");
+  }
+  if (entrouEm && saiEm.getTime() < entrouEm.getTime()) throw new Recusa("O dia da saída é antes de a pessoa entrar na escala.");
+}
+
+/**
+ * Os dias da pessoa que mudam com a nova saída: a partir dela saem; entre a
+ * saída antiga e a nova (ou o fim do mês) voltam. Vazio é "até o fim do mês".
+ */
+export function diasDaMudancaDeSaida(antes: Date | null, depois: Date | null): { apagarDesde: Date | null; voltam: { de: Date; ate: Date | null } | null } {
+  const t = (d: Date | null) => (d ? d.getTime() : Infinity);
+  if (t(depois) < t(antes)) return { apagarDesde: depois, voltam: null };
+  if (t(depois) > t(antes)) return { apagarDesde: null, voltam: { de: antes!, ate: depois } };
+  return { apagarDesde: null, voltam: null };
+}
+
 /** A defasagem pedida ou, sem pedido, a posição do ciclo com menos gente; no empate, a menor. */
 export function defasagemDaNova(pedida: number | null, usadas: number[], tamanho: number): number {
   if (pedida !== null) {

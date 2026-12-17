@@ -83,6 +83,8 @@ router.post(`${E}/escalas/:id/gerar-de-novo`, escMontar, (req, res) => escala.ge
 router.patch(`${E}/escalas/:id/celulas`, escMontar, (req, res) => escala.editarCelulas(req, res));
 router.post(`${E}/escalas/:id/pessoas`, escMontar, (req, res) => escala.incluirPessoa(req, res));
 router.delete(`${E}/escalas/:id/pessoas/:pessoa`, escMontar, (req, res) => escala.tirarPessoa(req, res));
+/* "Sai a partir de": a pessoa deixa a escala num dia do mês, como na transferência entre lojas. */
+router.put(`${E}/escalas/:id/pessoas/:pessoa/saida`, escMontar, (req, res) => escala.marcarSaida(req, res));
 router.delete(`${E}/escalas/:id`, escMontar, (req, res) => escala.excluirEscala(req, res));
 /* Enviar, aprovar, devolver, publicar, voltar para rascunho e duplicar. [F2-2] [5x2-4B] */
 router.get(`${E}/escalas/:id/conferencia`, escMontar, (req, res) => escala.conferencia(req, res));

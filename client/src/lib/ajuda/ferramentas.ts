@@ -77,6 +77,8 @@ export const AJUDA_FERRAMENTAS = {
   "escala.incluir_pessoa": "Aparecem as pessoas ativas da filial, ou do setor da escala, que ainda não estão nela. Quem está em outra escala do mesmo mês pode entrar: vira um alerta e, para publicar, pede a justificativa do RH.",
   "escala.incluir_entrada": "O primeiro dia da pessoa nesta escala. Os dias antes dele ficam fora, e Gerar de novo não os preenche. Tem de ser do mês da escala e não pode ser antes da admissão.",
   "escala.tirar_pessoa": "Só aparece quem não está em nenhuma versão guardada desta escala. Quem já saiu numa escala publicada continua nela.",
+  "escala.saida_pessoa": "Quem está nesta escala. Use na transferência para outra loja: aqui ela sai, e na escala da loja nova você usa Incluir pessoa a partir do mesmo dia.",
+  "escala.saida_dia": "O primeiro dia em que a pessoa não está mais nesta escala. Os dias dela a partir dele são apagados; os anteriores e os dos outros não mudam. Para desfazer, use Cancelar a saída.",
   "escala.faixa_nome": "Como a faixa aparece na tabela de mínimos e nas faltas da escala. Não pode repetir entre as faixas ativas da mesma loja.",
   "escala.faixa_inicio": "Hora em que a faixa começa, no formato HH:MM.",
   "escala.faixa_fim": "Hora em que a faixa termina, no formato HH:MM. Tem de ser depois do início, no mesmo dia.",

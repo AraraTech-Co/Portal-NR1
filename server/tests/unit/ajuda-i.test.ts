@@ -35,12 +35,12 @@ const CATALOGO = CATALOGO_DE_AJUDA as Record<string, string>;
 
 describe("catálogo do i", () => {
   it("tem as chaves de cada inventário, sem repetir entre áreas, e nenhum problema", () => {
-    expect(Object.keys(AJUDA_FERRAMENTAS)).toHaveLength(94);
+    expect(Object.keys(AJUDA_FERRAMENTAS)).toHaveLength(96);
     expect(Object.keys(AJUDA_RISCOS)).toHaveLength(81);
     expect(Object.keys(AJUDA_PESSOAS)).toHaveLength(72);
     expect(Object.keys(AJUDA_SAUDE_ESCUTA)).toHaveLength(105);
     expect(Object.keys(AJUDA_ADMINISTRACAO)).toHaveLength(49);
-    expect(Object.keys(CATALOGO)).toHaveLength(94 + 81 + 72 + 105 + 49);
+    expect(Object.keys(CATALOGO)).toHaveLength(96 + 81 + 72 + 105 + 49);
     expect(problemasDoCatalogo(CATALOGO, EXCECOES_DE_PRAZO)).toEqual([]);
   });
 

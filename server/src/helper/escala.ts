@@ -107,6 +107,8 @@ export type PessoaDaGrade = {
    * entrou na escala. Os dias antes dele ficam fora. Vazio: sem data. [5x2-3] [5x2-4C]
    */
   admitidoEm?: Date | null;
+  /** O primeiro dia em que a pessoa não está mais na escala ("Sai a partir de"). Vazio: até o fim do mês. */
+  saiEm?: Date | null;
 };
 
 export type Afastamento = { profileId: string; inicio: Date; fim: Date };
@@ -115,9 +117,9 @@ export type CelulaGerada = { profileId: string; dia: Date; tipo: TipoDeDia };
 
 export const antesDaAdmissao = (p: Pick<PessoaDaGrade, "admitidoEm">, dia: Date) => p.admitidoEm != null && dia.getTime() < p.admitidoEm.getTime();
 
-/** O dia está fora da escala da pessoa: depois do desligamento, ou antes da admissão ou da entrada na escala. [E4] [5x2-3] [5x2-4C] */
-export const foraDaEscala = (p: Pick<PessoaDaGrade, "desligadoEm" | "admitidoEm">, dia: Date) =>
-  antesDaAdmissao(p, dia) || (p.desligadoEm !== null && dia.getTime() > p.desligadoEm.getTime());
+/** O dia está fora da escala da pessoa: depois do desligamento, antes da admissão ou da entrada na escala, ou a partir da saída dela. [E4] [5x2-3] [5x2-4C] */
+export const foraDaEscala = (p: Pick<PessoaDaGrade, "desligadoEm" | "admitidoEm" | "saiEm">, dia: Date) =>
+  antesDaAdmissao(p, dia) || (p.desligadoEm !== null && dia.getTime() > p.desligadoEm.getTime()) || (p.saiEm != null && dia.getTime() >= p.saiEm.getTime());
 
 /**
  * A grade gerada, sem as células manuais e sem os dias fora da escala.
@@ -730,7 +732,7 @@ export function corpoDoAviso(e: {
   filial: string;
   setor: string | null;
   padrao: string;
-  pessoas: { profileId: string; nome: string; desligadoEm: Date | null; admitidoEm?: Date | null }[];
+  pessoas: { profileId: string; nome: string; desligadoEm: Date | null; admitidoEm?: Date | null; saiEm?: Date | null }[];
   celulas: Pick<CelulaDaGrade, "profileId" | "dia" | "tipo" | "inicio" | "fim">[];
   /** O turno de cada pessoa (5x2): dito uma vez, e o horário dele não vira "horário especial". [5x2-2] */
   turnos?: Record<string, { entrada: string; saida: string } | null>;
@@ -744,12 +746,16 @@ export function corpoDoAviso(e: {
     const admissao = p.admitidoEm ?? null;
     const dias = diasDoMes(e.mes);
     if (admissao !== null && admissao.getTime() > dias[dias.length - 1].getTime()) continue;
+    /* Quem sai da escala antes de ter um dia nela não aparece; quem sai no meio, aparece "até o dia" do último. */
+    const saida = p.saiEm ?? null;
+    if (saida !== null && saida.getTime() <= Math.max(dias[0].getTime(), admissao?.getTime() ?? 0)) continue;
     const minhas = e.celulas.filter((c) => c.profileId === p.profileId && !foraDaEscala(p, c.dia));
     const partes: string[] = [];
     for (const [tipo, rotulo] of ROTULO_NO_AVISO) {
       const dias = minhas.filter((c) => c.tipo === tipo).map((c) => c.dia.getUTCDate());
       if (dias.length > 0) partes.push(`${rotulo} ${diasPorExtenso(dias)}`);
     }
+    if (saida !== null) partes.unshift(`até o dia ${String(new Date(saida.getTime() - 86_400_000).getUTCDate()).padStart(2, "0")}`);
     if (admissao !== null && admissao.getTime() > dias[0].getTime()) partes.unshift(`começa no dia ${String(admissao.getUTCDate()).padStart(2, "0")}`);
     const turno = e.turnos?.[p.profileId] ?? null;
     if (turno) partes.unshift(`turno ${turno.entrada}–${turno.saida}`);

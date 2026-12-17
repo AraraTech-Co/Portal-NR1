@@ -3344,6 +3344,8 @@ model ScheduleMember {
   cycleOffset Int
   /// O dia em que a pessoa entrou na escala; vazio: desde o começo do mês. [5x2-4C]
   startsOn    DateTime?
+  /// O primeiro dia em que a pessoa não está mais na escala; vazio: até o fim do mês.
+  leavesOn    DateTime?
 
   schedule    Schedule             @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   profile     EmployeeProfile      @relation(fields: [profileId], references: [id], onDelete: Cascade)

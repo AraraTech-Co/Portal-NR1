@@ -37,7 +37,7 @@ import { formatDay } from "@/lib/labels";
 import { rotuloDePublicar } from "@/lib/escala-caminho";
 import { CaminhoDaEscala, ChipDaSituacao, DevolverEscala, EnviarEscala } from "./EscalaCaminho";
 import { ChipDoNivel, CoberturaNaEscala, PadroesERegras, SituacaoDaEscala, useCobertura } from "./EscalaCobertura";
-import { IncluirPessoa, TirarPessoa } from "./EscalaPessoas";
+import { IncluirPessoa, SaidaDaEscala, TirarPessoa } from "./EscalaPessoas";
 import { PublicarEscala, VersoesDaEscala } from "./EscalaPublicar";
 import { ControlesDoRecorte, MarcaDoTurno, avisoDaVizinha, colunasDoRecorte, turnoDaPessoa, useCoresDosTurnos, useRecorte, useVizinha, type Coluna } from "./EscalaRecorte";
 import { agruparPorFuncao, filtrarPessoas } from "@/lib/escala-recorte";
@@ -59,7 +59,7 @@ export function EscalaPage() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [editando, setEditando] = useState<{ pessoa: string; dia: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [janela, setJanela] = useState<"publicar" | "aprovar" | "enviar" | "devolver" | "duplicar" | "incluir" | "tirar" | null>(null);
+  const [janela, setJanela] = useState<"publicar" | "aprovar" | "enviar" | "devolver" | "duplicar" | "incluir" | "tirar" | "saida" | null>(null);
 
   const carregar = useCallback(async () => {
     try {
@@ -97,7 +97,7 @@ export function EscalaPage() {
       const r = await gerarEscalaDeNovo(id);
       setAviso(
         `Escala gerada de novo. ${r.manuais_mantidas} célula(s) editada(s) à mão mantida(s)` +
-          (r.apagadas_fora_da_escala ? `; ${r.apagadas_fora_da_escala} dia(s) antes da entrada ou depois do desligamento retirado(s).` : "."),
+          (r.apagadas_fora_da_escala ? `; ${r.apagadas_fora_da_escala} dia(s) fora da escala (antes da entrada, depois do desligamento ou a partir da saída) retirado(s).` : "."),
       );
       await carregar();
     } catch (e) {
@@ -233,6 +233,9 @@ export function EscalaPage() {
             <Button type="button" variant="secondary" onClick={() => setJanela("incluir")} disabled={ocupado}>
               Incluir pessoa
             </Button>
+            <Button type="button" variant="secondary" onClick={() => setJanela("saida")} disabled={ocupado}>
+              Saída da escala
+            </Button>
             {escala.pessoas.some((p) => p.pode_tirar) && (
               <Button type="button" variant="secondary" onClick={() => setJanela("tirar")} disabled={ocupado}>
                 Tirar da escala
@@ -278,7 +281,7 @@ export function EscalaPage() {
             {t.sigla} <span className="muted">{rotuloNaLegenda(t.id, semTipo)}</span>
           </span>
         ))}
-        <span className="muted">• editada à mão · — fora da escala (antes da entrada ou depois do desligamento)</span>
+        <span className="muted">• editada à mão · — fora da escala (antes da entrada, depois do desligamento ou a partir da saída)</span>
       </div>
 
       <ControlesDoRecorte
@@ -348,10 +351,15 @@ export function EscalaPage() {
                       </Chip>
                     )}
                     {p.desligado_em && <Chip tone="warning">desligado em {p.desligado_em.slice(8, 10)}/{p.desligado_em.slice(5, 7)}</Chip>}
+                    {p.sai_em && (
+                      <Chip tone="warning">
+                        sai em {p.sai_em.slice(8, 10)}/{p.sai_em.slice(5, 7)}
+                      </Chip>
+                    )}
                   </th>
                   {colunas.map((d) => {
                     if (d.de !== "esta") return <CelulaDeFora key={d.dia} coluna={d} pessoa={p.id} nome={p.nome} />;
-                    const fora = Boolean((p.desligado_em && d.dia > p.desligado_em) || (p.admitido_em && d.dia < p.admitido_em));
+                    const fora = Boolean((p.desligado_em && d.dia > p.desligado_em) || (p.admitido_em && d.dia < p.admitido_em) || (p.sai_em && d.dia >= p.sai_em));
                     const c = porChave.get(`${p.id}|${d.dia}`);
                     const rotulo = fora ? "fora da escala" : c ? descreverCelula(c, semTipo) : "sem célula";
                     const doTurno = c && cor !== undefined && (c.tipo === "WORK" || c.tipo === "HOLIDAY_WORKED") ? ` escala-com-turno turno-cor-${cor}` : "";
@@ -441,6 +449,7 @@ export function EscalaPage() {
       {janela === "devolver" && <DevolverEscala escala={escala} aoFechar={() => setJanela(null)} aoDevolver={mudou} />}
       {janela === "incluir" && <IncluirPessoa escala={escala} aoFechar={() => setJanela(null)} aoIncluir={mudou} />}
       {janela === "tirar" && <TirarPessoa escala={escala} aoFechar={() => setJanela(null)} aoTirar={mudou} />}
+      {janela === "saida" && <SaidaDaEscala escala={escala} aoFechar={() => setJanela(null)} aoMudar={mudou} />}
       {janela === "duplicar" && <DuplicarEscala escala={escala} aoFechar={() => setJanela(null)} />}
 
       {pode.acompanhar && <CoberturaNaEscala escala={escala} cobertura={cobertura} />}
@@ -495,7 +504,7 @@ function CelulaDeFora({ coluna: d, pessoa, nome }: { coluna: Exclude<Coluna<Esca
     );
   }
   const quem = d.escala.pessoas.find((p) => p.id === pessoa);
-  const fora = !quem || Boolean((quem.desligado_em && d.dia > quem.desligado_em) || (quem.admitido_em && d.dia < quem.admitido_em));
+  const fora = !quem || Boolean((quem.desligado_em && d.dia > quem.desligado_em) || (quem.admitido_em && d.dia < quem.admitido_em) || (quem.sai_em && d.dia >= quem.sai_em));
   const c = fora ? undefined : d.escala.celulas.find((x) => x.pessoa === pessoa && x.dia === d.dia);
   const semTipo = d.escala.situacao === "PUBLISHED" || !d.escala.pode.regras;
   const rotulo = !quem ? "fora da escala deste mês" : fora ? "fora da escala" : c ? descreverCelula(c, semTipo) : "sem célula";
@@ -652,15 +661,17 @@ function DuplicarEscala(props: { escala: Escala; aoFechar: () => void }) {
   const [enviando, setEnviando] = useState(false);
   const ajudaMes = useAjuda("escala.duplicar_mes");
   const defasagemDe = useMemo(() => new Map(e.pessoas.map((p) => [p.id, p.defasagem])), [e]);
+  /* Quem tem saída marcada deixou esta escala: vem desmarcado. */
+  const sairamDaEscala = useMemo(() => new Set(e.pessoas.filter((p) => p.sai_em).map((p) => p.id)), [e]);
 
   useEffect(() => {
     fetchCandidatos(e.filial.id, e.setor?.id ?? null)
       .then((r) => {
         setCandidatas(r.pessoas);
-        setMarcadas(Object.fromEntries(r.pessoas.map((p) => [p.id, defasagemDe.has(p.id)])));
+        setMarcadas(Object.fromEntries(r.pessoas.map((p) => [p.id, defasagemDe.has(p.id) && !sairamDaEscala.has(p.id)])));
       })
       .catch((x) => setErro(x instanceof Error ? x.message : "Falha ao carregar as pessoas."));
-  }, [e.filial.id, e.setor, defasagemDe]);
+  }, [e.filial.id, e.setor, defasagemDe, sairamDaEscala]);
 
   const novas = (candidatas ?? []).filter((p) => !defasagemDe.has(p.id));
   const daOrigem = (candidatas ?? []).filter((p) => defasagemDe.has(p.id));

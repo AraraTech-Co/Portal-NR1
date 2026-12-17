@@ -208,6 +208,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   SCHEDULE_CELLS_UPDATED: "Células da escala editadas",
   SCHEDULE_MEMBER_ADDED: "Pessoa incluída na escala",
   SCHEDULE_MEMBER_REMOVED: "Pessoa tirada da escala",
+  SCHEDULE_MEMBER_LEAVES: "Saída da escala marcada ou mudada",
   SCHEDULE_DELETED: "Escala excluída",
   SCHEDULE_SUBMITTED: "Escala enviada para aprovação",
   SCHEDULE_SUBMISSION_WITHDRAWN: "Envio da escala retirado",
