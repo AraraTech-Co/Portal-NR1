@@ -65,11 +65,23 @@ export type MySession = {
   attendance_status: string;
 };
 
+/** Uma questão da revisão da prova: só para quem recebe o gabarito, em curso com explicação. [F4-3] */
+export type QuestaoRevisada = {
+  question_id: string;
+  ordem: number;
+  enunciado: string;
+  opcoes: string[];
+  marcada: number | null;
+  correta: number;
+  explicacao: string | null;
+};
+
 export type CompleteResult = {
   enrollment: MyEnrollment;
   passed: boolean;
   passing_score: number;
   message?: string;
+  revisao?: QuestaoRevisada[];
 };
 
 export type SessionAttendance = {
@@ -152,6 +164,8 @@ export function recordTrainingSession(
 export function createTraining(input: {
   title: string;
   kind: string;
+  /** "MANAGEMENT" = só a gestão; só no online. [F4-1] */
+  audience?: string;
   summary?: string;
   duration_minutes?: number;
   passing_score?: number;
@@ -165,6 +179,8 @@ export function createTraining(input: {
     prompt: string;
     options: string[];
     correct_index: number;
+    /** Só quem recebe o gabarito vê, na revisão da prova. [F4-4] */
+    explanation?: string;
   }>;
 }) {
   return request<{ training: { id: string; title: string } }>("/api/trainings", {

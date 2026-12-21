@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchDadosDaFolha, updateDadosDaFolha, type DadosDaFolha } from "@/api/people";
 import { Button } from "@/components/Button";
 import { formatDay } from "@/lib/labels";
+import { AjudaSolta, RotuloDoCampo, useAjuda } from "@/components/Ajuda";
+import type { ChaveDeAjuda } from "@/lib/ajuda";
 
 /**
  * Grau de instrução pelo código da folha (tabela do eSocial e da RAIS, que
@@ -37,21 +39,22 @@ const NACIONALIDADE: Record<string, string> = {
 
 type Campo = Exclude<keyof DadosDaFolha, "competence" | "updated_at">;
 
-const CAMPOS: { campo: Campo; rotulo: string; tipo?: "data" | "inteiro" }[] = [
-  { campo: "rg", rotulo: "RG" },
-  { campo: "pis", rotulo: "PIS" },
-  { campo: "ctps_number", rotulo: "CTPS" },
-  { campo: "ctps_series", rotulo: "Série da CTPS" },
-  { campo: "ctps_uf", rotulo: "UF da CTPS" },
+/* Sem chave: nada no portal lê o campo além desta seção, e ele fica sem "i". */
+const CAMPOS: { campo: Campo; rotulo: string; tipo?: "data" | "inteiro"; ajuda?: ChaveDeAjuda }[] = [
+  { campo: "rg", rotulo: "RG", ajuda: "pessoa.folha_rg" },
+  { campo: "pis", rotulo: "PIS", ajuda: "pessoa.folha_pis" },
+  { campo: "ctps_number", rotulo: "CTPS", ajuda: "pessoa.folha_ctps" },
+  { campo: "ctps_series", rotulo: "Série da CTPS", ajuda: "pessoa.folha_ctps_serie" },
+  { campo: "ctps_uf", rotulo: "UF da CTPS", ajuda: "pessoa.folha_ctps_uf" },
   { campo: "salary_type", rotulo: "Tipo de salário" },
   { campo: "fgts_option_date", rotulo: "Opção do FGTS", tipo: "data" },
-  { campo: "dependents", rotulo: "Dependentes", tipo: "inteiro" },
+  { campo: "dependents", rotulo: "Dependentes", tipo: "inteiro", ajuda: "pessoa.folha_dependentes" },
   { campo: "education_level", rotulo: "Grau de instrução" },
   { campo: "nationality_code", rotulo: "Nacionalidade" },
-  { campo: "address", rotulo: "Endereço" },
-  { campo: "address_complement", rotulo: "Complemento" },
-  { campo: "district", rotulo: "Bairro" },
-  { campo: "city", rotulo: "Cidade" },
+  { campo: "address", rotulo: "Endereço", ajuda: "pessoa.folha_endereco" },
+  { campo: "address_complement", rotulo: "Complemento", ajuda: "pessoa.folha_complemento" },
+  { campo: "district", rotulo: "Bairro", ajuda: "pessoa.folha_bairro" },
+  { campo: "city", rotulo: "Cidade", ajuda: "pessoa.folha_cidade" },
   { campo: "termination_date", rotulo: "Data da rescisão", tipo: "data" },
   { campo: "termination_cause", rotulo: "Causa da rescisão" },
   { campo: "movement_type", rotulo: "Tipo de movimento" },
@@ -118,14 +121,15 @@ export function DadosDaFolhaSection({ profileId }: { profileId: string }) {
 
   return (
     <section className="form-section">
-      <h2>Dados da folha</h2>
+      <h2 aria-label="Dados da folha">
+        Dados da folha <AjudaSolta chave="pessoa.dados_da_folha" rotulo="Dados da folha" />
+      </h2>
       <p className="muted" style={{ marginTop: 0 }}>
         {competencia
           ? `Conforme a planilha da folha de ${competencia}.`
           : dados
             ? "Preenchidos à mão."
-            : "Ainda não vieram da planilha da folha."}{" "}
-        {pode_editar ? "Só Master, Dono e RH veem e editam." : "Só você e o RH veem estes dados."}
+            : "Ainda não vieram da planilha da folha."}
       </p>
 
       {!editando ? (
@@ -167,16 +171,15 @@ export function DadosDaFolhaSection({ profileId }: { profileId: string }) {
             void salvar();
           }}
         >
-          {CAMPOS.map(({ campo, rotulo, tipo }) => (
-            <label key={campo} className="form-field">
-              {rotulo}
-              <input
-                type={tipo === "data" ? "date" : tipo === "inteiro" ? "number" : "text"}
-                min={tipo === "inteiro" ? 0 : undefined}
-                value={rascunho[campo] ?? ""}
-                onChange={(e) => setRascunho((r) => ({ ...r, [campo]: e.target.value }))}
-              />
-            </label>
+          {CAMPOS.map(({ campo, rotulo, tipo, ajuda }) => (
+            <CampoDaFolha
+              key={campo}
+              rotulo={rotulo}
+              tipo={tipo}
+              ajuda={ajuda}
+              valor={rascunho[campo] ?? ""}
+              mudar={(v) => setRascunho((r) => ({ ...r, [campo]: v }))}
+            />
           ))}
           {erro && (
             <p className="form-error" role="alert">
@@ -194,5 +197,33 @@ export function DadosDaFolhaSection({ profileId }: { profileId: string }) {
         </form>
       )}
     </section>
+  );
+}
+
+function CampoDaFolha({
+  rotulo,
+  tipo,
+  ajuda: chave,
+  valor,
+  mudar,
+}: {
+  rotulo: string;
+  tipo?: "data" | "inteiro";
+  ajuda?: ChaveDeAjuda;
+  valor: string | number;
+  mudar: (v: string) => void;
+}) {
+  const ajuda = useAjuda(chave);
+  return (
+    <label className="form-field">
+      <RotuloDoCampo ajuda={ajuda}>{rotulo}</RotuloDoCampo>
+      <input
+        {...ajuda.campo}
+        type={tipo === "data" ? "date" : tipo === "inteiro" ? "number" : "text"}
+        min={tipo === "inteiro" ? 0 : undefined}
+        value={valor}
+        onChange={(e) => mudar(e.target.value)}
+      />
+    </label>
   );
 }

@@ -11,6 +11,7 @@ import { ListShell } from "@/components/ListShell";
 import { Chip } from "@/components/Chip";
 import { AEP_METHOD_LABEL, AEP_STATUS_LABEL, formatDay } from "@/lib/labels";
 import { ErgonomicComplaints } from "./ErgonomicComplaints";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 export function AepPage() {
   const { rows, loading, error, reload } = useResourceList(fetchAeps);
@@ -86,27 +87,35 @@ export function AepPage() {
             }}
           >
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Unidade
-                <select value={unidade} onChange={(e) => setUnidade(e.target.value)} required>
-                  <option value="">Escolha a unidade</option>
-                  {unidades.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="form-field">
-                Como vai ser feita
-                <select value={metodo} onChange={(e) => setMetodo(e.target.value)}>
-                  {Object.entries(AEP_METHOD_LABEL).map(([v, r]) => (
-                    <option key={v} value={v}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ComAjuda chave="aep.unidade">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Unidade</RotuloDoCampo>
+                    <select {...aj.campo} value={unidade} onChange={(e) => setUnidade(e.target.value)} required>
+                      <option value="">Escolha a unidade</option>
+                      {unidades.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="aep.metodo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Como vai ser feita</RotuloDoCampo>
+                    <select {...aj.campo} value={metodo} onChange={(e) => setMetodo(e.target.value)}>
+                      {Object.entries(AEP_METHOD_LABEL).map(([v, r]) => (
+                        <option key={v} value={v}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
             </div>
             <label className="form-field">
               O que será avaliado
@@ -126,14 +135,14 @@ export function AepPage() {
               </span>
             </label>
             {metodo === "QUESTIONNAIRE" && (
-              <label className="form-field">
-                Como o anonimato das respostas foi garantido
-                <textarea
-                  value={anonimato}
-                  onChange={(e) => setAnonimato(e.target.value)}
-                  required
-                />
-              </label>
+              <ComAjuda chave="aep.anonimato">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Como o anonimato das respostas foi garantido</RotuloDoCampo>
+                    <textarea {...aj.campo} value={anonimato} onChange={(e) => setAnonimato(e.target.value)} required />
+                  </label>
+                )}
+              </ComAjuda>
             )}
             <label className="form-field">
               Quantos trabalhadores foram ouvidos (opcional)
@@ -230,22 +239,32 @@ export function AepPage() {
               }
             }}
           >
+            <ComAjuda chave="aep.constatado">
+              {(aj) => (
             <label className="form-field">
-              O que foi constatado
+              <RotuloDoCampo ajuda={aj}>O que foi constatado</RotuloDoCampo>
               <textarea
+                {...aj.campo}
                 value={constatacoes}
                 onChange={(e) => setConstatacoes(e.target.value)}
                 placeholder="O que a avaliação encontrou no posto de trabalho."
               />
             </label>
-            <label className="muted" style={{ display: "flex", gap: "0.5rem" }}>
-              <input
-                type="checkbox"
-                checked={precisaAet}
-                onChange={(e) => setPrecisaAet(e.target.checked)}
-              />
-              Precisa de AET — análise ergonômica do trabalho (NR-17 17.3.2)
-            </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="aep.precisa_aet">
+              {(aj) => (
+                <label className="muted" style={{ display: "flex", gap: "0.5rem" }}>
+                  <input
+                    type="checkbox"
+                    {...aj.campo}
+                    checked={precisaAet}
+                    onChange={(e) => setPrecisaAet(e.target.checked)}
+                  />
+                  <RotuloDoCampo ajuda={aj}>Precisa de AET — análise ergonômica do trabalho (NR-17 17.3.2)</RotuloDoCampo>
+                </label>
+              )}
+            </ComAjuda>
             {precisaAet && (
               <label className="form-field">
                 Por que precisa

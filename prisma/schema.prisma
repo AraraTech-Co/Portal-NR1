@@ -208,6 +208,27 @@ model Organization {
   surveys         PreliminarySurvey[]
   occurrences     Occurrence[]
   emergencyPlans  EmergencyProcedure[]
+  /// Módulos de plano contratados (ferramentas de RH). [F0]
+  modulosContratados OrganizationModule[]
+  /// Tabelas de alíquotas da calculadora de custo. [F1A]
+  tabelasDeCusto  CostRateTable[]
+  /// Regras da simulação de rescisão. [F1A-2]
+  regrasDeRescisao TerminationRuleSet[]
+  modelosDeChecklist ChecklistTemplate[]
+  checklists       ChecklistRun[]
+  /// Gerador de escalas. [F2]
+  padroesDeEscala ShiftPattern[]
+  regrasDeEscala  ScheduleRuleSet?
+  escalas         Schedule[]
+  versoesDeEscala ScheduleVersion[]
+  /// Escala 5x2: turnos, folga por função e ficha de escala. [5x2-1]
+  turnosDeEscala  ShiftDefinition[]
+  faixasDeCobertura CoverageBand[]
+  regrasDeFolga   DayOffRule[]
+  fichasDeEscala  ScheduleProfile[]
+  /// Contrato e regimento. [F3]
+  modelosDeDocumento DocTemplate[]
+  documentosGerados GeneratedDocument[]
   contractors     Contractor[]
   ethicsCommittee EthicsCommitteeMember[]
   ethicsReports   EthicsReport[]
@@ -475,6 +496,11 @@ model Establishment {
 
   holidays       Holiday[]
   jobRoleAliases JobRoleAlias[]
+  escalas        Schedule[]
+  turnosDeEscala ShiftDefinition[]
+  respondemPelaLoja ScheduleProfile[]
+  faixasDeCobertura CoverageBand[]
+  documentosGerados GeneratedDocument[]
 
   @@index([organizationId, archivedAt])
 }
@@ -502,6 +528,7 @@ model Sector {
   jobRoles      JobRole[]
   activities    Activity[]
   aeps          Aep[]
+  escalas       Schedule[]
 
   @@index([organizationId, archivedAt])
   @@index([establishmentId])
@@ -539,6 +566,9 @@ model JobRole {
   serviceOrders ServiceOrder[]
   /// Os cargos da folha juntados a esta função. [C6-4]
   aliases       JobRoleAlias[]
+  /// A folga da função na escala 5x2. [5x2-1]
+  regraDeFolga  DayOffRule?
+  minimosDeCobertura CoverageMinimum[]
 
   @@index([organizationId, archivedAt])
   @@index([sectorId])
@@ -1753,6 +1783,10 @@ model EmployeeProfile {
   contractor   Contractor?  @relation(fields: [contractorId], references: [id])
   /// Os dados da planilha da folha que o portal não tinha. [PF-2]
   payrollData  EmployeePayrollData?
+  checklists   ChecklistRun[]
+  escalas      ScheduleMember[]
+  fichaDeEscala ScheduleProfile?
+  documentosGerados GeneratedDocument[]
 
   /// Um CPF por empresa (só dígitos). NR-7 7.5.19.1 b.
   @@unique([organizationId, taxId])
@@ -1875,6 +1909,8 @@ model Announcement {
   establishments AnnouncementEstablishment[]
   /// O texto de cada versão anterior. [S3-I]
   revisions      AnnouncementRevision[]
+  /// Escala publicada com este aviso (só relação do Prisma, sem coluna aqui). [F2-2]
+  escalas        Schedule[]
 
   @@index([organizationId, createdAt])
 }
@@ -1974,6 +2010,12 @@ enum NotificationKind {
   /// Documento do RH publicado para a pessoa, a filial dela ou a empresa.
   /// [Item 10, 13/11]
   HR_DOCUMENT_PUBLISHED
+  /// Escala enviada para aprovação, para quem aprova. [5x2-4B]
+  SCHEDULE_SUBMITTED
+  /// A escala enviada voltou com um motivo, para quem enviou. [5x2-4B]
+  SCHEDULE_RETURNED
+  /// A escala enviada foi publicada, para quem enviou. [5x2-4B]
+  SCHEDULE_PUBLISHED
 }
 
 model Notification {
@@ -2048,6 +2090,7 @@ model HrDocument {
   target       User?           @relation("HrDocumentTarget", fields: [targetUserId], references: [id])
   publishedBy  User            @relation("HrDocumentAuthor", fields: [publishedById], references: [id])
   acks         HrDocumentAck[]
+  geradoPor    GeneratedDocument?
 
   @@index([organizationId, createdAt])
 
@@ -2300,6 +2343,13 @@ enum TrainingKind {
   CLASSROOM
 }
 
+/// Para quem é o curso. MANAGEMENT é o curso da gestão (trilha de prevenção
+/// trabalhista): só quem administra treinamentos o vê. [F4-1]
+enum TrainingAudience {
+  ALL
+  MANAGEMENT
+}
+
 model Training {
   id             String    @id @default(uuid())
   organizationId String
@@ -2307,6 +2357,13 @@ model Training {
   /// Agrupa os treinamentos na tela; aparece como está escrito aqui. [B2-1-C]
   category       String     @default("Geral")
   kind           TrainingKind @default(ONLINE)
+  /// Definido na criação e não muda depois. Só curso online pode ser da
+  /// gestão: a turma presencial convoca por lista. [F4-1]
+  audience       TrainingAudience @default(ALL)
+  /// O módulo da trilha-base de onde o curso foi copiado, e a versão
+  /// dele. Nulos no curso cadastrado à mão. [F4-2]
+  baseKey        String?
+  baseVersion    Int?
   summary        String?
   durationMinutes Int       @default(30)
   points         Int        @default(100)
@@ -2338,6 +2395,8 @@ model Training {
   sessions     TrainingSession[]
 
   @@index([organizationId, archivedAt])
+  /// Uma cópia por módulo e versão na empresa, arquivada ou não. [F4-2]
+  @@unique([organizationId, baseKey, baseVersion])
 }
 
 model TrainingSlide {
@@ -2360,6 +2419,8 @@ model TrainingQuestion {
   prompt        String
   options       Json
   correctIndex  Int
+  /// A explicação da resposta, mostrada a quem recebe o gabarito depois da prova. Só a cópia da trilha grava. [F4-3]
+  explanation   String?
 
   training Training @relation(fields: [trainingId], references: [id], onDelete: Cascade)
 
@@ -2968,4 +3029,559 @@ model JobRoleAlias {
 
   @@unique([establishmentId, chave])
   @@index([jobRoleId])
+}
+
+/// Módulo de plano contratado pela empresa (ferramentas de RH, vendidas à
+/// parte). Só os módulos da lista MODULOS_DE_PLANO consultam esta tabela;
+/// desligar apaga a linha. Quem liga é o Master. [F0]
+model OrganizationModule {
+  id             String   @id @default(uuid())
+  organizationId String
+  moduleId       String
+  enabledAt      DateTime @default(now())
+  enabledById    String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, moduleId])
+}
+
+/// Regime tributário da empresa, para escolher a tabela de alíquotas. [F1A]
+enum TaxRegime {
+  SIMPLES
+  PRESUMIDO
+  REAL
+}
+
+/// Tabela de alíquotas da calculadora de custo do funcionário (ferramenta de
+/// RH, vendida à parte). Todo número da conta vem de `rates`; nenhum fica no
+/// código. Vale a de maior `validFrom` até hoje (São Paulo) no regime. O
+/// salário nunca é gravado: a conta roda na tela. [F1A]
+model CostRateTable {
+  id             String    @id @default(uuid())
+  organizationId String
+  name           String
+  regime         TaxRegime
+  /// Dia em que passa a valer (meia-noite UTC, como as datas sem hora).
+  validFrom      DateTime
+  /// JSON versão 1, validado no servidor (`helper/tabela-de-aliquotas.ts`).
+  rates          Json
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, regime, validFrom])
+}
+
+/// Regras da simulação de rescisão (ferramenta de RH, vendida à parte). Não
+/// dependem do regime tributário; as frações de 13º, férias e terço vêm da
+/// CostRateTable. Vale a de maior `validFrom` até hoje (São Paulo). Nenhum
+/// salário é gravado: a conta roda na tela. [F1A-2]
+model TerminationRuleSet {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  /// Dia em que passa a valer (meia-noite UTC, como as datas sem hora).
+  validFrom      DateTime
+  /// JSON versão 1, validado no servidor (`helper/regras-de-rescisao.ts`).
+  rules          Json
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, validFrom])
+}
+
+// ============================================================
+// CHECKLIST DE DESLIGAMENTO (ferramentas de RH, fase 1B) [F1B]
+// ============================================================
+
+enum ChecklistType {
+  DISMISSAL
+}
+
+/// Modelo de checklist da empresa, editável pelo RH. A VALIDAR JURIDICAMENTE.
+model ChecklistTemplate {
+  id             String        @id @default(uuid())
+  organizationId String
+  type           ChecklistType
+  name           String
+  active         Boolean       @default(true)
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        ChecklistTemplateItem[]
+  runs         ChecklistRun[]
+
+  @@index([organizationId, type])
+}
+
+model ChecklistTemplateItem {
+  id          String  @id @default(uuid())
+  templateId  String
+  order       Int
+  title       String
+  description String?
+  required    Boolean
+  /// Dias corridos a partir do desligamento; null = sem prazo.
+  dueDays     Int?
+  /// A "fundamentação" (texto livre, A VALIDAR JURIDICAMENTE).
+  legalBasis  String?
+
+  template ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, order])
+}
+
+/// O checklist de uma pessoa. Os itens são cópia do modelo no dia da abertura.
+model ChecklistRun {
+  id             String        @id @default(uuid())
+  organizationId String
+  type           ChecklistType
+  templateId     String?
+  templateName   String
+  profileId      String
+  /// Dia do desligamento na abertura (meia-noite UTC, como as datas sem hora).
+  baseDate       DateTime
+  openedById     String
+  openedAt       DateTime      @default(now())
+  concludedById  String?
+  concludedAt    DateTime?
+  canceledById   String?
+  canceledAt     DateTime?
+  cancelReason   String?
+  /// "<profileId>:<type>" enquanto aberto; null depois. Um aberto por pessoa.
+  openSlot       String?       @unique
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template     ChecklistTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  profile      EmployeeProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  items        ChecklistRunItem[]
+
+  @@index([organizationId, profileId])
+}
+
+model ChecklistRunItem {
+  id          String    @id @default(uuid())
+  runId       String
+  order       Int
+  title       String
+  description String?
+  required    Boolean
+  legalBasis  String?
+  /// baseDate + dueDays (meia-noite UTC); null = sem prazo.
+  dueDate     DateTime?
+  done        Boolean   @default(false)
+  doneById    String?
+  doneAt      DateTime?
+  note        String?
+
+  run ChecklistRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, order])
+}
+
+// ---------------------------------------------------------------------------
+// Gerador de escalas (ferramentas de RH, fase 2). Tabelas novas; nada do que
+// existe é gravado. Os limites dos alertas são da empresa, vazios por padrão e
+// "A VALIDAR JURIDICAMENTE". [F2]
+// ---------------------------------------------------------------------------
+
+enum ShiftPatternKind {
+  WEEKLY
+  CYCLE
+}
+
+enum ScheduleDayType {
+  WORK
+  OFF
+  HOLIDAY
+  HOLIDAY_WORKED
+  COMP_OFF
+  LEAVE
+}
+
+enum ScheduleStatus {
+  DRAFT
+  PUBLISHED
+  /// Enviada pelo gerente, à espera de quem aprova. Ninguém muda a grade. [5x2-4B]
+  IN_REVIEW
+  /// Aprovada e ainda não publicada. [5x2-4B]
+  APPROVED
+}
+
+model ShiftPattern {
+  id             String           @id @default(uuid())
+  organizationId String
+  name           String
+  kind           ShiftPatternKind
+  /// WEEKLY: os dias de trabalho, 0 = domingo.
+  weekDays       Int[]            @default([])
+  /// CYCLE: "T" trabalha, "F" folga; de 2 a 28 posições.
+  cycle          String?
+  minutesPerDay  Int?
+  notes          String?
+  active         Boolean          @default(true)
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedules    Schedule[]
+
+  @@index([organizationId])
+}
+
+/// Os limites dos alertas da escala. Vazio = alerta desligado. A VALIDAR JURIDICAMENTE.
+model ScheduleRuleSet {
+  id                          String   @id @default(uuid())
+  organizationId              String   @unique
+  maxConsecutiveWorkDays      Int?
+  maxConsecutiveSundaysWorked Int?
+  maxWeeklyMinutes            Int?
+  /// Parâmetros da jornada 5x2, vazios até o RH preencher. A VALIDAR PELO RH. [5x2-1]
+  minRestBetweenShiftsMinutes Int?
+  minWeeklyRestMinutes        Int?
+  dailyMinutes                Int?
+  /// O domingo em que o grupo A folga; os grupos alternam a partir dele.
+  sundayAnchor                DateTime?
+  updatedById                 String
+  updatedAt                   DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model Schedule {
+  id              String         @id @default(uuid())
+  organizationId  String
+  establishmentId String
+  sectorId        String?
+  /// "AAAA-MM"
+  month           String
+  patternId       String?
+  /// O padrão usado, congelado na criação.
+  patternSnapshot Json
+  worksHolidays   Boolean
+  minCoverage     Int?
+  status          ScheduleStatus @default(DRAFT)
+  /// "<filial>:<setor ou *>:<AAAA-MM>": uma escala por filial, setor e mês.
+  slot            String         @unique
+  copiedFromId    String?
+  createdById     String
+  updatedById     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  /// Publicada: só leitura. [F2-2]
+  publishedAt     DateTime?
+  publishedById   String?
+  /// O aviso ativo desta publicação no mural; nulo depois de voltar a rascunho.
+  announcementId  String?
+  /// O último envio para aprovação; fica depois de publicada, para avisar quem enviou. [5x2-4B]
+  submittedAt     DateTime?
+  submittedById   String?
+  /// Quem aprovou, com o motivo e a assinatura da lista que liberou. [5x2-4B]
+  approvedAt      DateTime?
+  approvedById    String?
+  approvalJustification String?
+  approvalSignature     String?
+  /// A última devolução; some no próximo envio. [5x2-4B]
+  returnedAt      DateTime?
+  returnedById    String?
+  returnReason    String?
+
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment Establishment    @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  sector        Sector?          @relation(fields: [sectorId], references: [id], onDelete: Cascade)
+  pattern       ShiftPattern?    @relation(fields: [patternId], references: [id], onDelete: SetNull)
+  members       ScheduleMember[]
+  announcement  Announcement?    @relation(fields: [announcementId], references: [id], onDelete: SetNull)
+  copiedFrom    Schedule?        @relation("ScheduleCopy", fields: [copiedFromId], references: [id], onDelete: SetNull)
+  copies        Schedule[]       @relation("ScheduleCopy")
+  versions      ScheduleVersion[]
+
+  @@index([organizationId, month])
+}
+
+/// O que foi publicado, uma linha por publicação. Nunca é editada nem apagada
+/// pelo portal; a escala com versão não pode ser excluída. [5x2-4A]
+model ScheduleVersion {
+  id             String   @id @default(uuid())
+  organizationId String
+  scheduleId     String
+  number         Int
+  /// A grade, os nomes e funções do dia, os limites e as faixas usados.
+  content        Json
+  /// Os pontos que o RH liberou, em grupos; vazio quando não havia nenhum.
+  released       Json
+  justification  String?
+  approvedById   String
+  publishedById  String
+  publishedAt    DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedule     Schedule     @relation(fields: [scheduleId], references: [id], onDelete: NoAction)
+
+  @@unique([scheduleId, number])
+  @@index([organizationId])
+}
+
+model ScheduleMember {
+  id          String @id @default(uuid())
+  scheduleId  String
+  profileId   String
+  order       Int
+  /// De 0 ao tamanho do ciclo − 1; 0 no padrão semanal.
+  cycleOffset Int
+  /// O dia em que a pessoa entrou na escala; vazio: desde o começo do mês. [5x2-4C]
+  startsOn    DateTime?
+  /// O primeiro dia em que a pessoa não está mais na escala; vazio: até o fim do mês.
+  leavesOn    DateTime?
+
+  schedule    Schedule             @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  profile     EmployeeProfile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  assignments ScheduleAssignment[]
+
+  @@unique([scheduleId, profileId])
+  @@index([profileId])
+}
+
+/// A célula pertence ao membro (FK composta): sem membro, não há célula. [E2]
+model ScheduleAssignment {
+  id          String          @id @default(uuid())
+  scheduleId  String
+  profileId   String
+  /// Dia à meia-noite UTC, como as datas sem hora.
+  day         DateTime
+  type        ScheduleDayType
+  startTime   String?
+  endTime     String?
+  /// O almoço do turno, em minutos: as horas do dia são a presença menos ele. [5x2-2]
+  breakMinutes Int?
+  /// "HH:MM" em que o almoço começa; vazio: sem almoço marcado. [5x2-3]
+  breakStart  String?
+  note        String?
+  manual      Boolean         @default(false)
+  updatedById String?
+  updatedAt   DateTime        @updatedAt
+
+  member ScheduleMember @relation(fields: [scheduleId, profileId], references: [scheduleId, profileId], onDelete: Cascade)
+
+  @@unique([scheduleId, profileId, day])
+}
+
+// ---------- Escala 5x2: cadastro (fatia 5x2-1) ----------
+
+enum SundayMode {
+  /// Folga todo domingo.
+  FIXED_OFF
+  /// Domingos alternados, pelo grupo A/B da ficha.
+  ALTERNATE
+  /// Trabalha todo domingo.
+  WORKS
+}
+
+enum SundayGroup {
+  A
+  B
+}
+
+/// O turno da loja: entrada, saída e almoço. A saída antes da entrada vira a meia-noite.
+model ShiftDefinition {
+  id              String   @id @default(uuid())
+  organizationId  String
+  establishmentId String
+  name            String
+  /// "HH:MM"
+  start           String
+  end             String
+  breakMinutes    Int
+  /// "HH:MM" em que o almoço pode começar: as turmas. Vazio: sem almoço marcado. [5x2-3]
+  breakStarts     String[] @default([])
+  active          Boolean  @default(true)
+  createdById     String
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment Establishment     @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  fichas        ScheduleProfile[]
+
+  @@index([organizationId, establishmentId])
+}
+
+/// Faixa de horário da loja para conferir a cobertura. Mudar uma loja não
+/// muda outra. [5x2-3]
+model CoverageBand {
+  id              String   @id @default(uuid())
+  organizationId  String
+  establishmentId String
+  name            String
+  /// "HH:MM"; o fim é sempre depois do início, no mesmo dia.
+  start           String
+  end             String
+  /// 0 = domingo … 6 = sábado.
+  weekDays        Int[]    @default([])
+  active          Boolean  @default(true)
+  createdById     String
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  establishment Establishment     @relation(fields: [establishmentId], references: [id], onDelete: Cascade)
+  minimos       CoverageMinimum[]
+
+  @@index([organizationId, establishmentId])
+}
+
+/// Quantas pessoas da função a faixa precisa. Sem linha: sem mínimo. [5x2-3]
+model CoverageMinimum {
+  id          String   @id @default(uuid())
+  bandId      String
+  jobRoleId   String
+  minimum     Int
+  createdById String
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  band    CoverageBand @relation(fields: [bandId], references: [id], onDelete: Cascade)
+  jobRole JobRole      @relation(fields: [jobRoleId], references: [id], onDelete: Cascade)
+
+  @@unique([bandId, jobRoleId])
+  @@index([jobRoleId])
+}
+
+/// A folga da função: o dia fixo, o domingo e os dias permitidos para a folga complementar.
+model DayOffRule {
+  id             String     @id @default(uuid())
+  organizationId String
+  jobRoleId      String     @unique
+  /// 1 = segunda … 6 = sábado; vazio = conforme a ficha.
+  fixedDayOff    Int?
+  sundayMode     SundayMode
+  complementDays Int[]      @default([])
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  jobRole      JobRole      @relation(fields: [jobRoleId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+/// A ficha de escala da pessoa. Sem salário e sem dado da folha.
+model ScheduleProfile {
+  id             String       @id @default(uuid())
+  organizationId String
+  profileId      String       @unique
+  weeklyMinutes  Int?
+  shiftId        String?
+  /// Sobrepõe a folga fixa da função. 1 = segunda … 6 = sábado.
+  fixedDayOff    Int?
+  sundayGroup    SundayGroup?
+  restrictions   String?
+  /// A turma fixa do almoço, pelo horário ("HH:MM"). [5x2-3]
+  breakStart     String?
+  /// A filial pela qual a pessoa pode responder; só vale nela, então mudar de filial desfaz. [5x2-3B]
+  leadsStoreId   String?
+  createdById    String
+  updatedById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  profile      EmployeeProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  shift        ShiftDefinition? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  leadsStore   Establishment?   @relation(fields: [leadsStoreId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([shiftId])
+  @@index([leadsStoreId])
+}
+
+// ---------- Contrato e regimento (ferramentas de RH, fase 3) ----------
+
+enum DocTemplateKind {
+  CONTRACT
+  INTERNAL_RULES
+}
+
+/// Só a aprovação jurídica tira a marca d'água. Na 3-1 nenhuma rota grava APPROVED. [F3]
+enum LegalReviewStatus {
+  PENDING
+  APPROVED
+}
+
+/// O modelo de documento da empresa: Markdown com variáveis {{chave}}. Os
+/// modelos-base moram em server/config/modelos-de-documento; copiar um deles
+/// cria esta linha. Arquivado, nunca apagado. [F3]
+model DocTemplate {
+  id                String            @id @default(uuid())
+  organizationId    String
+  kind              DocTemplateKind
+  name              String
+  body              String
+  /// Sobe a cada mudança no corpo; o documento gerado guarda a usada.
+  version           Int               @default(1)
+  legalReviewStatus LegalReviewStatus @default(PENDING)
+  reviewedById      String?
+  reviewedAt        DateTime?
+  baseKey           String?
+  baseVersion       Int?
+  archivedAt        DateTime?
+  createdById       String
+  updatedById       String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  documentos   GeneratedDocument[]
+
+  @@index([organizationId, kind, archivedAt])
+}
+
+/// O documento gerado, congelado: não se edita. O salário nunca está aqui,
+/// só o marcador que a impressão troca na tela. A ficha apagada deixa o
+/// documento com a empresa (profileId nulo, personName e content ficam). [F3] [L5]
+model GeneratedDocument {
+  id                String            @id @default(uuid())
+  organizationId    String
+  templateId        String?
+  templateName      String
+  templateVersion   Int
+  kind              DocTemplateKind
+  title             String
+  content           String
+  legalReviewStatus LegalReviewStatus
+  /// A data da validação do texto-base, congelada na geração; nula no rascunho. [C3]
+  legalReviewedAt   DateTime?         @db.Date
+  /// A publicação para ciência (só regimento aprovado). Apagar a publicação solta o vínculo e permite reenviar. [C4] [A5]
+  hrDocumentId      String?           @unique
+  profileId         String?
+  personName        String?
+  establishmentId   String?
+  generatedById     String
+  createdAt         DateTime          @default(now())
+
+  organization  Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  template      DocTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  profile       EmployeeProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  establishment Establishment?   @relation(fields: [establishmentId], references: [id], onDelete: SetNull)
+  hrDocument    HrDocument?      @relation(fields: [hrDocumentId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, profileId, createdAt])
 }

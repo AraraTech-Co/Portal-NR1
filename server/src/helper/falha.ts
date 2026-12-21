@@ -110,6 +110,15 @@ export function responderFalha(
     res.status(e.status).json({ message, ...code });
     return;
   }
+  responderErroInesperado(res, err);
+}
+
+/**
+ * 500 "Erro interno." com o detalhe no log, seja qual for o erro. Para a rota
+ * que já tratou os erros dela e responde 500 a qualquer outro, inclusive a um
+ * erro com status vindo de helper.
+ */
+export function responderErroInesperado(res: Response, err: unknown): void {
   // O padrão da rota (`/api/invites/:token`), não o caminho: o caminho pode
   // levar token, e a query string pode levar qualquer coisa.
   const req = res.req as { method?: string; route?: { path?: unknown } } | undefined;

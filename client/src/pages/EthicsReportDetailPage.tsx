@@ -10,6 +10,7 @@ import {
   updateEthicsStatus,
   type EthicsReportDetail,
 } from "@/api/ethics";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EthicsThread } from "@/components/EthicsThread";
@@ -293,7 +294,10 @@ export function EthicsReportDetailPage() {
       {/* Prazo da primeira providência: conta do recebimento, em dias
           úteis; um ajuste de gravidade refaz a conta com o nível novo. [C1-2] */}
       <section className="form-section">
-        <h2>Prazo da primeira providência</h2>
+        <h2 aria-label="Prazo da primeira providência">
+          Prazo da primeira providência{" "}
+          <AjudaSolta chave="comite.primeira_providencia" rotulo="Prazo da primeira providência" />
+        </h2>
         <p style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center", margin: 0 }}>
           <Chip tone={deadlineTone(report.deadline_situation)}>
             {DEADLINE_SITUATION_LABEL[report.deadline_situation] ?? report.deadline_situation}
@@ -345,15 +349,21 @@ export function EthicsReportDetailPage() {
             </div>
           ) : (
             <form className="form-grid" onSubmit={onAdjustSeverity}>
-              <label className="form-field">
-                Por que ajustar para {report.severity === "HIGH" ? "Normal" : "Alta"}
-                <textarea
-                  value={motivo}
-                  onChange={(e) => setMotivo(e.target.value)}
-                  required
-                  placeholder="A justificativa fica registrada com o seu nome e a data."
-                />
-              </label>
+              <ComAjuda chave="comite.gravidade_motivo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>
+                      Por que ajustar para {report.severity === "HIGH" ? "Normal" : "Alta"}
+                    </RotuloDoCampo>
+                    <textarea {...aj.campo}
+                      value={motivo}
+                      onChange={(e) => setMotivo(e.target.value)}
+                      required
+                      placeholder="A justificativa fica registrada com o seu nome e a data."
+                    />
+                  </label>
+                )}
+              </ComAjuda>
               <div className="form-actions">
                 <Button type="submit" disabled={busy || !motivo.trim()}>
                   {busy ? "Salvando…" : "Ajustar gravidade"}
@@ -428,25 +438,29 @@ export function EthicsReportDetailPage() {
             </ul>
           )}
           <div className="form-grid">
-            <label className="form-field">
-              Marcar quem a denúncia envolve
-              <select
-                value={citado}
-                onChange={(e) => setCitado(e.target.value)}
-              >
-                <option value="">Escolha a pessoa</option>
-                {people
-                  .filter(
-                    (p) => !report.cited.some((c) => c.userId === p.id),
-                  )
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                      {p.active ? "" : " (sem acesso)"}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <ComAjuda chave="comite.envolvidos">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Marcar quem a denúncia envolve</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={citado}
+                    onChange={(e) => setCitado(e.target.value)}
+                  >
+                    <option value="">Escolha a pessoa</option>
+                    {people
+                      .filter(
+                        (p) => !report.cited.some((c) => c.userId === p.id),
+                      )
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                          {p.active ? "" : " (sem acesso)"}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
             <div className="form-actions">
               <Button
                 type="button"
@@ -472,19 +486,29 @@ export function EthicsReportDetailPage() {
 
         {!closed && canWrite && (
           <form className="form-grid" onSubmit={onReply} style={{ marginTop: "1rem" }}>
-            <label className="form-field">
-              Responder a quem denunciou
-              <textarea
-                value={reply}
-                onChange={(e) => setReply(e.target.value)}
-                placeholder="A pessoa lê pelo protocolo. Não peça dados que a identifiquem se o relato é anônimo."
-                required
-              />
-            </label>
-            <label className="muted" style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-              <input type="checkbox" checked={askInfo} onChange={(e) => setAskInfo(e.target.checked)} />
-              Estou pedindo mais informações (o relato fica “Aguardando o denunciante”)
-            </label>
+            <ComAjuda chave="comite.resposta">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Responder a quem denunciou</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                    placeholder="A pessoa lê pelo protocolo. Não peça dados que a identifiquem se o relato é anônimo."
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="comite.pedir_informacoes">
+              {(aj) => (
+                <label className="muted" style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                  <input {...aj.campo} type="checkbox" checked={askInfo} onChange={(e) => setAskInfo(e.target.checked)} />
+                  <RotuloDoCampo ajuda={aj}>
+                    Estou pedindo mais informações (o relato fica “Aguardando o denunciante”)
+                  </RotuloDoCampo>
+                </label>
+              )}
+            </ComAjuda>
             <div className="form-actions">
               <Button type="submit" disabled={busy || !reply.trim()}>
                 {busy ? "Enviando…" : "Enviar resposta"}
@@ -509,15 +533,21 @@ export function EthicsReportDetailPage() {
             </div>
           ) : (
             <form className="form-grid" onSubmit={onClose}>
-              <label className="form-field">
-                {closing === "RESOLVED" ? "O que foi feito" : "Por que arquivar"}
-                <textarea
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Quem denunciou vê este texto pelo protocolo."
-                  required
-                />
-              </label>
+              <ComAjuda chave="comite.encerramento">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>
+                      {closing === "RESOLVED" ? "O que foi feito" : "Por que arquivar"}
+                    </RotuloDoCampo>
+                    <textarea {...aj.campo}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Quem denunciou vê este texto pelo protocolo."
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
               <div className="form-actions">
                 <Button type="submit" disabled={busy || !note.trim()}>
                   {closing === "RESOLVED" ? "Encerrar como resolvido" : "Arquivar"}

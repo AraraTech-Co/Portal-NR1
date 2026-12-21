@@ -1,0 +1,27 @@
+/* "Aprenda como fazer": atalho da ferramenta para o curso da trilha. [F4-2] */
+
+.aprenda-como-fazer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.9rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.aprenda-como-fazer > span {
+  color: var(--muted-foreground);
+}
+
+/* A base tira cor e sublinhado de todo link: aqui o curso tem de parecer link, como na tabela. */
+.aprenda-como-fazer a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media print {
+  .aprenda-como-fazer {
+    display: none;
+  }
+}

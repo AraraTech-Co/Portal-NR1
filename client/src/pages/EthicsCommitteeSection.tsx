@@ -4,6 +4,7 @@ import {
   setEthicsCommitteeMember,
   type CommitteeMember,
 } from "@/api/ethics";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { formatDay } from "@/lib/labels";
@@ -61,10 +62,14 @@ export function EthicsCommitteeSection() {
 
   return (
     <section className="form-section">
-      <h2>Comitê de ética</h2>
+      <h2 aria-label="Comitê de ética">
+        Comitê de ética <AjudaSolta chave="comite_lista.membros" rotulo="Comitê de ética" />
+      </h2>
       <p className="muted" style={{ maxWidth: "70ch" }}>
         Só quem está nesta lista abre as denúncias e responde a quem denunciou.
-        Quem a denúncia envolve sai daquele caso, mesmo sendo do comitê.
+        A denúncia que diz envolver alguém do comitê vai antes ao Dono e ao
+        Master, mesmo fora da lista. Quem o caso marca como envolvido sai dele,
+        mesmo sendo do comitê.
       </p>
       {/*
         A lista oferecia todo mundo, inclusive quem não tem o módulo do
@@ -72,8 +77,9 @@ export function EthicsCommitteeSection() {
         nenhuma — e a frase acima deixava de ser verdade. [CB-62]
       */}
       <p className="muted" style={{ maxWidth: "70ch" }}>
-        Só aparecem aqui as pessoas com acesso ao módulo do comitê. Para
-        designar outra, mude antes o papel dela em Pessoas desta conta.
+        Só aparecem aqui Master, Dono e RH, os papéis com acesso ao módulo do
+        comitê. Para designar outra pessoa, mude antes o papel dela em Pessoas
+        e acessos.
       </p>
 
       {carregando && <p className="muted">Carregando…</p>}
@@ -135,20 +141,25 @@ export function EthicsCommitteeSection() {
       )}
 
       <div className="form-grid">
-        <label className="form-field">
-          Designar alguém
-          <select
-            value={escolhido}
-            onChange={(e) => setEscolhido(e.target.value)}
-          >
-            <option value="">Escolha a pessoa</option>
-            {disponiveis.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ComAjuda chave="comite_lista.designar">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Designar alguém</RotuloDoCampo>
+              <select
+                {...aj.campo}
+                value={escolhido}
+                onChange={(e) => setEscolhido(e.target.value)}
+              >
+                <option value="">Escolha a pessoa</option>
+                {disponiveis.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </ComAjuda>
         <div className="form-actions">
           <Button
             type="button"

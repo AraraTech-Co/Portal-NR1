@@ -8,6 +8,7 @@ import { accountKey } from "../helper/auth-attempts";
 import { effectivePermission, orgRoleToAccountRole } from "../helper/auth";
 import { assignableOrgRoles, canAssignOrgRole } from "../helper/invite-access";
 import { canWriteModule, modulesForRole } from "../helper/module-access";
+import { contratadosParaASessao, semPlanoNaoContratado } from "../helper/modulo-de-plano";
 import { accessEnded, resolveAccessUntil } from "../helper/access-period";
 import { temporaryPassword } from "../helper/temporary-password";
 import type { Actor, AuthRequest } from "../types/auth";
@@ -72,6 +73,8 @@ class PeopleAccessController {
       const auth = req as AuthRequest;
       const actor = auth.actor!;
       const orgId = actorOrgId(auth);
+      /* O que cada pessoa abre já sai sem os módulos de plano não contratados. [F0] */
+      const contratados = await contratadosParaASessao(orgId);
       const rows = await prisma.membership.findMany({
         where: { organizationId: orgId },
         select: {
@@ -141,7 +144,7 @@ class PeopleAccessController {
             must_change_password: m.user.mustChangePassword,
             org_role: m.role,
             permission,
-            modules: modulesForRole(permission),
+            modules: semPlanoNaoContratado(modulesForRole(permission), contratados),
             access_expires_at: m.accessExpiresAt,
             job_role: profile?.jobRole?.name ?? null,
             registration: profile?.registration ?? null,
@@ -340,7 +343,7 @@ class PeopleAccessController {
           id: targetId,
           org_role: orgRole,
           permission,
-          modules: modulesForRole(permission),
+          modules: semPlanoNaoContratado(modulesForRole(permission), await contratadosParaASessao(orgId)),
           access_expires_at: accessExpiresAt,
         },
       });

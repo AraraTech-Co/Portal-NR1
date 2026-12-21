@@ -177,7 +177,8 @@ describe("os rótulos que faltavam [B2-1-C]", () => {
   it("o Inventário diz Situação, não Status", () => {
     const inventario = fonte("pages", "InventoryPage.tsx");
     expect(inventario).not.toContain("<th>Status</th>");
-    expect(inventario).toContain("<th>Situação</th>");
+    expect(inventario).not.toContain("<strong>Status</strong>");
+    expect(inventario).toMatch(/<th aria-label="Situação">\s*Situação <AjudaSolta/);
   });
 });
 

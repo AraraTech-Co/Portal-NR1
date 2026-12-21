@@ -264,21 +264,16 @@ function zipar(arquivos: [string, string][]): Uint8Array {
 }
 
 /**
- * Uma planilha de uma aba, só com texto; a primeira linha sai em negrito e
- * fixa no topo, como cabeçalho.
+ * Uma planilha de uma aba, com texto e número; a primeira linha sai em
+ * negrito e fixa no topo, como cabeçalho. Número vira célula numérica, para
+ * somar no Excel. [5x2-5C]
  */
-export function gerarXlsx(linhas: string[][], nomeDaAba = "Planilha"): Uint8Array {
-  const corpo = linhas
-    .map(
-      (linha, r) =>
-        `<row r="${r + 1}">${linha
-          .map(
-            (v, c) =>
-              `<c r="${letraDa(c)}${r + 1}" t="inlineStr"${r === 0 ? ' s="1"' : ""}><is><t xml:space="preserve">${escapar(v)}</t></is></c>`,
-          )
-          .join("")}</row>`,
-    )
-    .join("");
+export function gerarXlsx(linhas: (string | number)[][], nomeDaAba = "Planilha"): Uint8Array {
+  const celula = (v: string | number, c: number, r: number) =>
+    typeof v === "number" && Number.isFinite(v)
+      ? `<c r="${letraDa(c)}${r + 1}"${r === 0 ? ' s="1"' : ""}><v>${v}</v></c>`
+      : `<c r="${letraDa(c)}${r + 1}" t="inlineStr"${r === 0 ? ' s="1"' : ""}><is><t xml:space="preserve">${escapar(String(v))}</t></is></c>`;
+  const corpo = linhas.map((linha, r) => `<row r="${r + 1}">${linha.map((v, c) => celula(v, c, r)).join("")}</row>`).join("");
   const colunas = Math.max(1, ...linhas.map((l) => l.length));
   const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   return zipar([

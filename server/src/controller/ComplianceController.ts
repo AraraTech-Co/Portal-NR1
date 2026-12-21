@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import prisma from "../model/prisma";
+import { TrainingAudience } from "@prisma/client";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { writeAudit } from "../helper/audit";
 import {
@@ -118,6 +119,26 @@ class ComplianceController {
       if (!role) {
         res.status(400).json({ message: "Função inválida." });
         return;
+      }
+
+      /*
+        A exigência deixaria o colaborador pendente de um curso que ele não vê.
+        O curso da gestão não vira exigência; e o curso ligado é da empresa.
+        [F4-1]
+      */
+      if (training_id) {
+        const curso = await prisma.training.findFirst({
+          where: { id: String(training_id), organizationId: orgId },
+          select: { audience: true },
+        });
+        if (!curso) {
+          res.status(400).json({ message: "Treinamento inválido." });
+          return;
+        }
+        if (curso.audience === TrainingAudience.MANAGEMENT) {
+          res.status(400).json({ message: "Treinamento da gestão não vira exigência de função." });
+          return;
+        }
       }
 
       const row = await prisma.jobRoleRequirement.create({

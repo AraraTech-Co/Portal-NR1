@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { fetchEstablishments, type Establishment } from "@/api/operation";
 import { fetchManagedUnits, saveManagedUnits, type ManagedUnit } from "@/api/managed-units";
+import { AjudaSolta } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import "@/components/form.css";
 
@@ -56,12 +57,14 @@ export function UnidadesSobResponsabilidade({ userId, name }: { userId: string; 
 
   return (
     <details className="people-units" onToggle={(e) => setAberto((e.target as HTMLDetailsElement).open)}>
-      <summary>
-        Unidades sob responsabilidade{resumo}
+      {/* O nome do resumo é o mesmo texto visível, com as unidades atuais; sem o aria-label, o "i" entraria nele. */}
+      <summary aria-label={`Unidades sob responsabilidade${resumo}`}>
+        Unidades sob responsabilidade{" "}
+        <AjudaSolta chave="acesso.unidades" rotulo="Unidades sob responsabilidade" />
+        {resumo}
       </summary>
       <p className="muted">
-        {name} vê e cuida dos registros das pessoas destas unidades, dentro do que o papel já permite.
-        Sem nenhuma marcada, vê só os próprios.
+        Sem nenhuma marcada, {name} fica só com os próprios registros e o que é da unidade onde trabalha.
       </p>
       {atuais === null && !erro && <p className="muted">Carregando…</p>}
       {atuais !== null && (

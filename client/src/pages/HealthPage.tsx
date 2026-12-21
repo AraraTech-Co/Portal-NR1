@@ -8,6 +8,7 @@ import {
   fetchWorkerCertificates,
 } from "@/api/modules";
 import { fetchJobRoles, type JobRole } from "@/api/operation";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { NewRecordSection } from "@/components/NewRecordSection";
 import { PeoplePicker } from "@/components/PeoplePicker";
 import { useModuleAccess } from "@/lib/module-access";
@@ -159,72 +160,89 @@ export function HealthPage() {
           }}
         >
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Função
-              <select value={funcao} onChange={(e) => setFuncao(e.target.value)} required>
-                <option value="">Escolha a função</option>
-                {funcoes.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}
-                    {f.establishment ? ` · ${f.establishment.name}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              Tipo
-              <select
-                value={tipoExigencia}
-                onChange={(e) => setTipoExigencia(e.target.value)}
-              >
-                {Object.entries(REQUIREMENT_KIND_LABEL).map(([v, r]) => (
-                  <option key={v} value={v}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="saude.exigencia_funcao">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Função</RotuloDoCampo>
+                  <select {...aj.campo} value={funcao} onChange={(e) => setFuncao(e.target.value)} required>
+                    <option value="">Escolha a função</option>
+                    {funcoes.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                        {f.establishment ? ` · ${f.establishment.name}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="saude.exigencia_tipo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={tipoExigencia}
+                    onChange={(e) => setTipoExigencia(e.target.value)}
+                  >
+                    {Object.entries(REQUIREMENT_KIND_LABEL).map(([v, r]) => (
+                      <option key={v} value={v}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           </div>
-          <label className="form-field">
-            O que é exigido
-            <input
-              value={exigencia}
-              onChange={(e) => setExigencia(e.target.value)}
-              placeholder="Ex.: NR-35 trabalho em altura"
-              required
-            />
-          </label>
-          <label className="form-field">
-            Curso do portal que atende esta exigência (opcional)
-            <select
-              value={cursoDaExigencia}
-              onChange={(e) => setCursoDaExigencia(e.target.value)}
-            >
-              <option value="">Nenhum — só certificado enviado</option>
-              {cursos.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-            <span className="form-hint">
-              Ligando o curso, quem o concluir aqui dentro já conta como em
-              dia no Painel da fiscalização — sem precisar enviar o
-              certificado de novo.
-            </span>
-          </label>
-          <label className="form-field">
-            Vale por quantos meses (opcional)
-            <input
-              type="number"
-              min={1}
-              value={validade}
-              onChange={(e) => setValidade(e.target.value)}
-            />
-            <span className="form-hint">
-              Em branco, não vence.
-            </span>
-          </label>
+          <ComAjuda chave="saude.exigencia_nome">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>O que é exigido</RotuloDoCampo>
+                <input {...aj.campo}
+                  value={exigencia}
+                  onChange={(e) => setExigencia(e.target.value)}
+                  placeholder="Ex.: NR-35 trabalho em altura"
+                  required
+                />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="saude.exigencia_curso">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Curso do portal que atende esta exigência (opcional)</RotuloDoCampo>
+                <select {...aj.campo}
+                  value={cursoDaExigencia}
+                  onChange={(e) => setCursoDaExigencia(e.target.value)}
+                >
+                  <option value="">Nenhum — só certificado enviado</option>
+                  {cursos.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+                <span className="form-hint">
+                  Ligando o curso, quem o concluir aqui dentro já conta como em
+                  dia no Painel da fiscalização — sem precisar enviar o
+                  certificado de novo.
+                </span>
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="saude.exigencia_validade">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Vale por quantos meses (opcional)</RotuloDoCampo>
+                <input {...aj.campo}
+                  type="number"
+                  min={1}
+                  value={validade}
+                  onChange={(e) => setValidade(e.target.value)}
+                />
+              </label>
+            )}
+          </ComAjuda>
         </NewRecordSection>
 
       <NewRecordSection
@@ -249,49 +267,69 @@ export function HealthPage() {
             return "Exame registrado.";
           }}
         >
-          <label className="form-field">
-            De quem
-            <PeoplePicker value={quem} onChange={(userId) => setQuem(userId)} />
-          </label>
+          <ComAjuda chave="saude.exame_pessoa">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>De quem</RotuloDoCampo>
+                <PeoplePicker campo={aj.campo} value={quem} onChange={(userId) => setQuem(userId)} />
+              </label>
+            )}
+          </ComAjuda>
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Tipo
-              <select value={tipoExame} onChange={(e) => setTipoExame(e.target.value)}>
-                {Object.entries(EXAM_KIND_LABEL).map(([v, r]) => (
-                  <option key={v} value={v}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              Feito em
-              <input
-                type="date"
-                value={feitoEm}
-                onChange={(e) => setFeitoEm(e.target.value)}
-              />
-            </label>
+            <ComAjuda chave="saude.exame_tipo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+                  <select {...aj.campo} value={tipoExame} onChange={(e) => setTipoExame(e.target.value)}>
+                    {Object.entries(EXAM_KIND_LABEL).map(([v, r]) => (
+                      <option key={v} value={v}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="saude.exame_feito_em">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Feito em</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="date"
+                    value={feitoEm}
+                    onChange={(e) => setFeitoEm(e.target.value)}
+                  />
+                </label>
+              )}
+            </ComAjuda>
           </div>
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Próximo até
-              <input
-                type="date"
-                value={proximo}
-                onChange={(e) => setProximo(e.target.value)}
-              />
-            </label>
-            <label className="form-field">
-              Resultado
-              <select
-                value={apto ? "sim" : "nao"}
-                onChange={(e) => setApto(e.target.value === "sim")}
-              >
-                <option value="sim">Apto</option>
-                <option value="nao">Inapto</option>
-              </select>
-            </label>
+            <ComAjuda chave="saude.exame_proximo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Próximo até</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="date"
+                    value={proximo}
+                    onChange={(e) => setProximo(e.target.value)}
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="saude.exame_resultado">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Resultado</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={apto ? "sim" : "nao"}
+                    onChange={(e) => setApto(e.target.value === "sim")}
+                  >
+                    <option value="sim">Apto</option>
+                    <option value="nao">Inapto</option>
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
           </div>
         </NewRecordSection>
 

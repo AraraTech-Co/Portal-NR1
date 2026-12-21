@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { request } from "@/api/client";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 
@@ -117,14 +118,19 @@ export function ConsultaAcessos() {
           </select>
         </label>
       </div>
-      <label className="muted" style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-        <input
-          type="checkbox"
-          checked={tudo}
-          onChange={(e) => setTudo(e.target.checked)}
-        />
-        Mostrar também as consultas que a tela faz sozinha
-      </label>
+      <ComAjuda chave="acesso.consultas_de_apoio">
+        {(aj) => (
+          <label className="muted" style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            <input
+              {...aj.campo}
+              type="checkbox"
+              checked={tudo}
+              onChange={(e) => setTudo(e.target.checked)}
+            />
+            <RotuloDoCampo ajuda={aj}>Mostrar também as consultas que a tela faz sozinha</RotuloDoCampo>
+          </label>
+        )}
+      </ComAjuda>
 
       {error && (
         <p className="form-error" role="alert">
@@ -268,7 +274,9 @@ export function FiscaisComAcesso() {
               <tr>
                 <th>Fiscal</th>
                 <th>Situação</th>
-                <th>Acesso até</th>
+                <th aria-label="Acesso até">
+                  Acesso até <AjudaSolta chave="acesso.fiscal_ate" rotulo="Acesso até" />
+                </th>
                 <th aria-label="Ações" />
               </tr>
             </thead>

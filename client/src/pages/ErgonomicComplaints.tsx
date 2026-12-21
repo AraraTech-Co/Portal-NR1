@@ -12,6 +12,7 @@ import { Chip } from "@/components/Chip";
 import { formatDay, ONDE_INCOMODA_MAX } from "@/lib/labels";
 import "@/components/form.css";
 import "./ergonomia.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const SITUACAO: Record<ErgonomicComplaint["status"], string> = {
   OPEN: "Esperando o SST",
@@ -151,15 +152,20 @@ export function ErgonomicComplaints({ onEvaluated }: { onEvaluated?: () => void 
             </span>
           </label>
         </div>
+        <ComAjuda chave="aep.queixa_o_que">
+          {(aj) => (
         <label className="form-field">
-          O que incomoda, e fazendo o quê
+          <RotuloDoCampo ajuda={aj}>O que incomoda, e fazendo o quê</RotuloDoCampo>
           <textarea
+            {...aj.campo}
             value={oQue}
             onChange={(e) => setOQue(e.target.value)}
             placeholder="Ex.: dói o ombro ao fixar a peça na placa do torno, no fim do turno."
             required
           />
         </label>
+          )}
+        </ComAjuda>
         <div className="form-actions">
           <Button type="submit" disabled={enviando || !oQue.trim()}>
             {enviando ? "Registrando…" : "Registrar queixa"}
@@ -239,17 +245,21 @@ export function ErgonomicComplaints({ onEvaluated }: { onEvaluated?: () => void 
                 <form className="form-grid" onSubmit={responder}>
                   {acao === "avaliar" ? (
                     <>
-                      <label className="form-field">
-                        Unidade
-                        <select value={unidade} onChange={(e) => setUnidade(e.target.value)} required>
-                          <option value="">Escolha a unidade</option>
-                          {unidades.map((u) => (
-                            <option key={u.id} value={u.id}>
-                              {u.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      <ComAjuda chave="aep.unidade">
+                        {(aj) => (
+                          <label className="form-field">
+                            <RotuloDoCampo ajuda={aj}>Unidade</RotuloDoCampo>
+                            <select {...aj.campo} value={unidade} onChange={(e) => setUnidade(e.target.value)} required>
+                              <option value="">Escolha a unidade</option>
+                              {unidades.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                      </ComAjuda>
                       <label className="form-field">
                         O que será avaliado
                         <input
@@ -259,21 +269,30 @@ export function ErgonomicComplaints({ onEvaluated }: { onEvaluated?: () => void 
                           required
                         />
                       </label>
-                      <label className="form-field">
-                        Recado para quem registrou (opcional)
-                        <textarea value={recado} onChange={(e) => setRecado(e.target.value)} />
-                      </label>
+                      <ComAjuda chave="aep.queixa_recado">
+                        {(aj) => (
+                          <label className="form-field">
+                            <RotuloDoCampo ajuda={aj}>Recado para quem registrou (opcional)</RotuloDoCampo>
+                            <textarea {...aj.campo} value={recado} onChange={(e) => setRecado(e.target.value)} />
+                          </label>
+                        )}
+                      </ComAjuda>
                     </>
                   ) : (
+                    <ComAjuda chave="aep.queixa_por_que_nao">
+                      {(aj) => (
                     <label className="form-field">
-                      Por que não vai virar avaliação
+                      <RotuloDoCampo ajuda={aj}>Por que não vai virar avaliação</RotuloDoCampo>
                       <textarea
+                        {...aj.campo}
                         value={recado}
                         onChange={(e) => setRecado(e.target.value)}
                         placeholder="É o texto que a pessoa vai ler."
                         required
                       />
                     </label>
+                      )}
+                    </ComAjuda>
                   )}
                   <div className="form-actions">
                     <Button

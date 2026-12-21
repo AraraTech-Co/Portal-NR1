@@ -12,6 +12,7 @@ import { ListShell } from "@/components/ListShell";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { NewRecordSection } from "@/components/NewRecordSection";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { formatDay, SURVEY_STATUS_LABEL } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 import "@/components/form.css";
@@ -180,22 +181,34 @@ export function ClimatePage() {
             return "Pesquisa criada como rascunho.";
           }}
         >
-          <label className="form-field">
-            Título
-            <input value={title} onChange={(e) => setTitle(e.target.value)} required />
-          </label>
-          <label className="form-field">
-            Para que serve (opcional)
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
-          </label>
-          <label className="form-field">
-            Perguntas, uma por linha
-            <textarea
-              value={perguntas}
-              onChange={(e) => setPerguntas(e.target.value)}
-              placeholder={"Como você avalia a carga de trabalho?\nVocê se sente respeitado no dia a dia?"}
-            />
-          </label>
+          <ComAjuda chave="clima.titulo">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Título</RotuloDoCampo>
+                <input {...aj.campo} value={title} onChange={(e) => setTitle(e.target.value)} required />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="clima.para_que_serve">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Para que serve (opcional)</RotuloDoCampo>
+                <textarea {...aj.campo} value={description} onChange={(e) => setDescription(e.target.value)} />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="clima.perguntas">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Perguntas, uma por linha</RotuloDoCampo>
+                <textarea {...aj.campo}
+                  value={perguntas}
+                  onChange={(e) => setPerguntas(e.target.value)}
+                  placeholder={"Como você avalia a carga de trabalho?\nVocê se sente respeitado no dia a dia?"}
+                />
+              </label>
+            )}
+          </ComAjuda>
         </NewRecordSection>
       }
     >
@@ -297,7 +310,9 @@ export function ClimatePage() {
             <thead>
               <tr>
                   <th>Pesquisa</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                    Situação <AjudaSolta chave="clima.situacao" rotulo="Situação" />
+                  </th>
                   {/* Uma coluna só: com seis, o botão de abrir saía cortado
                       na borda da tabela mesmo no computador. */}
                   <th className="climate-col-extra">Perguntas e respostas</th>

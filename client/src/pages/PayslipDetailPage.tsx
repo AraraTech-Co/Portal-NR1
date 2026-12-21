@@ -16,6 +16,7 @@ import "@/components/data-table.css";
 import "@/components/form.css";
 import { LoadingState } from "@/components/LoadingState";
 import { useModuleAccess } from "@/lib/module-access";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const MONTHS = [
   "Janeiro",
@@ -204,15 +205,19 @@ export function PayslipDetailPage() {
 
         {podePerguntar && (
           <form className="form-grid" onSubmit={onAsk}>
-            <label className="form-field">
-              Perguntar sobre este holerite
-              <textarea
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                disabled={busy}
-                required
-              />
-            </label>
+            <ComAjuda chave="holerite.pergunta">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Perguntar sobre este holerite</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    disabled={busy}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
             {formError && <p className="form-error">{formError}</p>}
             <div className="form-actions">
               <Button type="submit" disabled={busy}>

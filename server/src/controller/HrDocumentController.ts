@@ -6,6 +6,7 @@ import { HrDocument } from "../model/schema/HrDocument/HrDocument";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { writeAudit } from "../helper/audit";
 import { notify } from "../helper/notify";
+import { avisarDestinatarios, conferirDestino } from "../helper/hr-document-publicar";
 import {
   currentUnitOf,
   managesPerson,
@@ -345,44 +346,9 @@ class HrDocumentController {
         });
         return;
       }
-      if (target_user_id && establishment_id) {
-        res.status(400).json({ message: "Escolha uma pessoa ou uma filial, não as duas." });
-        return;
-      }
-
       const escopo = await scopeOfRequest(auth);
-      const daEmpresaInteira = Boolean(auth.actor && canChangePersonnelRecord(auth.actor.permission));
-      if (target_user_id && !daEmpresaInteira) {
-        res.status(403).json({ message: "Documento pessoal só o RH, o Master ou o Dono publicam." });
-        return;
-      }
-      if (!target_user_id && !establishment_id && !(daEmpresaInteira && escopo.wholeOrg)) {
-        res.status(403).json({
-          message: "Escolha a filial: você publica só para as filiais que gere.",
-        });
-        return;
-      }
-
-      if (target_user_id) {
-        const m = await prisma.membership.findFirst({
-          where: { userId: target_user_id, organizationId: orgId },
-        });
-        /* Fora da gestão de quem publica responde como destinatário inexistente. [C2-13] */
-        if (!m || !(await managesPerson(escopo, target_user_id))) {
-          res.status(400).json({ message: "Destinatário inválido." });
-          return;
-        }
-      }
-      if (establishment_id) {
-        const filial = await prisma.establishment.findFirst({
-          where: { id: establishment_id, organizationId: orgId, archivedAt: null },
-          select: { id: true },
-        });
-        if (!filial || !(escopo.wholeOrg || escopo.managed.includes(filial.id))) {
-          res.status(400).json({ message: "Filial inválida." });
-          return;
-        }
-      }
+      const destino = { targetUserId: target_user_id || null, establishmentId: establishment_id || null };
+      await conferirDestino(auth, escopo, orgId, destino);
 
       const data = content_base64 ? Buffer.from(content_base64, "base64") : Buffer.alloc(0);
       if (data.length === 0) {
@@ -428,37 +394,7 @@ class HrDocumentController {
         entityId: document.id,
       });
 
-      const aviso = {
-        organizationId: orgId,
-        kind: NotificationKind.HR_DOCUMENT_PUBLISHED,
-        title: document.requiresAck ? "Documento do RH para dar ciência" : "Documento novo do RH",
-        body: document.title,
-        link: "/documentos-rh",
-        entityType: "HrDocument",
-        entityId: document.id,
-      };
-      if (target_user_id) {
-        if (target_user_id !== userId) await notify({ ...aviso, userId: target_user_id });
-      } else {
-        try {
-          const fichas = await prisma.employeeProfile.findMany({
-            where: {
-              organizationId: orgId,
-              dismissedAt: null,
-              userId: { not: userId },
-              ...(establishment_id ? { establishmentId: establishment_id } : {}),
-              user: { memberships: { some: { organizationId: orgId } } },
-            },
-            select: { userId: true },
-          });
-          await prisma.notification.createMany({
-            data: [...new Set(fichas.map((f) => f.userId))].map((uid) => ({ ...aviso, userId: uid })),
-            skipDuplicates: true,
-          });
-        } catch {
-          /* um aviso que falha não desfaz a publicação */
-        }
-      }
+      await avisarDestinatarios(orgId, userId, document, destino);
 
       const { storagePath: _interno, ...publico } = document;
       res.status(201).json({ document: publico });

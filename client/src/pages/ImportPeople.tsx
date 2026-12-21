@@ -29,6 +29,7 @@ import { CargosSemFuncaoBloco } from "./CargosSemFuncao";
 import { importarEmLotes } from "@/lib/importar-em-lotes";
 import { avisoDasLinhasDeFora } from "@/lib/linhas-de-fora";
 import { PlanilhaIlegivel, gerarXlsx, lerXlsx, pareceOfficeProtegido, pareceXlsx } from "@/lib/xlsx";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const PAPEIS_DA_PLANILHA = Object.entries(ORG_ROLE_LABEL)
   .filter(([codigo]) => !["MASTER", "OWNER", "ADMIN", "FISCAL"].includes(codigo))
@@ -284,8 +285,9 @@ export function ImportPeople() {
       <p className="muted">
         Envie a planilha de funcionários do sistema de folha (.xlsx), como ela
         sai, ou monte uma no modelo. Quem já está no portal tem a ficha{" "}
-        <strong>completada</strong> com o que estiver em branco — nada é
-        sobrescrito. O que estiver errado volta com o motivo, e o resto entra.
+        <strong>completada</strong> com o que estiver em branco: CPF e matrícula
+        não mudam, os dados da folha são atualizados, e o resto só muda se você
+        marcar na prévia. O que estiver errado volta com o motivo, e o resto entra.
       </p>
 
       {/* Sem modelo, cada um montava a planilha de um jeito. [B2-1-D] */}
@@ -298,78 +300,82 @@ export function ImportPeople() {
         </Button>
       </div>
 
-      <label className="form-field">
-        Arquivo da planilha
-        <input
-          type="file"
-          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain"
-          onChange={async (e) => {
-            const f = e.target.files?.[0] ?? null;
-            setArquivo(f);
-            setPrevia(null);
-            setRelatorio(null);
-            setRecusadas([]);
-            setCargosSemFuncao([]);
-            setAvisoCbo94(undefined);
-            setEstruturaCriada(null);
-            setErroDoArquivo(null);
-            setAceitos({});
-            setTexto("");
-            setCelulas(null);
-            if (!f) return;
-            try {
-              const bytes = new Uint8Array(await f.arrayBuffer());
-              if (pareceXlsx(bytes)) setCelulas(await lerXlsx(bytes));
-              else if (pareceOfficeProtegido(bytes))
-                throw new PlanilhaIlegivel(
-                  "Este arquivo está protegido por senha ou é do Excel antigo (.xls). Salve como .xlsx sem senha.",
-                );
-              else setTexto(await lerPlanilha(f));
-            } catch (err) {
-              setErroDoArquivo(
-                err instanceof PlanilhaIlegivel
-                  ? err.message
-                  : "Não consegui ler este arquivo. Envie a planilha .xlsx da folha ou o CSV do modelo.",
-              );
-            }
-          }}
-        />
-        <span className="form-hint">
-          {arquivo ? `${arquivo.name} — ` : ""}
-          <strong>Planilha da folha (.xlsx):</strong> a filial sai do{" "}
-          <strong>Cód. Empresa</strong>, que tem de ser o código da folha da
-          filial em Operação → Estabelecimentos; a matrícula sai do Cód. Func.
-          e a função, do Cargo, com o nome exato da função cadastrada na
-          filial. Todos entram como Empregado e Colaborador; o salário não é
-          lido.
-          <br />
-          <strong>CSV:</strong> colunas {CABECALHO_OFICIAL.join("; ")}.{" "}
-          {filiais.length > 1 ? (
-            <>
-              Obrigatórios: o nome e a <strong>filial</strong>, porque a empresa
-              tem mais de uma.
-            </>
-          ) : (
-            "Só o nome é obrigatório."
-          )}{" "}
-          {/* A filial separa a matrícula 153 da loja da 153 da AG. [C3-3] */}
-          Filial: o nome ou o CNPJ do estabelecimento, como cadastrado em
-          Operação → Estabelecimentos. No Excel, salve com{" "}
-          <strong>Salvar como → CSV UTF-8</strong>. Exemplo de linha: Maria de
-          Souza;1023;529.982.247-25;maria@empresa.com.br;Torneiro;
-          {filiais[0]?.name ?? "Matriz"};10/03/2025;Empregado;;Colaborador
-          <br />
-          Vínculo: {Object.values(WORKER_BOND_LABEL).join(", ")}. A empresa
-          precisa estar cadastrada em Terceiros.
-          <br />
-          {/* A coluna "papel" existia e a explicação não a mencionava. [B2-1-D] */}
-          Papel: {PAPEIS_DA_PLANILHA.join(", ")}. Em branco, entra como
-          Colaborador. O fiscal não entra por aqui: o acesso dele tem prazo,
-          definido ao aprovar o pedido de entrada.
-          <br />
-          Datas em dd/mm/aaaa. Se o Excel gravar a data como número (como 46338), o portal entende.
-        </span>
-      </label>
+      <ComAjuda chave="importacao.arquivo">
+        {(aj) => (
+          <label className="form-field">
+            <RotuloDoCampo ajuda={aj}>Arquivo da planilha</RotuloDoCampo>
+            <input {...aj.campo}
+              type="file"
+              accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain"
+              onChange={async (e) => {
+                const f = e.target.files?.[0] ?? null;
+                setArquivo(f);
+                setPrevia(null);
+                setRelatorio(null);
+                setRecusadas([]);
+                setCargosSemFuncao([]);
+                setAvisoCbo94(undefined);
+                setEstruturaCriada(null);
+                setErroDoArquivo(null);
+                setAceitos({});
+                setTexto("");
+                setCelulas(null);
+                if (!f) return;
+                try {
+                  const bytes = new Uint8Array(await f.arrayBuffer());
+                  if (pareceXlsx(bytes)) setCelulas(await lerXlsx(bytes));
+                  else if (pareceOfficeProtegido(bytes))
+                    throw new PlanilhaIlegivel(
+                      "Este arquivo está protegido por senha ou é do Excel antigo (.xls). Salve como .xlsx sem senha.",
+                    );
+                  else setTexto(await lerPlanilha(f));
+                } catch (err) {
+                  setErroDoArquivo(
+                    err instanceof PlanilhaIlegivel
+                      ? err.message
+                      : "Não consegui ler este arquivo. Envie a planilha .xlsx da folha ou o CSV do modelo.",
+                  );
+                }
+              }}
+            />
+            <span className="form-hint">
+              {arquivo ? `${arquivo.name} — ` : ""}
+              <strong>Planilha da folha (.xlsx):</strong> a filial sai do{" "}
+              <strong>Cód. Empresa</strong>, que tem de ser o código da folha da
+              filial em Operação → Estabelecimentos; a matrícula sai do Cód. Func.
+              e a função, do Cargo, com o nome da função cadastrada na filial
+              (acento, pontuação e masculino ou feminino não contam) ou um apelido dela. Todos entram como Empregado e Colaborador; o salário não é
+              lido.
+              <br />
+              <strong>CSV:</strong> colunas {CABECALHO_OFICIAL.join("; ")}.{" "}
+              {filiais.length > 1 ? (
+                <>
+                  Obrigatórios: o nome e a <strong>filial</strong>, porque a empresa
+                  tem mais de uma.
+                </>
+              ) : (
+                "Só o nome é obrigatório."
+              )}{" "}
+              {/* A filial separa a matrícula 153 da loja da 153 da AG. [C3-3] */}
+              Filial: o nome ou o CNPJ do estabelecimento, como cadastrado em
+              Operação → Estabelecimentos. No Excel, salve com{" "}
+              <strong>Salvar como → CSV UTF-8</strong>. Exemplo de linha: Maria de
+              Souza;1023;529.982.247-25;maria@empresa.com.br;Torneiro;
+              {filiais[0]?.name ?? "Matriz"};10/03/2025;Empregado;;Colaborador
+              <br />
+              Vínculo: {Object.values(WORKER_BOND_LABEL).join(", ")}. A empresa
+              precisa estar cadastrada em Terceiros.
+              <br />
+              {/* A coluna "papel" existia e a explicação não a mencionava. [B2-1-D] */}
+              Papel: {PAPEIS_DA_PLANILHA.join(", ")}. Em branco, entra como
+              Colaborador. O fiscal não entra por aqui: o acesso dele tem prazo,
+              definido ao aprovar o pedido de entrada.
+              <br />
+              Datas em dd/mm/aaaa. Se o Excel gravar a data como número (como 46338), o portal entende.
+            </span>
+          </label>
+        )}
+      </ComAjuda>
 
       {erroDoArquivo && (
         <p className="form-error" role="alert">
@@ -449,7 +455,8 @@ export function ImportPeople() {
             <p className="import-warning">
               {comDiferenca === 1 ? "1 pessoa já cadastrada" : `${comDiferenca} pessoas já cadastradas`} com
               dados diferentes do portal. Nada disso muda sozinho: marque, linha a linha, o que deve
-              receber o valor da planilha. Matrícula e CPF nunca são trocados pela planilha.
+              receber o valor da planilha. Matrícula e CPF nunca são trocados pela planilha.{" "}
+              <AjudaSolta chave="importacao.divergencias" rotulo="Dados diferentes do portal" />
             </p>
           )}
           {/* Nenhuma senha sai da planilha: a pessoa cria a própria no
@@ -489,7 +496,9 @@ export function ImportPeople() {
                   <th>#</th>
                   <th>Nome</th>
                   <th>Filial</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                  Situação <AjudaSolta chave="importacao.situacao" rotulo="Situação" />
+                </th>
                   <th>Login</th>
                 </tr>
               </thead>

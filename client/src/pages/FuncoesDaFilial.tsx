@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { archiveJobRole, fetchCanArchive, fetchJobRolesOfEstablishment, type Establishment } from "@/api/operation";
+import { RotuloDoCampo, useAjuda } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
@@ -30,6 +31,8 @@ export function FuncoesDaFilial({
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
+  const ajudaFilial = useAjuda("operacao.funcoes_filial");
+  const ajudaBusca = useAjuda("operacao.funcoes_busca");
   const [erroDaLinha, setErroDaLinha] = useState<Record<string, string>>({});
 
   const carregar = useCallback(async () => {
@@ -75,8 +78,8 @@ export function FuncoesDaFilial({
     <section className="op-funcoes" aria-label="Todas as funções da filial">
       <div className="op-funcoes-filtros">
         <label className="form-field">
-          Filial
-          <select value={establishmentId ?? ""} onChange={(e) => onEstablishment(e.target.value)}>
+          <RotuloDoCampo ajuda={ajudaFilial}>Filial</RotuloDoCampo>
+          <select {...ajudaFilial.campo} value={establishmentId ?? ""} onChange={(e) => onEstablishment(e.target.value)}>
             {establishments.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.name}
@@ -85,8 +88,9 @@ export function FuncoesDaFilial({
           </select>
         </label>
         <label className="form-field">
-          Buscar função
+          <RotuloDoCampo ajuda={ajudaBusca}>Buscar função</RotuloDoCampo>
           <input
+            {...ajudaBusca.campo}
             type="search"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}

@@ -8,7 +8,8 @@ import { writeAudit } from "../helper/audit";
 import { notify, notifyMany } from "../helper/notify";
 import { formatCalendarDayTime } from "../helper/calendar-day";
 import { canManageModule, canSeeAllInModule } from "../helper/module-access";
-import { NotificationKind, TrainingKind } from "@prisma/client";
+import { filtroDePublico } from "../helper/publico-do-treinamento";
+import { NotificationKind, TrainingAudience, TrainingKind } from "@prisma/client";
 import { ENROLLMENT_STATUSES } from "../constants";
 import { gravarPapel, PAPEL_SELECT, PapelInvalido } from "../helper/papel-anexado";
 import { sendPrivateFile } from "../helper/send-private-file";
@@ -21,6 +22,26 @@ function fail(res: Response, err: unknown) {
 
 function blank(v?: string | null) {
   return v && v.trim() !== "" ? v.trim() : null;
+}
+
+/**
+ * Algum texto do corpo tem o caractere nulo, que o Postgres não grava (nem no
+ * jsonb). Percorre com uma pilha, sem recursão: corpo muito aninhado não
+ * estoura a pilha do processo.
+ */
+function temCaractereNulo(corpo: unknown): boolean {
+  const pendentes: unknown[] = [corpo];
+  while (pendentes.length > 0) {
+    const v = pendentes.pop();
+    if (typeof v === "string") {
+      if (v.includes("\u0000")) return true;
+    } else if (Array.isArray(v)) {
+      for (const x of v) pendentes.push(x);
+    } else if (v !== null && typeof v === "object") {
+      for (const x of Object.values(v)) pendentes.push(x);
+    }
+  }
+  return false;
 }
 
 /** Padrão da nota mínima quando o RH não informa. [S4-K] */
@@ -57,6 +78,44 @@ function isRh(req: AuthRequest): boolean {
   return Boolean(req.actor && canManageModule(req.actor.permission, "treinamentos"));
 }
 
+type QuestaoCorrigida = { id: string; order: number; prompt: string; options: unknown; correctIndex: number; explanation: string | null };
+
+/**
+ * A revisão da prova: cada questão com a opção marcada, a certa e a
+ * explicação. Só para quem já recebe o gabarito (`isRh`), e só em curso com
+ * explicação (o copiado da trilha); fora disso, a resposta não muda. [F4-3]
+ */
+function revisaoDaProva(
+  auth: AuthRequest,
+  questoes: QuestaoCorrigida[],
+  respostas: Array<{ question_id?: string; index?: number }>,
+): { revisao?: Array<Record<string, unknown>> } {
+  if (!isRh(auth) || !questoes.some((q) => q.explanation)) return {};
+  return {
+    revisao: [...questoes]
+      .sort((a, b) => a.order - b.order)
+      .map((q) => {
+        /*
+          O índice do corpo nunca volta como veio: só um inteiro dentro das
+          opções, numa única resposta para a questão; o resto vira null. [B1]
+        */
+        const daQuestao = respostas.filter((r) => r.question_id === q.id);
+        const indice: unknown = daQuestao.length === 1 ? daQuestao[0].index : undefined;
+        const total = Array.isArray(q.options) ? q.options.length : 0;
+        const marcada = Number.isInteger(indice) && (indice as number) >= 0 && (indice as number) < total ? (indice as number) : null;
+        return {
+          question_id: q.id,
+          ordem: q.order,
+          enunciado: q.prompt,
+          opcoes: q.options,
+          marcada,
+          correta: q.correctIndex,
+          explicacao: q.explanation,
+        };
+      }),
+  };
+}
+
 class TrainingController {
   async list(req: Request, res: Response) {
     try {
@@ -68,6 +127,7 @@ class TrainingController {
         where: {
           organizationId: orgId,
           ...(includeArchived ? {} : { archivedAt: null }),
+          ...filtroDePublico(auth.actor?.permission),
         },
         orderBy: { title: "asc" },
         include: {
@@ -120,7 +180,7 @@ class TrainingController {
       const orgId = actorOrgId(auth);
       const userId = actorUserId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor?.permission) },
         include: {
           slides: { orderBy: { order: "asc" } },
           questions: {
@@ -242,7 +302,7 @@ class TrainingController {
       }
       const orgId = actorOrgId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor.permission) },
         select: {
           id: true,
           title: true,
@@ -306,7 +366,10 @@ class TrainingController {
       const userId = actorUserId(auth);
 
       const enrollment = await prisma.trainingEnrollment.findFirst({
-        where: { id: req.params.enrollmentId, training: { organizationId: orgId } },
+        where: {
+          id: req.params.enrollmentId,
+          training: { organizationId: orgId, ...filtroDePublico(auth.actor?.permission) },
+        },
         include: {
           user: {
             select: {
@@ -456,6 +519,7 @@ class TrainingController {
         title,
         category,
         kind,
+        audience,
         passing_score,
         summary,
         duration_minutes,
@@ -472,6 +536,8 @@ class TrainingController {
         title?: string;
         category?: string;
         kind?: string;
+        /** Para quem é o curso; só na criação. [F4-1] */
+        audience?: string;
         passing_score?: number;
         summary?: string;
         duration_minutes?: number;
@@ -489,9 +555,15 @@ class TrainingController {
           prompt?: string;
           options?: string[];
           correct_index?: number;
+          /** Aparece na revisão da prova para quem recebe o gabarito. [F4-4] */
+          explanation?: unknown;
         }>;
       };
 
+      if (temCaractereNulo(req.body)) {
+        res.status(400).json({ message: "O texto não pode ter o caractere nulo." });
+        return;
+      }
       if (!title?.trim()) {
         res.status(400).json({ message: "Informe title." });
         return;
@@ -501,6 +573,21 @@ class TrainingController {
         res.status(400).json({
           message: `kind deve ser um de: ${Object.values(TrainingKind).join(", ")}.`,
         });
+        return;
+      }
+      const resolvedAudience = (audience ?? TrainingAudience.ALL) as TrainingAudience;
+      if (!Object.values(TrainingAudience).includes(resolvedAudience)) {
+        res.status(400).json({
+          message: `audience deve ser um de: ${Object.values(TrainingAudience).join(", ")}.`,
+        });
+        return;
+      }
+      /*
+        A turma presencial convoca por lista, e o colaborador cairia num curso
+        que ele não vê. O curso da gestão é só online. [F4-1]
+      */
+      if (resolvedAudience === TrainingAudience.MANAGEMENT && resolvedKind !== TrainingKind.ONLINE) {
+        res.status(400).json({ message: "Curso da gestão é só online." });
         return;
       }
       const passingScore = passing_score ?? DEFAULT_PASSING_SCORE;
@@ -516,6 +603,7 @@ class TrainingController {
             title: title.trim(),
             category: blank(category) || "GERAL",
             kind: resolvedKind,
+            audience: resolvedAudience,
             passingScore,
             summary: blank(summary),
             durationMinutes: duration_minutes ?? 30,
@@ -555,6 +643,13 @@ class TrainingController {
                 status: 400,
               });
             }
+            /* O tipo antes do blank(): um número chegaria ao trim() e daria 500. [F4-4] */
+            if (q.explanation != null && typeof q.explanation !== "string") {
+              throw Object.assign(
+                new Error("A explicação da pergunta precisa ser texto."),
+                { status: 400 },
+              );
+            }
             await tx.trainingQuestion.create({
               data: {
                 trainingId: created.id,
@@ -562,6 +657,7 @@ class TrainingController {
                 prompt: q.prompt.trim(),
                 options: q.options,
                 correctIndex,
+                explanation: blank(q.explanation),
               },
             });
           }
@@ -593,6 +689,7 @@ class TrainingController {
         id: req.params.id,
         organizationId: orgId,
         archivedAt: null,
+        ...filtroDePublico(auth.actor?.permission),
       });
       if (!training) {
         res.status(404).json({ message: "Treinamento não encontrado." });
@@ -624,6 +721,7 @@ class TrainingController {
       const training = await new Training().read.one({
         id: req.params.id,
         organizationId: orgId,
+        ...filtroDePublico(auth.actor?.permission),
       });
       if (!training) {
         res.status(404).json({ message: "Treinamento não encontrado." });
@@ -673,7 +771,7 @@ class TrainingController {
       const orgId = actorOrgId(auth);
       const userId = actorUserId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor?.permission) },
         include: { questions: true },
       });
       if (!training) {
@@ -712,6 +810,7 @@ class TrainingController {
       }
 
       let score = 100;
+      let respostas: Array<{ question_id?: string; index?: number }> = [];
       if (training.questions.length > 0) {
         const { answers } = req.body as {
           answers?: Array<{ question_id?: string; index?: number }>;
@@ -728,7 +827,9 @@ class TrainingController {
           if (a && a.index === q.correctIndex) correct += 1;
         }
         score = Math.round((correct / training.questions.length) * 100);
+        respostas = answers;
       }
+      const revisao = revisaoDaProva(auth, training.questions, respostas);
 
       // Nota abaixo da mínima não gera certificado: certificado é prova de
       // capacitação perante a fiscalização, não comprovante de presença. [S4-K]
@@ -747,6 +848,7 @@ class TrainingController {
           message: `Você acertou ${score}% e a nota mínima é ${training.passingScore}%.${
             aindaVale ? " O certificado que você já tem continua valendo até vencer." : ""
           } Reveja o conteúdo e tente de novo.`,
+          ...revisao,
         });
         return;
       }
@@ -767,6 +869,7 @@ class TrainingController {
           passed: false,
           passing_score: training.passingScore,
           message: `Você acertou ${score}% e a nota mínima é ${training.passingScore}%. Reveja o conteúdo e tente de novo.`,
+          ...revisao,
         });
         return;
       }
@@ -794,7 +897,7 @@ class TrainingController {
         entityId: training.id,
       });
 
-      res.json({ enrollment, passed: true, passing_score: training.passingScore });
+      res.json({ enrollment, passed: true, passing_score: training.passingScore, ...revisao });
     } catch (err) {
       fail(res, err);
     }
@@ -1213,7 +1316,7 @@ class TrainingController {
       }
       const orgId = actorOrgId(auth);
       const training = await prisma.training.findFirst({
-        where: { id: req.params.id, organizationId: orgId },
+        where: { id: req.params.id, organizationId: orgId, ...filtroDePublico(auth.actor.permission) },
         select: { id: true, title: true, kind: true },
       });
       if (!training) {
@@ -1466,7 +1569,10 @@ class TrainingController {
           id: req.params.evidenceId,
           organizationId: actorOrgId(auth),
           trainingSessionId: req.params.sessionId,
-          trainingSession: { trainingId: req.params.id },
+          trainingSession: {
+            trainingId: req.params.id,
+            training: filtroDePublico(auth.actor.permission),
+          },
         },
         select: { storagePath: true, fileName: true, mimeType: true },
       });

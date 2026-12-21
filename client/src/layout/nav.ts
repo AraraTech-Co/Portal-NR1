@@ -72,6 +72,21 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    /* Plano à parte: só aparece com o módulo contratado na sessão. [F1A] */
+    title: "Ferramentas de RH",
+    items: [
+      { href: "/custo-funcionario", label: "Custo do funcionário", moduleId: "ferramenta_custo" },
+      /* Checklist de desligamento. [F1B] */
+      { href: "/desligamento", label: "Checklist de desligamento", moduleId: "ferramenta_desligamento" },
+      /* Gerador de escalas. [F2] */
+      { href: "/escalas", label: "Gerador de escalas", moduleId: "ferramenta_escala" },
+      /* Contrato e regimento. [F3] */
+      { href: "/contratos", label: "Contrato e regimento", moduleId: "ferramenta_contrato" },
+      /* Trilha de prevenção trabalhista. [F4-2] */
+      { href: "/trilha", label: "Trilha de prevenção", moduleId: "ferramenta_trilha" },
+    ],
+  },
+  {
     title: "Administração",
     items: [
       { href: "/conta", label: "Conta e usuários", moduleId: "conta" },

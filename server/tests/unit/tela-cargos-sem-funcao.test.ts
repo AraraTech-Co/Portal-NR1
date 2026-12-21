@@ -48,7 +48,7 @@ describe("a tela de importação usa o bloco", () => {
 describe("o bloco", () => {
   it("sem poder criar, mostra o aviso e esconde as ações", () => {
     expect(bloco).toMatch(/\{!podeCriar && \(\s*<p className="import-warning">Quem grava a Operação e a Conta \(Master, Dono, RH ou Gerente geral\) cria estas funções\.<\/p>/);
-    expect(bloco).toMatch(/\{podeCriar && <th>O que fazer<\/th>\}/);
+    expect(bloco).toMatch(/\{podeCriar && \(?\s*<th aria-label="O que fazer">\s*O que fazer <AjudaSolta/);
     expect(bloco).toMatch(/\{podeCriar && \(\s*<div className="form-actions">/);
   });
 

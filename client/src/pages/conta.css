@@ -41,3 +41,10 @@
   font-size: 0.75rem;
   text-align: center;
 }
+
+/* Campo do pedido sem rótulo visível, com o "i" ao lado. [U3-4] */
+.pedido-com-ajuda {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}

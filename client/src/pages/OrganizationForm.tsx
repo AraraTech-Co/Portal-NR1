@@ -4,6 +4,7 @@ import {
   updateOrganization,
   type Organization,
 } from "@/api/organization";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { LoadingState } from "@/components/LoadingState";
 import "@/components/form.css";
@@ -102,22 +103,29 @@ export function OrganizationForm() {
               maxLength={160}
             />
           </label>
-          <label className="form-field">
-            CNPJ
-            <input
-              value={org.taxId ? formatCnpj(org.taxId) : ""}
-              onChange={(e) => campo("taxId", e.target.value)}
-              disabled={!podeEditar || salvando}
-              placeholder="00.000.000/0000-00"
-            />
-            <span className="form-hint">
-              É o CNPJ da empresa, não o do estabelecimento — esse fica em
-              Operação.
-            </span>
-          </label>
+          <ComAjuda chave="empresa.cnpj">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>CNPJ</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  value={org.taxId ? formatCnpj(org.taxId) : ""}
+                  onChange={(e) => campo("taxId", e.target.value)}
+                  disabled={!podeEditar || salvando}
+                  placeholder="00.000.000/0000-00"
+                />
+                <span className="form-hint">
+                  É o CNPJ da empresa, não o do estabelecimento — esse fica em
+                  Operação.
+                </span>
+              </label>
+            )}
+          </ComAjuda>
         </div>
 
-        <h3 className="org-sub">Responsável pelo PGR</h3>
+        <h3 className="org-sub" aria-label="Responsável pelo PGR">
+          Responsável pelo PGR <AjudaSolta chave="empresa.responsavel" rotulo="Responsável pelo PGR" />
+        </h3>
         <p className="muted">
           NR-1 1.5.7.2: os documentos são datados e assinados sob
           responsabilidade da organização. Fica como padrão na emissão e na
@@ -159,31 +167,41 @@ export function OrganizationForm() {
 
         <h3 className="org-sub">Revisão das avaliações</h3>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            A cada quantos meses
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={org.hasSstCertification ? 36 : 24}
-              value={org.assessmentReviewMonths}
-              onChange={(e) => campo("assessmentReviewMonths", Number(e.target.value))}
-              disabled={!podeEditar || salvando}
-            />
-            <span className="form-hint">
-              NR-1 1.5.4.4.6: até 24 meses. Com certificação em sistema de
-              gestão de SST declarada, até 36.
-            </span>
-          </label>
-          <label className="org-check">
-            <input
-              type="checkbox"
-              checked={org.hasSstCertification}
-              onChange={(e) => campo("hasSstCertification", e.target.checked)}
-              disabled={!podeEditar || salvando}
-            />
-            Temos certificação em sistema de gestão de SST
-          </label>
+          <ComAjuda chave="empresa.revisao_meses">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>A cada quantos meses</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={org.hasSstCertification ? 36 : 24}
+                  value={org.assessmentReviewMonths}
+                  onChange={(e) => campo("assessmentReviewMonths", Number(e.target.value))}
+                  disabled={!podeEditar || salvando}
+                />
+                <span className="form-hint">
+                  NR-1 1.5.4.4.6: até 24 meses. Com certificação em sistema de
+                  gestão de SST declarada, até 36.
+                </span>
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="empresa.certificacao_sst">
+            {(aj) => (
+              <label className="org-check">
+                <input
+                  {...aj.campo}
+                  type="checkbox"
+                  checked={org.hasSstCertification}
+                  onChange={(e) => campo("hasSstCertification", e.target.checked)}
+                  disabled={!podeEditar || salvando}
+                />
+                <RotuloDoCampo ajuda={aj}>Temos certificação em sistema de gestão de SST</RotuloDoCampo>
+              </label>
+            )}
+          </ComAjuda>
         </div>
 
         {erro && (

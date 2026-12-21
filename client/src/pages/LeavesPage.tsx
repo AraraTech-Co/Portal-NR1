@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { formatDay, LEAVE_KIND_LABEL, LEAVE_STATUS_LABEL } from "@/lib/labels";
 import { useModuleAccess } from "@/lib/module-access";
 import "@/components/form.css";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function tone(status: string): "success" | "warning" | "danger" | "neutral" {
   if (status === "APPROVED") return "success";
@@ -157,63 +158,79 @@ export function LeavesPage() {
           <h2>Pedir</h2>
           <form className="form-grid" onSubmit={pedir}>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                O que você quer pedir
-                <select
-                  value={kind}
-                  onChange={(e) => setKind(e.target.value)}
-                  disabled={enviando}
-                >
-                  {Object.entries(LEAVE_KIND_LABEL).map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                {/* O direito a férias fecha com 12 meses de casa (CLT art. 130):
-                  a tela diz, em vez de a pessoa contar de cabeça. [S5-D] */}
-                {kind === "VACATION" && meuDireito && (
-                  <span className="form-hint">
-                    {meuDireito.entitled
-                      ? "Você já completou 12 meses de casa."
-                      : meuDireito.complete_at
-                        ? `Seu período aquisitivo fecha em ${formatDay(meuDireito.complete_at)}.`
-                        : "Sem data de admissão na ficha — o RH confere."}
-                  </span>
+              <ComAjuda chave="ferias.tipo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>O que você quer pedir</RotuloDoCampo>
+                    <select {...aj.campo}
+                      value={kind}
+                      onChange={(e) => setKind(e.target.value)}
+                      disabled={enviando}
+                    >
+                      {Object.entries(LEAVE_KIND_LABEL).map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    {/* O direito a férias fecha com 12 meses de casa (CLT art. 130):
+                      a tela diz, em vez de a pessoa contar de cabeça. [S5-D] */}
+                    {kind === "VACATION" && meuDireito && (
+                      <span className="form-hint">
+                        {meuDireito.entitled
+                          ? "Você já completou 12 meses de casa."
+                          : meuDireito.complete_at
+                            ? `Seu período aquisitivo fecha em ${formatDay(meuDireito.complete_at)}.`
+                            : "Sem data de admissão na ficha — o RH confere."}
+                      </span>
+                    )}
+                  </label>
                 )}
-              </label>
-              <label className="form-field">
-                Observação (opcional)
-                <input
-                  value={observacao}
-                  onChange={(e) => setObservacao(e.target.value)}
-                  disabled={enviando}
-                  placeholder="Ex.: viagem marcada com a família"
-                />
-              </label>
-              <label className="form-field">
-                Primeiro dia
-                <input
-                  type="date"
-                  value={inicio}
-                  onChange={(e) => setInicio(e.target.value)}
-                  disabled={enviando}
-                  required
-                />
-              </label>
-              <label className="form-field">
-                Último dia
-                <input
-                  type="date"
-                  value={fim}
-                  onChange={(e) => setFim(e.target.value)}
-                  disabled={enviando}
-                  required
-                />
-                {dias(inicio, fim) > 0 && (
-                  <span className="form-hint">{dias(inicio, fim)} dia(s).</span>
+              </ComAjuda>
+              <ComAjuda chave="ferias.observacao">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Observação (opcional)</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={observacao}
+                      onChange={(e) => setObservacao(e.target.value)}
+                      disabled={enviando}
+                      placeholder="Ex.: viagem marcada com a família"
+                    />
+                  </label>
                 )}
-              </label>
+              </ComAjuda>
+              <ComAjuda chave="ferias.primeiro_dia">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Primeiro dia</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="date"
+                      value={inicio}
+                      onChange={(e) => setInicio(e.target.value)}
+                      disabled={enviando}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="ferias.ultimo_dia">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Último dia</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="date"
+                      value={fim}
+                      onChange={(e) => setFim(e.target.value)}
+                      disabled={enviando}
+                      required
+                    />
+                    {dias(inicio, fim) > 0 && (
+                      <span className="form-hint">{dias(inicio, fim)} dia(s).</span>
+                    )}
+                  </label>
+                )}
+              </ComAjuda>
             </div>
             {erroForm && (
               <p className="form-error" role="alert">
@@ -245,7 +262,9 @@ export function LeavesPage() {
                   {canManage && <th>Pessoa</th>}
                   <th>O quê</th>
                   <th>Quando</th>
-                  <th>Situação</th>
+                  <th aria-label="Situação">
+                  Situação <AjudaSolta chave="ferias.situacao" rotulo="Situação" />
+                </th>
                   <th>O que a pessoa escreveu</th>
                   <th />
                 </tr>

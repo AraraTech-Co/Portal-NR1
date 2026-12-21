@@ -1,5 +1,6 @@
 import type { Actor } from "../types/auth";
 import prisma from "../model/prisma";
+import { CENTRAL_PERMISSIONS, temEmpresaInteira } from "./alcance-dos-papeis";
 
 /**
  * Recorte por unidade. [C2-13]
@@ -23,15 +24,6 @@ import prisma from "../model/prisma";
 /** Papéis recortados por unidade. "Admin (legado)" vale como gerente (OB-2). */
 const UNIT_SCOPED_PERMISSIONS: readonly string[] = ["gerente", "supervisor", "adm_loja"];
 
-/** Gestão central: a empresa inteira. */
-const CENTRAL_PERMISSIONS: readonly string[] = ["master", "owner", "rh"];
-
-/**
- * Sem recorte por unidade: a central, e SST e fiscal, que ficam com a
- * abrangência técnica que já tinham. O colaborador NÃO está aqui: ele vê o
- * próprio e o coletivo da sua unidade de trabalho.
- */
-const WHOLE_ORG_PERMISSIONS: readonly string[] = [...CENTRAL_PERMISSIONS, "sst", "fiscal", "gerente_geral"];
 
 export function isUnitScoped(permission: string): boolean {
   return UNIT_SCOPED_PERMISSIONS.includes(permission);
@@ -101,7 +93,7 @@ export async function unitScopeOf(
   return {
     userId: actor.userId,
     organizationId: actor.organizationId,
-    wholeOrg: WHOLE_ORG_PERMISSIONS.includes(actor.permission),
+    wholeOrg: temEmpresaInteira(actor.permission),
     managed,
     needsUnits: recortado && managed.length === 0,
     work,

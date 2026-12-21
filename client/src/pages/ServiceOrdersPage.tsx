@@ -17,6 +17,7 @@ import { useModuleAccess } from "@/lib/module-access";
 import "@/components/data-table.css";
 import "@/components/form.css";
 import "./service-orders.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function formatDateTime(value: string): string {
   const d = new Date(value);
@@ -107,82 +108,102 @@ function IssueForm({
       </p>
       <form className="form-grid" onSubmit={onSubmit}>
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Função
-            <select
-              value={jobRoleId}
-              onChange={(e) => setJobRoleId(e.target.value)}
-              disabled={saving}
-              required
-            >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} — {r.establishment.name} · {r.sector}
-                </option>
-              ))}
-            </select>
-            {escolhida && (
-              <span className="form-hint">
-                {escolhida.people === 0
-                  ? "Nenhum trabalhador ativo nesta função."
-                  : `${escolhida.people} trabalhador(es) nesta função.`}
-                {escolhida.current
-                  ? ` Vigente: v${escolhida.current.version}. A nova será v${escolhida.current.version + 1}.`
-                  : " Ainda sem ordem de serviço."}
-              </span>
+          <ComAjuda chave="os.funcao">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Função</RotuloDoCampo>
+                <select {...aj.campo}
+                  value={jobRoleId}
+                  onChange={(e) => setJobRoleId(e.target.value)}
+                  disabled={saving}
+                  required
+                >
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} — {r.establishment.name} · {r.sector}
+                    </option>
+                  ))}
+                </select>
+                {escolhida && (
+                  <span className="form-hint">
+                    {escolhida.people === 0
+                      ? "Nenhum trabalhador ativo nesta função."
+                      : `${escolhida.people} trabalhador(es) nesta função.`}
+                    {escolhida.current
+                      ? ` Vigente: v${escolhida.current.version}. A nova será v${escolhida.current.version + 1}.`
+                      : " Ainda sem ordem de serviço."}
+                  </span>
+                )}
+              </label>
             )}
-          </label>
-          <label className="form-field">
-            Responsável (opcional)
-            <input
-              value={responsibleName}
-              onChange={(e) => setResponsibleName(e.target.value)}
-              disabled={saving}
-              placeholder="Em branco usa o responsável da organização"
-            />
-          </label>
+          </ComAjuda>
+          <ComAjuda chave="os.responsavel">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Responsável (opcional)</RotuloDoCampo>
+                <input {...aj.campo}
+                  value={responsibleName}
+                  onChange={(e) => setResponsibleName(e.target.value)}
+                  disabled={saving}
+                  placeholder="Em branco usa o responsável da organização"
+                />
+              </label>
+            )}
+          </ComAjuda>
         </div>
-        <label className="form-field">
-          Obrigações do trabalhador
-          <textarea
-            value={duties}
-            onChange={(e) => setDuties(e.target.value)}
-            disabled={saving || trazendoTexto}
-            rows={5}
-            required
-          />
-          <span className="form-hint">
-            {trazendoTexto
-              ? "Trazendo o texto da ordem vigente…"
-              : fromVersion !== null
-                ? `Texto da v${fromVersion}, a vigente: mude só o que mudou.`
-                : "Texto padrão: é a primeira ordem desta função."}{" "}
-            É o que a ordem de serviço dá a conhecer. Escreva na linguagem de
-            quem faz a tarefa.
-          </span>
-          {erroTexto && (
-            <span className="form-error" role="alert">
-              {erroTexto}
-            </span>
+        <ComAjuda chave="os.obrigacoes">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Obrigações do trabalhador</RotuloDoCampo>
+              <textarea {...aj.campo}
+                value={duties}
+                onChange={(e) => setDuties(e.target.value)}
+                disabled={saving || trazendoTexto}
+                rows={5}
+                required
+              />
+              <span className="form-hint">
+                {trazendoTexto
+                  ? "Trazendo o texto da ordem vigente…"
+                  : fromVersion !== null
+                    ? `Texto da v${fromVersion}, a vigente: mude só o que mudou.`
+                    : "Texto padrão: é a primeira ordem desta função."}{" "}
+                É o que a ordem de serviço dá a conhecer. Escreva na linguagem de
+                quem faz a tarefa.
+              </span>
+              {erroTexto && (
+                <span className="form-error" role="alert">
+                  {erroTexto}
+                </span>
+              )}
+            </label>
           )}
-        </label>
-        <label className="form-field">
-          O que fazer em emergência (opcional)
-          <textarea
-            value={emergency}
-            onChange={(e) => setEmergency(e.target.value)}
-            disabled={saving || trazendoTexto}
-            rows={3}
-          />
-        </label>
-        <label className="form-field">
-          Cargo de quem assina (opcional)
-          <input
-            value={responsibleRole}
-            onChange={(e) => setResponsibleRole(e.target.value)}
-            disabled={saving}
-          />
-        </label>
+        </ComAjuda>
+        <ComAjuda chave="os.emergencia">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>O que fazer em emergência (opcional)</RotuloDoCampo>
+              <textarea {...aj.campo}
+                value={emergency}
+                onChange={(e) => setEmergency(e.target.value)}
+                disabled={saving || trazendoTexto}
+                rows={3}
+              />
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="os.cargo">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Cargo de quem assina (opcional)</RotuloDoCampo>
+              <input {...aj.campo}
+                value={responsibleRole}
+                onChange={(e) => setResponsibleRole(e.target.value)}
+                disabled={saving}
+              />
+            </label>
+          )}
+        </ComAjuda>
         {error && (
           <p className="form-error" role="alert">
             {error}

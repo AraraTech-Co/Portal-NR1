@@ -12,6 +12,8 @@ type CommonProps = {
   disabled?: boolean;
   required?: boolean;
   emptyLabel?: string;
+  /** O nome e a descrição do "i" de ajuda (só na escolha de uma pessoa). */
+  campo?: { "aria-labelledby"?: string; "aria-describedby"?: string };
 };
 
 type SingleProps = CommonProps & {
@@ -79,6 +81,7 @@ export function PeoplePicker(props: Props) {
         onChange={props.onChange}
         disabled={props.disabled}
         required={props.required}
+        campo={props.campo}
       />
     );
   }
@@ -87,6 +90,7 @@ export function PeoplePicker(props: Props) {
     <div className="people-picker">
       {error && <p className="form-error">{error}</p>}
       <select
+        {...props.campo}
         value={props.value}
         disabled={props.disabled || loading || members.length === 0}
         required={props.required}
@@ -116,6 +120,7 @@ function MultiPeoplePicker({
   onChange,
   disabled,
   required,
+  campo,
 }: {
   members: OrgMember[];
   loading: boolean;
@@ -125,6 +130,7 @@ function MultiPeoplePicker({
   onChange: (userIds: string[], members: OrgMember[]) => void;
   disabled?: boolean;
   required?: boolean;
+  campo?: CommonProps["campo"];
 }) {
   const selected = new Set(value);
   /* A mesma busca da turma de treinamento. [B3-3-E] */
@@ -167,6 +173,7 @@ function MultiPeoplePicker({
           <div
             className="people-picker-list"
             role="group"
+            {...campo}
             aria-required={required || undefined}
           >
             {filtrados.length === 0 && <p className="form-hint">Ninguém com esse termo.</p>}

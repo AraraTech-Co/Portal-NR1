@@ -4,6 +4,7 @@ import { fetchEthicsList, fetchEthicsMeta, type EthicsListRow } from "@/api/ethi
 import { ListShell } from "@/components/ListShell";
 import { Chip } from "@/components/Chip";
 import { Button } from "@/components/Button";
+import { AjudaSolta } from "@/components/Ajuda";
 import {
   DEADLINE_SITUATION_LABEL,
   deadlineTone,
@@ -257,12 +258,22 @@ export function EthicsPage() {
             <tr>
               <th>Protocolo</th>
               <th>Categoria</th>
-              <th>Gravidade</th>
-              <th>Situação</th>
-              <th>Primeira providência</th>
-              <th>Quem</th>
+              <th aria-label="Gravidade">
+                Gravidade <AjudaSolta chave="comite.gravidade" rotulo="Gravidade" />
+              </th>
+              <th aria-label="Situação">
+                Situação <AjudaSolta chave="comite.situacao" rotulo="Situação" />
+              </th>
+              <th aria-label="Primeira providência">
+                Primeira providência <AjudaSolta chave="comite.primeira_providencia" rotulo="Primeira providência" />
+              </th>
+              <th aria-label="Quem">
+                Quem <AjudaSolta chave="comite.quem" rotulo="Quem" />
+              </th>
               <th>Estabelecimento</th>
-              <th>Mensagens</th>
+              <th aria-label="Mensagens">
+                Mensagens <AjudaSolta chave="comite.mensagens" rotulo="Mensagens" />
+              </th>
               <th>Recebido em</th>
             </tr>
           </thead>

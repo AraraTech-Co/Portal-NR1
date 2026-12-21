@@ -3,7 +3,12 @@ import prisma from "../model/prisma";
 import { Announcement } from "../model/schema/Announcement/Announcement";
 import { actorOrgId, actorUserId } from "../helper/org-scope";
 import { writeAudit } from "../helper/audit";
-import { notifyMany } from "../helper/notify";
+import {
+  criarAvisoNaTransacao,
+  depoisDeCriarAviso,
+  depoisDeRetirarAviso,
+  retirarAvisoNaTransacao,
+} from "../helper/announcement-create";
 import { canManageModule } from "../helper/module-access";
 import {
   announcementAudience,
@@ -305,57 +310,29 @@ class AnnouncementController {
         }
       }
 
-      const announcement = await new Announcement().create.new({
+      /*
+        O aviso e as unidades numa transação, pelo mesmo código da escala
+        publicada; depois do commit, a auditoria e quem é do público fica
+        sabendo sem precisar procurar — e só quem é do público: nem o fiscal,
+        nem quem foi desligado, nem as outras unidades. [S3-G] [S4-G] [CB-33] [F2-2]
+      */
+      const novo = {
         organizationId: orgId,
+        userId,
         kind: resolvedKind,
         title: title.trim(),
         body: body.trim(),
         happensAt: happens_at ? new Date(happens_at) : null,
         expiresAt: expires_at ? new Date(expires_at) : null,
-        publishedById: userId,
-      });
-
-      if (pedidas.length > 0) {
-        await prisma.announcementEstablishment.createMany({
-          data: pedidas.map((establishmentId) => ({
-            announcementId: announcement.id,
-            establishmentId,
-          })),
-        });
-      }
-
-      await writeAudit({
-        organizationId: orgId,
-        actorId: userId,
-        action: "announcement.create",
-        entityType: "Announcement",
-        entityId: announcement.id,
-        after: { kind: announcement.kind, establishmentIds: pedidas },
-      });
-
-      /*
-        Quem é do público fica sabendo sem precisar procurar [S3-G] [S4-G] —
-        e só quem é do público: nem o fiscal, nem quem foi desligado, nem as
-        outras unidades. [CB-33]
-      */
-      const publico = await announcementAudience(orgId, pedidas);
-      await notifyMany(
-        publico.filter((id) => id !== userId),
-        {
-          organizationId: orgId,
-          kind: "ANNOUNCEMENT_PUBLISHED",
-          title: announcement.title,
-          body: "Novo aviso no mural.",
-          link: `/mural?open=${announcement.id}`,
-          entityType: "Announcement",
-          entityId: announcement.id,
-        },
-      );
+        establishmentIds: pedidas,
+      };
+      const announcement = await prisma.$transaction((tx) => criarAvisoNaTransacao(tx, novo));
+      const notified = await depoisDeCriarAviso(announcement, novo);
 
       res.status(201).json({
         announcement: { ...announcement, establishmentIds: pedidas },
         /** Quantas pessoas receberam, para a tela dizer na hora. [CB-33] */
-        notified: publico.filter((id) => id !== userId).length,
+        notified,
       });
     } catch (err) {
       fail(res, err);
@@ -503,39 +480,16 @@ class AnnouncementController {
         return;
       }
 
-      const announcement = await prisma.$transaction(async (tx) => {
-        const row = await tx.announcement.update({
-          where: { id: atual.id },
-          data: {
-            withdrawnAt: new Date(),
-            withdrawnById: userId,
-            withdrawalReason: motivo.trim(),
-          },
-        });
-        /*
-          O sino deixa de apontar para um aviso que saiu do mural: quem
-          clicasse no aviso não encontraria nada. Mesmo motivo de deixar de
-          avisar sobre módulo fechado. [S3-I]
-        */
-        await tx.notification.updateMany({
-          where: {
-            entityType: "Announcement",
-            entityId: row.id,
-            readAt: null,
-          },
-          data: { readAt: new Date() },
-        });
-        return row;
-      });
-
-      await writeAudit({
-        organizationId: orgId,
-        actorId: userId,
-        action: "announcement.withdraw",
-        entityType: "Announcement",
-        entityId: announcement.id,
-        after: { reason: announcement.withdrawalReason },
-      });
+      /*
+        O sino deixa de apontar para um aviso que saiu do mural: quem
+        clicasse no aviso não encontraria nada. Mesmo motivo de deixar de
+        avisar sobre módulo fechado. Mesmo código da escala que volta a
+        rascunho. [S3-I] [F2-2]
+      */
+      const announcement = await prisma.$transaction((tx) =>
+        retirarAvisoNaTransacao(tx, atual.id, userId, motivo.trim()),
+      );
+      await depoisDeRetirarAviso(announcement, orgId, userId);
 
       res.json({ announcement });
     } catch (err) {

@@ -55,6 +55,21 @@ import { TrainingPage } from "@/pages/TrainingPage";
 import { CertificatePage } from "@/pages/CertificatePage";
 import { PublicEthicsHomePage } from "@/pages/PublicEthicsHomePage";
 import { PublicEthicsPage } from "@/pages/PublicEthicsPage";
+import { CustoFuncionarioPage } from "@/pages/CustoFuncionarioPage";
+import { DesligamentoPage } from "@/pages/DesligamentoPage";
+import { ChecklistDeDesligamentoPage } from "@/pages/ChecklistDeDesligamentoPage";
+import { EscalasPage } from "@/pages/EscalasPage";
+import { EscalaPage } from "@/pages/EscalaPage";
+import { EscalaImpressaoPage } from "@/pages/EscalaImpressaoPage";
+import { EscalaVersaoPage } from "@/pages/EscalaVersaoPage";
+import { ContratosPage } from "@/pages/ContratosPage";
+import { ContratoModeloPage } from "@/pages/ContratoModeloPage";
+import { ContratoGerarPage } from "@/pages/ContratoGerarPage";
+import { ContratoImpressaoPage } from "@/pages/ContratoImpressaoPage";
+import { RegimentoAssistentePage } from "@/pages/RegimentoAssistentePage";
+import { TrilhaPage } from "@/pages/TrilhaPage";
+import { EscalasConfiguracaoPage } from "@/pages/EscalasConfiguracaoPage";
+import { EscalasPainelPage } from "@/pages/EscalasPainelPage";
 import { TrainingsPage } from "@/pages/TrainingsPage";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
@@ -167,6 +182,21 @@ function AppRoutes() {
               <Route path="ativacao" element={<ActivationPanelPage />} />
               <Route path="historico-sem-unidade" element={<HistoricoSemUnidadePage />} />
               <Route path="configuracoes" element={<SettingsPage />} />
+              <Route path="custo-funcionario" element={<CustoFuncionarioPage />} />
+              <Route path="desligamento" element={<DesligamentoPage />} />
+              <Route path="desligamento/:id" element={<ChecklistDeDesligamentoPage />} />
+              <Route path="escalas" element={<EscalasPage />} />
+              <Route path="escalas/configuracao" element={<EscalasConfiguracaoPage />} />
+              <Route path="escalas/painel" element={<EscalasPainelPage />} />
+              <Route path="escalas/:id" element={<EscalaPage />} />
+              <Route path="escalas/:id/imprimir" element={<EscalaImpressaoPage />} />
+              <Route path="escalas/:id/versoes/:numero" element={<EscalaVersaoPage />} />
+              <Route path="contratos" element={<ContratosPage />} />
+              <Route path="contratos/regimento/novo" element={<RegimentoAssistentePage />} />
+              <Route path="contratos/modelos/:id" element={<ContratoModeloPage />} />
+              <Route path="contratos/modelos/:id/gerar" element={<ContratoGerarPage />} />
+              <Route path="contratos/documentos/:id/imprimir" element={<ContratoImpressaoPage />} />
+              <Route path="trilha" element={<TrilhaPage />} />
             </Route>
           </Route>
         </Route>

@@ -16,6 +16,7 @@ import { LoadingState } from "@/components/LoadingState";
 import { PageHeader } from "@/components/PageHeader";
 import "@/components/form.css";
 import "./inspection.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function formatDateTime(value: string): string {
   const d = new Date(value);
@@ -283,20 +284,24 @@ export function InspectionPage() {
       </section>
 
       {data.establishments.length > 1 && (
-        <label className="form-field insp-filter">
-          Estabelecimento
-          <select
-            value={establishmentId}
-            onChange={(e) => setEstablishmentId(e.target.value)}
-          >
-            <option value="">Todos</option>
-            {data.establishments.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <ComAjuda chave="fiscalizacao.estabelecimento">
+          {(aj) => (
+            <label className="form-field insp-filter">
+              <RotuloDoCampo ajuda={aj}>Estabelecimento</RotuloDoCampo>
+              <select {...aj.campo}
+                value={establishmentId}
+                onChange={(e) => setEstablishmentId(e.target.value)}
+              >
+                <option value="">Todos</option>
+                {data.establishments.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </ComAjuda>
       )}
 
       {error && (

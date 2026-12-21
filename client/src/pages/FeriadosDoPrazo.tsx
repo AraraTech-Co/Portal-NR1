@@ -7,6 +7,7 @@ import {
   type Feriado,
   type FilialDosFeriados,
 } from "@/api/feriados";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { formatDay } from "@/lib/labels";
 
@@ -72,7 +73,7 @@ export function FeriadosDoPrazo() {
       <h2>Feriados do prazo da denúncia</h2>
       <p className="muted">
         O prazo da primeira providência conta dias úteis. Os feriados nacionais já contam. Inclua aqui os da
-        empresa e os de cada filial (estaduais e municipais). Denúncia já aberta não muda de prazo.
+        empresa e os de cada filial (estaduais e municipais).
       </p>
 
       {erro && (
@@ -82,30 +83,43 @@ export function FeriadosDoPrazo() {
       )}
 
       <form className="form-grid cols-2" onSubmit={incluir}>
-        <label className="form-field">
-          Data
-          <input type="date" value={data} onChange={(e) => setData(e.target.value)} required />
-        </label>
+        <ComAjuda chave="feriado.data">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Data</RotuloDoCampo>
+              <input {...aj.campo} type="date" value={data} onChange={(e) => setData(e.target.value)} required />
+            </label>
+          )}
+        </ComAjuda>
         <label className="form-field">
           Nome
           <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Aniversário da cidade" required />
         </label>
-        <label className="form-field">
-          Onde vale
-          <select value={onde} onChange={(e) => setOnde(e.target.value)}>
-            <option value="">Toda a empresa</option>
-            {filiais.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="form-field">
-          <span>
-            <input type="checkbox" checked={repete} onChange={(e) => setRepete(e.target.checked)} /> Repete todo ano
-          </span>
-        </label>
+        <ComAjuda chave="feriado.onde_vale">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Onde vale</RotuloDoCampo>
+              <select {...aj.campo} value={onde} onChange={(e) => setOnde(e.target.value)}>
+                <option value="">Toda a empresa</option>
+                {filiais.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="feriado.repete">
+          {(aj) => (
+            <label className="form-field">
+              <span>
+                <input {...aj.campo} type="checkbox" checked={repete} onChange={(e) => setRepete(e.target.checked)} />{" "}
+                <RotuloDoCampo ajuda={aj}>Repete todo ano</RotuloDoCampo>
+              </span>
+            </label>
+          )}
+        </ComAjuda>
         <div className="form-actions">
           <Button type="submit" disabled={busy}>
             {busy ? "Salvando…" : "Incluir feriado"}
@@ -120,7 +134,9 @@ export function FeriadosDoPrazo() {
               <tr>
                 <th>Data</th>
                 <th>Feriado</th>
-                <th>Onde vale</th>
+                <th aria-label="Onde vale">
+                  Onde vale <AjudaSolta chave="feriado.onde_vale" rotulo="Onde vale" />
+                </th>
                 <th>
                   <span className="sr-only">Ações</span>
                 </th>
@@ -154,7 +170,10 @@ export function FeriadosDoPrazo() {
 
       {filiais.length > 0 && (
         <>
-          <h3>Sexta-feira Santa e Corpus Christi, por filial</h3>
+          <h3 aria-label="Sexta-feira Santa e Corpus Christi, por filial">
+            Sexta-feira Santa e Corpus Christi, por filial{" "}
+            <AjudaSolta chave="feriado.moveis" rotulo="Sexta-feira Santa e Corpus Christi, por filial" />
+          </h3>
           <p className="muted">
             Dependem de lei municipal. A Sexta-feira Santa começa ligada, e o Corpus Christi, desligado.
           </p>

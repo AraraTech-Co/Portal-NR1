@@ -20,6 +20,7 @@ import { useModuleAccess } from "@/lib/module-access";
 import "@/components/data-table.css";
 import "@/components/form.css";
 import "./contractors.css";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function hojeIso(): string {
   return new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
@@ -170,19 +171,23 @@ export function ContractorsPage() {
               </label>
             </div>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Relação
-                <select
-                  value={form.relation}
-                  onChange={(e) => setForm({ ...form, relation: e.target.value })}
-                >
-                  {Object.entries(CONTRACTOR_RELATION_LABEL).map(([v, r]) => (
-                    <option key={v} value={v}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ComAjuda chave="terceiro.relacao">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Relação</RotuloDoCampo>
+                    <select {...aj.campo}
+                      value={form.relation}
+                      onChange={(e) => setForm({ ...form, relation: e.target.value })}
+                    >
+                      {Object.entries(CONTRACTOR_RELATION_LABEL).map(([v, r]) => (
+                        <option key={v} value={v}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </ComAjuda>
               <label className="form-field">
                 Onde trabalha (opcional)
                 <select
@@ -210,20 +215,24 @@ export function ContractorsPage() {
                 placeholder="Ex.: limpeza industrial, manutenção elétrica"
               />
             </label>
-            <label className="form-field">
-              Riscos de interação e como são tratados (opcional)
-              <textarea
-                rows={2}
-                value={form.interaction_measures}
-                onChange={(e) =>
-                  setForm({ ...form, interaction_measures: e.target.value })
-                }
-              />
-              <span className="form-hint">
-                NR-1 1.5.8.4: os riscos que uma empresa cria para a outra são
-                tratados em conjunto, sob coordenação da contratante.
-              </span>
-            </label>
+            <ComAjuda chave="terceiro.riscos_interacao">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Riscos de interação e como são tratados (opcional)</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    rows={2}
+                    value={form.interaction_measures}
+                    onChange={(e) =>
+                      setForm({ ...form, interaction_measures: e.target.value })
+                    }
+                  />
+                  <span className="form-hint">
+                    NR-1 1.5.8.4: os riscos que uma empresa cria para a outra são
+                    tratados em conjunto, sob coordenação da contratante.
+                  </span>
+                </label>
+              )}
+            </ComAjuda>
             <div className="form-actions">
               <Button type="submit" disabled={salvando}>
                 {salvando ? "Salvando…" : "Salvar"}
@@ -259,8 +268,12 @@ export function ContractorsPage() {
                   <th>Empresa</th>
                   <th>Relação</th>
                   <th>Onde</th>
-                  <th>Documentos (1.5.8.1.1)</th>
-                  <th>Riscos informados (1.5.8.2)</th>
+                  <th aria-label="Documentos (1.5.8.1.1)">
+                    Documentos (1.5.8.1.1) <AjudaSolta chave="terceiro.documentos" rotulo="Documentos" />
+                  </th>
+                  <th aria-label="Riscos informados (1.5.8.2)">
+                    Riscos informados (1.5.8.2) <AjudaSolta chave="terceiro.riscos_informados" rotulo="Riscos informados" />
+                  </th>
                   <th aria-label="Ações" />
                 </tr>
               </thead>

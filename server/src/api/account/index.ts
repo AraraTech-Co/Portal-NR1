@@ -8,6 +8,7 @@ import inicio from "./inicio.route";
 import organizacao from "./organizacao.route";
 import historico from "./historico.route";
 import feriados from "./feriados.route";
+import modulosDePlano from "./modulos-de-plano.route";
 
 const router = Router();
 router.use(invites);
@@ -19,5 +20,6 @@ router.use(inicio);
 router.use(organizacao);
 router.use(historico);
 router.use(feriados);
+router.use(modulosDePlano);
 
 export default router;

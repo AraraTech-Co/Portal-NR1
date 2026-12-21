@@ -22,6 +22,7 @@ import {
 } from "@/lib/labels";
 import "./document-view.css";
 import "./service-orders.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 type AckRow = {
   id: string;
@@ -316,15 +317,22 @@ export function ServiceOrderViewPage() {
 
       {/* O que sai no papel além do documento. [B2-4-G] */}
       {acks && acks.length > 0 && (
-        <label className="so-print-option">
-          <input
-            type="checkbox"
-            checked={comComprovantes}
-            onChange={(e) => setComComprovantes(e.target.checked)}
-          />
-          Incluir um comprovante por pessoa para assinar ({acks.length}{" "}
-          {acks.length === 1 ? "folha" : "folhas"})
-        </label>
+        <ComAjuda chave="os.incluir_comprovantes">
+          {(aj) => (
+            <label className="so-print-option">
+              <input
+                type="checkbox"
+                {...aj.campo}
+                checked={comComprovantes}
+                onChange={(e) => setComComprovantes(e.target.checked)}
+              />
+              <RotuloDoCampo ajuda={aj}>
+                Incluir um comprovante por pessoa para assinar ({acks.length}{" "}
+                {acks.length === 1 ? "folha" : "folhas"})
+              </RotuloDoCampo>
+            </label>
+          )}
+        </ComAjuda>
       )}
 
       {!order.is_current && (
@@ -574,6 +582,7 @@ export function ServiceOrderViewPage() {
           <AnexarPapel
             canWrite={podeAnexar}
             label="Comprovante de ciência assinado"
+            ajuda="os.papel_arquivo"
             hint="Opcional: a ciência no portal, com data e hora, já é a prova. Até 20 MB."
             anexos={papeis}
             onSend={async (input) => {

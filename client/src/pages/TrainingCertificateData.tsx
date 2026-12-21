@@ -3,19 +3,32 @@ import {
   updateTrainingCertificateData,
   type DadosDoCertificadoDoTreinamento,
 } from "@/api/trainings";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
+import type { ChaveDeAjuda } from "@/lib/ajuda";
 import "@/components/form.css";
 
 const CAMPOS: Array<{
   chave: keyof DadosDoCertificadoDoTreinamento;
   rotulo: string;
+  /* O "i" do campo: o mesmo texto do cadastro do treinamento. [U3-3] */
+  ajuda: ChaveDeAjuda;
 }> = [
-  { chave: "instructor_name", rotulo: "Quem ministra" },
-  { chave: "instructor_qualification", rotulo: "Qualificação de quem ministra" },
-  { chave: "technical_responsible_name", rotulo: "Responsável técnico" },
+  { chave: "instructor_name", rotulo: "Quem ministra", ajuda: "treinamento.quem_ministra" },
+  {
+    chave: "instructor_qualification",
+    rotulo: "Qualificação de quem ministra",
+    ajuda: "treinamento.quem_ministra_qualificacao",
+  },
+  {
+    chave: "technical_responsible_name",
+    rotulo: "Responsável técnico",
+    ajuda: "treinamento.responsavel_tecnico",
+  },
   {
     chave: "technical_responsible_qualification",
     rotulo: "Qualificação do responsável técnico",
+    ajuda: "treinamento.responsavel_tecnico_qualificacao",
   },
 ];
 
@@ -107,17 +120,22 @@ export function TrainingCertificateData({
             na própria turma, em "Turmas presenciais".
           </p>
           <div className="form-grid cols-2">
-            {CAMPOS.map(({ chave, rotulo }) => (
-              <label key={chave} className="form-field">
-                {rotulo}
-                <input
-                  value={rascunho[chave] ?? ""}
-                  onChange={(e) =>
-                    setRascunho((r) => ({ ...r, [chave]: e.target.value }))
-                  }
-                  disabled={salvando}
-                />
-              </label>
+            {CAMPOS.map(({ chave, rotulo, ajuda }) => (
+              <ComAjuda key={chave} chave={ajuda}>
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>{rotulo}</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      value={rascunho[chave] ?? ""}
+                      onChange={(e) =>
+                        setRascunho((r) => ({ ...r, [chave]: e.target.value }))
+                      }
+                      disabled={salvando}
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             ))}
           </div>
           {erro && (

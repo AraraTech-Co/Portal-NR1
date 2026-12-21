@@ -1,8 +1,10 @@
 import { useAuth } from "@/auth/AuthContext";
+import { AjudaSolta } from "@/components/Ajuda";
 import { Chip } from "@/components/Chip";
 import { PageHeader } from "@/components/PageHeader";
 import { PERMISSION_LABEL } from "@/lib/labels";
 import { OrganizationForm } from "./OrganizationForm";
+import { ModulosContratados } from "./ModulosContratados";
 import "@/components/data-table.css";
 import "./organization.css";
 
@@ -17,6 +19,7 @@ export function SettingsPage() {
       />
 
       <OrganizationForm />
+      {user?.is_master && <ModulosContratados />}
       {user && (
         <section className="form-section">
           <h2>Contexto</h2>
@@ -32,7 +35,9 @@ export function SettingsPage() {
                   <td>{user.account.name}</td>
                 </tr>
                 <tr>
-                  <th>Permissão</th>
+                  <th aria-label="Permissão">
+                    Permissão <AjudaSolta chave="empresa.permissao" rotulo="Permissão" />
+                  </th>
                   <td>
                     <Chip>
                       {PERMISSION_LABEL[user.permission] ?? user.permission}
@@ -53,8 +58,7 @@ export function SettingsPage() {
             </table>
           </div>
           <p className="muted" style={{ marginTop: "1rem" }}>
-            Os módulos visíveis no menu seguem a matriz L / L/E / X do papel
-            efetivo. Cadastros avançados de metodologias entram depois.
+            Cadastros avançados de metodologias entram depois.
           </p>
         </section>
       )}

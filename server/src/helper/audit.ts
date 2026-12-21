@@ -1,5 +1,8 @@
 import prisma from "../model/prisma";
 
+/** Quem grava: o cliente do Prisma ou a transação em curso (a linha de auditoria entra ou sai junto com o resto). */
+type Gravador = Pick<typeof prisma, "auditEvent">;
+
 export async function writeAudit(input: {
   organizationId: string;
   actorId?: string | null;
@@ -9,8 +12,8 @@ export async function writeAudit(input: {
   before?: unknown;
   after?: unknown;
   context?: unknown;
-}) {
-  await prisma.auditEvent.create({
+}, db: Gravador = prisma) {
+  await db.auditEvent.create({
     data: {
       organizationId: input.organizationId,
       actorId: input.actorId ?? null,

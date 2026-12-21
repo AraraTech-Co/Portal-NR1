@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { request } from "@/api/client";
+import { AjudaSolta, ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { NAV_GROUPS } from "@/layout/nav";
@@ -76,8 +77,21 @@ function Acessos({ modules }: { modules: Person["modules"] }) {
     items: g.items.filter((i) => modules[i.moduleId]),
   })).filter((g) => g.items.length > 0);
 
-  if (groups.length === 0) return <p className="muted">Nenhuma tela liberada.</p>;
+  const titulo = (
+    <h3 aria-label="Telas liberadas">
+      Telas liberadas <AjudaSolta chave="acesso.telas" rotulo="Telas liberadas" />
+    </h3>
+  );
+  if (groups.length === 0)
+    return (
+      <>
+        {titulo}
+        <p className="muted">Nenhuma tela liberada.</p>
+      </>
+    );
   return (
+    <>
+    {titulo}
     <div className="people-access-groups">
       {groups.map((g) => (
         <div key={g.title}>
@@ -97,6 +111,7 @@ function Acessos({ modules }: { modules: Person["modules"] }) {
         </div>
       ))}
     </div>
+    </>
   );
 }
 
@@ -270,7 +285,9 @@ export function PessoasEAcessos() {
               <tr>
                 <th>Pessoa</th>
                 <th>Papel</th>
-                <th>Situação</th>
+                <th aria-label="Situação">
+                  Situação <AjudaSolta chave="acesso.situacao" rotulo="Situação" />
+                </th>
                 <th aria-label="Ações" />
               </tr>
             </thead>
@@ -347,15 +364,22 @@ export function PessoasEAcessos() {
                             {temAcoes && (
                               <div className="form-actions people-row-actions">
                                 {p.can_suspend && (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="compact"
-                                    disabled={busyId === p.id}
-                                    onClick={() => void toggleAcesso(p)}
-                                  >
-                                    {p.status === "suspended" ? "Devolver acesso" : "Suspender acesso"}
-                                  </Button>
+                                  <>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="compact"
+                                      disabled={busyId === p.id}
+                                      onClick={() => void toggleAcesso(p)}
+                                    >
+                                      {p.status === "suspended" ? "Devolver acesso" : "Suspender acesso"}
+                                    </Button>
+                                    {/* O "i" fica ao lado do botão, não dentro: dentro, ele entraria no nome do botão. */}
+                                    <AjudaSolta
+                                      chave="acesso.suspender"
+                                      rotulo={p.status === "suspended" ? "Devolver acesso" : "Suspender acesso"}
+                                    />
+                                  </>
                                 )}
                                 {p.can_change_role && (
                                   <Button
@@ -395,29 +419,39 @@ export function PessoasEAcessos() {
                         <td colSpan={4}>
                           <div className="people-panel people-edit">
                             <div className="form-grid cols-2">
-                              <label className="form-field">
-                                Papel na empresa
-                                <select
-                                  value={editing.org_role}
-                                  onChange={(e) => setEditing({ ...editing, org_role: e.target.value })}
-                                >
-                                  {[...new Set([p.org_role, ...assignable.org_roles])].map((r) => (
-                                    <option key={r} value={r}>
-                                      {ORG_ROLE_LABEL[r] ?? r}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
+                              <ComAjuda chave="acesso.papel">
+                                {(aj) => (
+                                  <label className="form-field">
+                                    <RotuloDoCampo ajuda={aj}>Papel na empresa</RotuloDoCampo>
+                                    <select
+                                      {...aj.campo}
+                                      value={editing.org_role}
+                                      onChange={(e) => setEditing({ ...editing, org_role: e.target.value })}
+                                    >
+                                      {[...new Set([p.org_role, ...assignable.org_roles])].map((r) => (
+                                        <option key={r} value={r}>
+                                          {ORG_ROLE_LABEL[r] ?? r}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                )}
+                              </ComAjuda>
                               {editing.org_role === "FISCAL" && (
-                                <label className="form-field">
-                                  Acesso até
-                                  <input
-                                    type="date"
-                                    min={isoInDays(0)}
-                                    value={editing.access_until}
-                                    onChange={(e) => setEditing({ ...editing, access_until: e.target.value })}
-                                  />
-                                </label>
+                                <ComAjuda chave="acesso.fiscal_ate">
+                                  {(aj) => (
+                                    <label className="form-field">
+                                      <RotuloDoCampo ajuda={aj}>Acesso até</RotuloDoCampo>
+                                      <input
+                                        {...aj.campo}
+                                        type="date"
+                                        min={isoInDays(0)}
+                                        value={editing.access_until}
+                                        onChange={(e) => setEditing({ ...editing, access_until: e.target.value })}
+                                      />
+                                    </label>
+                                  )}
+                                </ComAjuda>
                               )}
                             </div>
                             {avisoDoPapel(editing.org_role) && editing.org_role !== p.org_role && (
@@ -425,12 +459,6 @@ export function PessoasEAcessos() {
                                 {avisoDoPapel(editing.org_role)}
                               </p>
                             )}
-                            {/* Dizia que o papel na conta vencia o da empresa.
-                                Agora é um só, e é este. [OB-3] [S1-C] */}
-                            <p className="muted">
-                              Vale na hora, inclusive se a pessoa estiver com o portal aberto. É o
-                              único papel dela: decide o que aparece no menu e o que ela pode fazer.
-                            </p>
                             {editError && (
                               <p className="form-error" role="alert">
                                 {editError}

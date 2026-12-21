@@ -234,3 +234,36 @@
   align-items: center;
   gap: 0.6rem;
 }
+
+/* A revisão da prova (curso da trilha, para quem recebe o gabarito). [F4-3] */
+.tr-revisao {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.tr-revisao h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.tr-revisao-respostas {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 0.75rem;
+  margin: 0.5rem 0 0;
+}
+
+.tr-revisao-respostas dt {
+  color: var(--muted-foreground);
+}
+
+.tr-revisao-respostas dd {
+  margin: 0;
+}
+
+.tr-revisao-explicacao {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--border);
+  background: var(--muted);
+}

@@ -28,6 +28,7 @@ import {
 } from "@/lib/labels";
 import "@/components/form.css";
 import "./control-action.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 function isoInDays(days: number): string {
   return new Date(Date.now() - 3 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
@@ -267,24 +268,24 @@ export function ControlActionPanel({
               </div>
               {corrigindo === c.id && (
                 <div className="ctrl-tipo">
-                  <label className="form-field">
-                    Tipo da medida
-                    <select
-                      value={tipoCorrigido}
-                      onChange={(e) => setTipoCorrigido(e.target.value)}
-                      disabled={salvandoTipo}
-                    >
-                      {Object.entries(CONTROL_TYPE_LABEL).map(([valor, rotulo]) => (
-                        <option key={valor} value={valor}>
-                          {rotulo}
-                        </option>
-                      ))}
-                    </select>
-                    <span className="form-hint">
-                      A correção fica no histórico do risco. A ordem de serviço já
-                      emitida não muda; ela avisa que o inventário mudou.
-                    </span>
-                  </label>
+                  <ComAjuda chave="perigo.medida_tipo">
+                    {(aj) => (
+                      <label className="form-field">
+                        <RotuloDoCampo ajuda={aj}>Tipo da medida</RotuloDoCampo>
+                        <select {...aj.campo}
+                          value={tipoCorrigido}
+                          onChange={(e) => setTipoCorrigido(e.target.value)}
+                          disabled={salvandoTipo}
+                        >
+                          {Object.entries(CONTROL_TYPE_LABEL).map(([valor, rotulo]) => (
+                            <option key={valor} value={valor}>
+                              {rotulo}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </ComAjuda>
                   <div className="form-actions">
                     <Button
                       type="button"
@@ -365,79 +366,100 @@ export function ControlActionPanel({
       {openAction && canWrite && (
         <form className="ctrl-action-form" onSubmit={onAddAction}>
           <h4>Nova ação</h4>
-          <label className="form-field">
-            O que precisa ser feito
-            <input value={title} onChange={(e) => setTitle(e.target.value)} required />
-          </label>
+          <ComAjuda chave="acao.o_que_sera_feito">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>O que precisa ser feito</RotuloDoCampo>
+                <input {...aj.campo} value={title} onChange={(e) => setTitle(e.target.value)} required />
+              </label>
+            )}
+          </ComAjuda>
           <div className="form-grid cols-2">
-            <label className="form-field">
-              Responsável
-              <PeoplePicker value={assignee} onChange={(id) => setAssignee(id)} required />
-            </label>
-            <label className="form-field">
-              Prazo
-              <input
-                type="date"
-                value={dueDate}
-                /* Data no passado é erro de digitação, não escolha. [CB-21] */
-                min={hojeIso()}
-                onChange={(e) => setDueDate(e.target.value)}
-                required
-              />
-              <span className="form-hint">
-                {riskLevel
-                  ? `${RISK_LEVEL_LABEL[riskLevel] ?? riskLevel}${
-                      avaliado?.validada ? "" : ", aguardando validação"
-                    } → ${
-                      ACTION_PRIORITY_LABEL[sugestaoDoNivel(riskLevel).prioridade] ??
-                      sugestaoDoNivel(riskLevel).prioridade
-                    } → até ${sugestaoDoNivel(riskLevel).dias} dias.`
-                  : "Risco ainda sem avaliação: o prazo é livre — só não pode ser uma data que já passou."}
-              </span>
-            </label>
-            <label className="form-field">
-              Prioridade
-              <select
-                value={priority}
-                onChange={(e) => {
-                  setPriority(e.target.value);
-                  setDueDate(isoInDays(DAYS_BY_PRIORITY[e.target.value] ?? 90));
-                  setJustificativa("");
-                }}
-              >
-                {Object.entries(ACTION_PRIORITY_LABEL).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              {riskLevel && (
-                <span className="form-hint">Sugerida pelo nível do risco; mude se precisar.</span>
+            <ComAjuda chave="acao.responsavel">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Responsável</RotuloDoCampo>
+                  <PeoplePicker campo={aj.campo} value={assignee} onChange={(id) => setAssignee(id)} required />
+                </label>
               )}
-            </label>
-            <label className="form-field">
-              {CRITERIO_LABEL}
-              <input
-                value={criteria}
-                onChange={(e) => setCriteria(e.target.value)}
-                placeholder="Ex.: nova medição abaixo de 80 dB"
-                required
-              />
-              <span className="form-hint">{CRITERIO_HINT}</span>
-            </label>
+            </ComAjuda>
+            <ComAjuda chave="perigo.acao_prazo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Prazo</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="date"
+                    value={dueDate}
+                    /* Data no passado é erro de digitação, não escolha. [CB-21] */
+                    min={hojeIso()}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    required
+                  />
+                  <span className="form-hint">
+                    {riskLevel
+                      ? `${RISK_LEVEL_LABEL[riskLevel] ?? riskLevel}${
+                          avaliado?.validada ? "" : ", aguardando validação"
+                        } → ${
+                          ACTION_PRIORITY_LABEL[sugestaoDoNivel(riskLevel).prioridade] ??
+                          sugestaoDoNivel(riskLevel).prioridade
+                        } → até ${sugestaoDoNivel(riskLevel).dias} dias.`
+                      : "Risco ainda sem avaliação: o prazo é livre — só não pode ser uma data que já passou."}
+                  </span>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="acao.prioridade">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Prioridade</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={priority}
+                    onChange={(e) => {
+                      setPriority(e.target.value);
+                      setDueDate(isoInDays(DAYS_BY_PRIORITY[e.target.value] ?? 90));
+                      setJustificativa("");
+                    }}
+                  >
+                    {Object.entries(ACTION_PRIORITY_LABEL).map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="acao.criterio">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>{CRITERIO_LABEL}</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={criteria}
+                    onChange={(e) => setCriteria(e.target.value)}
+                    placeholder="Ex.: nova medição abaixo de 80 dB"
+                    required
+                  />
+                  <span className="form-hint">{CRITERIO_HINT}</span>
+                </label>
+              )}
+            </ComAjuda>
           </div>
           {/* O prazo do nível virou limite: passar dele exige dizer por quê,
               e o motivo fica junto da ação. [S2-M] */}
           {passouDoLimite && (
-            <label className="form-field">
-              Por que este prazo passa de {limiteDias} dias
-              <input
-                value={justificativa}
-                onChange={(e) => setJustificativa(e.target.value)}
-                placeholder="Ex.: depende da parada de máquina de janeiro"
-                required
-              />
-            </label>
+            <ComAjuda chave="acao.justificativa_prazo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Por que este prazo passa de {limiteDias} dias</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={justificativa}
+                    onChange={(e) => setJustificativa(e.target.value)}
+                    placeholder="Ex.: depende da parada de máquina de janeiro"
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
           )}
           {actionError && (
             <p className="form-error" role="alert">

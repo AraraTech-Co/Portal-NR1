@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/Button";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import { CANAL_BASE } from "@/lib/canal";
 import { EXTERNO } from "@/api/auth";
 import { lembrarFilial, useFiliaisDoLogin } from "@/lib/filial-do-login";
@@ -38,6 +39,8 @@ export function LoginPage() {
   */
   const { filiais, carregando, escolhida, setEscolhida } = useFiliaisDoLogin(true);
   const externo = escolhida === EXTERNO;
+  // A dica da filial descreve o seletor junto com o texto do "i". [U3-4]
+  const idDicaFilial = useId();
   /* Recado de quem acabou de criar a senha no primeiro acesso. [C1-7] */
   const aviso = (useLocation().state as { aviso?: string } | null)?.aviso ?? null;
 
@@ -213,51 +216,69 @@ export function LoginPage() {
           </p>
         )}
         <form className="login-form" onSubmit={onSubmit}>
-          <label className="login-field">
-            Onde você trabalha
-            <select
-              value={escolhida}
-              onChange={(e) => setEscolhida(e.target.value)}
-              disabled={carregando}
-              required
-            >
-              <option value="" disabled>
-                {carregando ? "Carregando…" : "Escolha a filial"}
-              </option>
-              {filiais.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-              <option value={EXTERNO}>Externo</option>
-            </select>
-            <span className="muted">
-              {externo
-                ? "Externo é para quem não tem ficha numa filial, como a administração central."
-                : "A mesma matrícula pode existir em outra filial: escolha a sua."}
-            </span>
-          </label>
-          <label className="login-field">
-            {/* Dizia "Login ou e-mail", e quem entrou pela planilha precisava
-                decorar um nome.sobrenome que nunca viu. [B2-1-F] */}
-            {externo ? "Login, e-mail ou CPF" : "Matrícula ou CPF"}
-            <input
-              value={loginId}
-              onChange={(e) => setLoginId(e.target.value)}
-              autoComplete="username"
-              required
-            />
-          </label>
-          <label className="login-field">
-            Senha
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
+          <ComAjuda chave="entrada.filial">
+            {(aj) => (
+              <label className="login-field">
+                <RotuloDoCampo ajuda={aj}>Onde você trabalha</RotuloDoCampo>
+                <select
+                  {...aj.campo}
+                  aria-describedby={`${aj.campo["aria-describedby"]} ${idDicaFilial}`}
+                  value={escolhida}
+                  onChange={(e) => setEscolhida(e.target.value)}
+                  disabled={carregando}
+                  required
+                >
+                  <option value="" disabled>
+                    {carregando ? "Carregando…" : "Escolha a filial"}
+                  </option>
+                  {filiais.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                  <option value={EXTERNO}>Externo</option>
+                </select>
+                <span className="muted" id={idDicaFilial}>
+                  {externo
+                    ? "Externo é para quem não tem ficha numa filial, como a administração central."
+                    : "A mesma matrícula pode existir em outra filial: escolha a sua."}
+                </span>
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="entrada.identificador">
+            {(aj) => (
+              <label className="login-field">
+                {/* Dizia "Login ou e-mail", e quem entrou pela planilha precisava
+                    decorar um nome.sobrenome que nunca viu. [B2-1-F] */}
+                <RotuloDoCampo ajuda={aj}>
+                  {externo ? "Login, e-mail ou CPF" : "Matrícula ou CPF"}
+                </RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+            )}
+          </ComAjuda>
+          <ComAjuda chave="entrada.senha">
+            {(aj) => (
+              <label className="login-field">
+                <RotuloDoCampo ajuda={aj}>Senha</RotuloDoCampo>
+                <input
+                  {...aj.campo}
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+            )}
+          </ComAjuda>
           {error && <p className="login-error">{error}</p>}
           <Button type="submit" disabled={loading || booting || !escolhida}>
             {loading ? "Entrando…" : "Entrar"}

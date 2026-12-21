@@ -1,0 +1,846 @@
+/* Gerador de escalas (ferramentas de RH, fase 2): grade do mês por pessoa. [F2] */
+.escala-aviso {
+  border-left: 3px solid var(--sem-warning-fg);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-ok {
+  color: var(--sem-success-fg);
+}
+.escala-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.escala-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+/* Sem texto entre os campos e os botões, eles ficariam colados. [5x2-4C] */
+.dlg .escala-form + .form-actions {
+  margin-top: 1rem;
+}
+.escala-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 0.75rem;
+}
+.escala-campo-curto {
+  max-width: 12rem;
+}
+.escala-campo-medio {
+  max-width: 22rem;
+}
+.escala-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.escala-dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-pessoas {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-pessoas ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.35rem 1rem;
+}
+.escala-pessoas li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.escala-defasagem {
+  width: 4rem;
+}
+.escala-editor {
+  border-top: 1px solid var(--border);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+.escala-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  align-items: center;
+  margin: 0.75rem 0;
+  font-size: 0.85rem;
+}
+.escala-legenda .escala-celula {
+  width: auto;
+  padding: 0.1rem 0.4rem;
+  gap: 0.35rem;
+}
+
+.escala-grade-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.escala-grade {
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.escala-grade th,
+.escala-grade td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.2rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.escala-grade thead th {
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.escala-grade thead th > span {
+  display: block;
+}
+.escala-inicial {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.escala-grade .escala-nome {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+  text-align: left;
+  padding: 0.3rem 0.6rem;
+  min-width: 12rem;
+  border-right: 1px solid var(--border);
+  font-weight: 500;
+}
+.escala-grade .escala-nome .chip {
+  margin-left: 0.35rem;
+}
+.escala-domingo {
+  background: var(--muted);
+}
+.escala-feriado {
+  color: var(--sem-danger-fg);
+}
+.escala-abaixo {
+  background: var(--sem-danger);
+  color: var(--sem-danger-fg);
+  font-weight: 600;
+}
+
+.escala-celula {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 1.9rem;
+  height: 1.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  cursor: default;
+}
+button.escala-celula {
+  cursor: pointer;
+}
+button.escala-celula:hover,
+button.escala-celula:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.escala-selecionada {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.escala-WORK {
+  background: var(--sem-info);
+  color: var(--sem-info-fg);
+  border-color: var(--sem-info-bd);
+}
+.escala-OFF {
+  background: var(--sem-neutral);
+  color: var(--sem-neutral-fg);
+  border-color: var(--sem-neutral-bd);
+}
+.escala-HOLIDAY {
+  background: var(--sem-success);
+  color: var(--sem-success-fg);
+  border-color: var(--sem-success-bd);
+}
+.escala-HOLIDAY_WORKED {
+  background: var(--sem-warning);
+  color: var(--sem-warning-fg);
+  border-color: var(--sem-warning-bd);
+}
+.escala-COMP_OFF {
+  background: var(--sem-success);
+  color: var(--sem-success-fg);
+  border-color: var(--sem-success-bd);
+  border-style: dashed;
+}
+.escala-LEAVE {
+  background: var(--sem-danger);
+  color: var(--sem-danger-fg);
+  border-color: var(--sem-danger-bd);
+}
+.escala-fora {
+  color: var(--muted-foreground);
+}
+.escala-manual {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.1rem;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+.escala-alertas {
+  margin: 0.25rem 0 0.75rem;
+  padding-left: 1.25rem;
+}
+
+/* A publicada: quem publicou e o aviso no mural. [F2-2] */
+.escala-publicacao {
+  border-left: 3px solid var(--sem-success-fg);
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.escala-publicacao p {
+  margin: 0.25rem 0;
+}
+.escala-fixos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+}
+.escala-fixos dt {
+  color: var(--muted-foreground);
+}
+.escala-fixos dd {
+  margin: 0;
+}
+
+/*
+  A impressão da publicada: A4 paisagem, numa folha com nome próprio para não
+  herdar o A4 retrato das outras telas. Preto no branco; as siglas bastam, e
+  as folgas levam um cinza leve para saltar à vista.
+  O cabeçalho da grade se repete em cada folha, com a data da publicação e o
+  aviso de modelo de apoio. [F2-2]
+*/
+.escala-impressao-pagina {
+  page: escala;
+}
+.escala-impressao {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: 0.8rem;
+}
+.escala-impressao th,
+.escala-impressao td {
+  border: 1px solid var(--border);
+  padding: 0.2rem 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.escala-impressao thead th > span {
+  display: block;
+}
+.escala-impressao-col-nome {
+  width: 11rem;
+}
+.escala-impressao .escala-impressao-nome {
+  text-align: left;
+  padding: 0.2rem 0.4rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.escala-impressao tbody td {
+  font-weight: 600;
+}
+.escala-impressao tbody tr {
+  break-inside: avoid;
+}
+.escala-impressao th.escala-impressao-cabeca {
+  text-align: left;
+  padding: 0 0 0.5rem;
+  border: none;
+  border-bottom: 2px solid var(--foreground);
+  font-weight: 400;
+}
+.escala-impressao-cabeca > span {
+  display: inline !important;
+  margin-right: 1.25rem;
+}
+.escala-impressao-titulo {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.escala-impressao-cabeca > small.escala-impressao-apoio {
+  display: block !important;
+  margin-top: 0.2rem;
+  color: var(--muted-foreground);
+}
+.escala-impressao td.escala-impressao-notas {
+  border: none;
+  padding-top: 0.5rem;
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.escala-impressao-notas p {
+  margin: 0.25rem 0;
+}
+
+@media print {
+  @page escala {
+    size: A4 landscape;
+    margin: 9mm 8mm;
+  }
+  .escala-impressao {
+    background: #fff;
+    color: #000;
+    font-size: 7.5pt;
+  }
+  .escala-impressao th,
+  .escala-impressao td {
+    border-color: #999;
+  }
+  .escala-impressao-col-nome {
+    width: 34mm;
+  }
+  .escala-impressao > thead {
+    display: table-header-group;
+  }
+  .escala-impressao :is(.escala-WORK, .escala-HOLIDAY_WORKED, .escala-LEAVE) {
+    background: #fff;
+    color: #000;
+  }
+  .escala-impressao :is(.escala-OFF, .escala-HOLIDAY, .escala-COMP_OFF) {
+    background: #e6e6e6;
+    color: #000;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .escala-impressao .escala-domingo {
+    border-left: 2px solid #000;
+  }
+  .escala-impressao .escala-feriado {
+    color: #000;
+    text-decoration: underline;
+  }
+  .escala-impressao-titulo {
+    font-size: 12pt;
+  }
+  .escala-impressao-cabeca > small.escala-impressao-apoio {
+    color: #333;
+  }
+  .escala-impressao td.escala-impressao-notas {
+    font-size: 7.5pt;
+    color: #000;
+  }
+}
+
+/* Padrões: interruptor na linha, formato em quadradinhos, editor em janela. [U1] */
+.padrao-tabela td {
+  vertical-align: middle;
+}
+.padrao-inativo td:nth-child(-n + 3) {
+  opacity: 0.6;
+}
+.padrao-obs {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+  max-width: 28ch;
+}
+.padrao-acoes {
+  text-align: right;
+}
+.padrao-fita {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.padrao-quadros {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+.escala-celula.padrao-quadro {
+  width: 1.35rem;
+  height: 1.35rem;
+  font-size: 0.7rem;
+}
+.escala-celula.padrao-quadro-dia {
+  width: 2.1rem;
+}
+.padrao-fita-texto,
+
+.padrao-interruptor-celula {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.padrao-interruptor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.padrao-interruptor:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+.padrao-interruptor:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+.padrao-interruptor-trilho {
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.3rem;
+  height: 1.3rem;
+  border-radius: 999px;
+  background: var(--sem-neutral-bd);
+  transition: background 0.15s ease;
+}
+.padrao-interruptor-bola {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s ease;
+}
+.padrao-interruptor[aria-checked="true"] .padrao-interruptor-trilho {
+  background: var(--sem-success-fg);
+}
+.padrao-interruptor[aria-checked="true"] .padrao-interruptor-bola {
+  transform: translateX(1rem);
+}
+.padrao-interruptor-rotulo {
+  min-width: 5.5rem;
+  text-align: left;
+}
+.padrao-interruptor-erro {
+  font-size: 0.78rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .padrao-interruptor-trilho,
+  .padrao-interruptor-bola {
+    transition: none;
+  }
+}
+
+.padrao-modelos {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.6rem;
+}
+.padrao-modelo {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  height: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  cursor: pointer;
+}
+.padrao-modelo:hover {
+  border-color: var(--primary);
+}
+.padrao-modelo-marcado {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.padrao-modelo input {
+  margin-top: 0.2rem;
+}
+.padrao-modelo-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.padrao-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.padrao-bloco {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.75rem 0.75rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.padrao-bloco legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+.padrao-segmentos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  align-self: flex-start;
+}
+.padrao-segmento {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.padrao-segmento + .padrao-segmento {
+  border-left: 1px solid var(--border);
+}
+.padrao-segmento input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.padrao-segmento-ativo {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+.padrao-segmento:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.padrao-dias {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.escala-celula.padrao-dia {
+  width: 3rem;
+  height: 2.2rem;
+}
+.padrao-ciclo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.padrao-ciclo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.padrao-ciclo-quadros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.escala-celula.padrao-quadro-botao {
+  width: 2.2rem;
+  height: 2.2rem;
+}
+.padrao-ciclo-tamanho {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+}
+.padrao-previa {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.padrao-iniciais-titulo {
+  margin: 1.25rem 0 0;
+  font-size: 1rem;
+}
+.padrao-modelo-criado {
+  cursor: default;
+  background: var(--muted);
+}
+.padrao-modelo-criado:hover {
+  border-color: var(--border);
+}
+.padrao-editor .escala-form {
+  align-items: start;
+}
+
+/* Cobertura da loja: a tabela de mínimos e os horários em falta do dia. [5x2-3] */
+.cobertura-cadastro .escala-cabeca,
+.cobertura-cadastro .data-table-wrap {
+  margin-bottom: 0.75rem;
+}
+.cobertura-minimo {
+  width: 4.5rem;
+}
+.cobertura-trechos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.cobertura-trechos li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Respiro entre as linhas que levam o chip do nível. [5x2-3B] */
+.escala-alertas li {
+  margin: 0.2rem 0;
+}
+.escala-bloco {
+  margin-top: 1rem;
+}
+
+/* A conferência antes de publicar e as versões. [5x2-4A] */
+.conferencia-impede {
+  color: var(--destructive);
+}
+.conferencia-grupos {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.5rem 0 1rem;
+}
+.conferencia-grupos summary {
+  cursor: pointer;
+  padding: 0.35rem 0;
+  font-weight: 600;
+}
+.conferencia-grupos .escala-alertas {
+  max-height: 14rem;
+  overflow: auto;
+}
+.dlg-body textarea.conferencia-motivo {
+  min-height: 5rem;
+}
+.conferencia-citada {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--muted);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.escala-versoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.escala-versoes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  padding: 0.35rem 0;
+}
+
+/* Painel das lojas: os filtros juntos à direita e os totais numa linha só. [5x2-5A] */
+.painel-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+.painel-totais {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  list-style: none;
+  margin: 0.75rem 0 1rem;
+  padding: 0;
+  font-weight: 600;
+}
+.painel-tabela .conferencia-citada {
+  margin: 0.25rem 0 0;
+  max-width: 28rem;
+}
+
+/* Semana, quinzena ou mês, filtros e cor do turno. [5x2-5B] */
+.recorte {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+.recorte-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+.recorte-campo {
+  min-width: 9rem;
+  max-width: 16rem;
+}
+.recorte-andar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.recorte-agrupar {
+  padding-bottom: 0.5rem;
+}
+.recorte-aviso {
+  margin: 0 0 0.5rem;
+}
+.doc-toolbar .recorte {
+  flex-basis: 100%;
+  margin: 0.5rem 0 0;
+}
+.escala-de-fora {
+  opacity: 0.55;
+}
+.escala-grade .escala-grupo th {
+  text-align: left;
+  padding: 0.45rem 0.6rem 0.25rem;
+  background: var(--muted);
+  font-weight: 600;
+}
+.escala-impressao th.escala-impressao-grupo {
+  font-weight: 700;
+  background: var(--muted);
+}
+
+/* As 8 cores dos turnos, pela ordem da entrada. O nome do turno sempre vai junto. */
+.turno-cor-0 { --turno: oklch(0.62 0.15 250); }
+.turno-cor-1 { --turno: oklch(0.66 0.15 150); }
+.turno-cor-2 { --turno: oklch(0.72 0.15 75); }
+.turno-cor-3 { --turno: oklch(0.6 0.19 25); }
+.turno-cor-4 { --turno: oklch(0.58 0.17 305); }
+.turno-cor-5 { --turno: oklch(0.66 0.12 195); }
+.turno-cor-6 { --turno: oklch(0.64 0.17 350); }
+.turno-cor-7 { --turno: oklch(0.55 0.08 60); }
+.turno-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.turno-ponto {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--turno, transparent);
+  border: 1px solid var(--turno, var(--border));
+}
+.escala-celula.escala-com-turno {
+  box-shadow: inset 0 -3px 0 var(--turno);
+}
+.escala-impressao .turno-marca {
+  margin-left: 0;
+  font-size: inherit;
+  color: inherit;
+}
+@media print {
+  .turno-ponto {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+@media (max-width: 640px) {
+  .escala-grade .escala-nome {
+    min-width: 7.5rem;
+    max-width: 9.5rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .escala-grade .escala-nome > .muted,
+  .escala-grade .escala-nome .turno-marca {
+    display: flex;
+    margin-left: 0;
+    font-size: 0.75rem;
+  }
+}
+
+/* Horário e almoço do dia na semana e na quinzena; almoço por turma no mês. [5x2-5C] */
+.escala-impressao .escala-impressao-horario {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 400;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.escala-impressao .escala-impressao-almoco {
+  white-space: normal;
+}
+.escala-impressao-almocos ul {
+  margin: 0.15rem 0 0;
+  padding-left: 1rem;
+  columns: 2;
+  column-gap: 2rem;
+}
+.escala-impressao-almocos li {
+  break-inside: avoid;
+  margin: 0.1rem 0;
+}
+@media print {
+  .escala-impressao .escala-impressao-horario {
+    font-size: 6.5pt;
+  }
+}
+@media (max-width: 640px) {
+  .escala-impressao-col-nome {
+    width: 7rem;
+  }
+  .escala-impressao .escala-impressao-horario {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .escala-impressao-almocos ul {
+    columns: 1;
+  }
+}
+
+/* Importar fichas: os totais da conferência, um ao lado do outro. [5x2-6] */
+.escala-importar-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}

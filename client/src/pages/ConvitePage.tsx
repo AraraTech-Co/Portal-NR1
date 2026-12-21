@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { acceptPublicInvite, fetchPublicInvite } from "@/api/invites";
 import { Button } from "@/components/Button";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 import "./login.css";
 import "@/components/form.css";
 import { LoadingState } from "@/components/LoadingState";
@@ -24,6 +25,8 @@ export function ConvitePage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // O mínimo da senha descreve o campo junto com o texto do "i". [U3-4]
+  const idDicaSenha = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -115,27 +118,39 @@ export function ConvitePage() {
                   autoComplete="name"
                 />
               </label>
-              <label className="login-field">
-                {/* O portal não envia nem confirma e-mail, e metade do chão
-                    de fábrica não tem e-mail corporativo. [OB-1] */}
-                E-mail <span className="muted">(se tiver)</span>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="email"
-                />
-              </label>
-              <label className="login-field">
-                CPF
-                <input
-                  value={cpf}
-                  onChange={(e) => setCpf(e.target.value)}
-                  required
-                  inputMode="numeric"
-                  placeholder="000.000.000-00"
-                />
-              </label>
+              <ComAjuda chave="convite.email">
+                {(aj) => (
+                  <label className="login-field">
+                    {/* O portal não envia nem confirma e-mail, e metade do chão
+                        de fábrica não tem e-mail corporativo. [OB-1] */}
+                    <RotuloDoCampo ajuda={aj}>
+                      E-mail <span className="muted">(se tiver)</span>
+                    </RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                    />
+                  </label>
+                )}
+              </ComAjuda>
+              <ComAjuda chave="convite.cpf">
+                {(aj) => (
+                  <label className="login-field">
+                    <RotuloDoCampo ajuda={aj}>CPF</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      value={cpf}
+                      onChange={(e) => setCpf(e.target.value)}
+                      required
+                      inputMode="numeric"
+                      placeholder="000.000.000-00"
+                    />
+                  </label>
+                )}
+              </ComAjuda>
               <label className="login-field">
                 Data de nascimento
                 <input
@@ -146,24 +161,30 @@ export function ConvitePage() {
                   autoComplete="bday"
                 />
               </label>
-              <label className="login-field">
-                Senha
-                <input
-                  type={verSenha ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={8}
-                  autoComplete="new-password"
-                />
-                {/*
-                  O mínimo de 8 só aparecia ao tentar enviar, e não havia
-                  como ver o que foi digitado nem confirmar. [S1-N]
-                */}
-                <span className="login-hint">
-                  Pelo menos 8 caracteres.
-                </span>
-              </label>
+              <ComAjuda chave="convite.senha">
+                {(aj) => (
+                  <label className="login-field">
+                    <RotuloDoCampo ajuda={aj}>Senha</RotuloDoCampo>
+                    <input
+                      {...aj.campo}
+                      aria-describedby={`${aj.campo["aria-describedby"]} ${idDicaSenha}`}
+                      type={verSenha ? "text" : "password"}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                    />
+                    {/*
+                      O mínimo de 8 só aparecia ao tentar enviar, e não havia
+                      como ver o que foi digitado nem confirmar. [S1-N]
+                    */}
+                    <span className="login-hint" id={idDicaSenha}>
+                      Pelo menos 8 caracteres.
+                    </span>
+                  </label>
+                )}
+              </ComAjuda>
               <label className="login-field">
                 Repita a senha
                 <input

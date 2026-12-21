@@ -20,7 +20,10 @@ import {
   podeTriarDenuncia,
 } from "../helper/ethics-access";
 import { ethicsDeadline } from "../helper/ethics-deadline";
+import { moduloContratado } from "../helper/modulo-de-plano";
+import { hojeEmSaoPaulo } from "../helper/vigencia-de-tabela";
 import type { AuthRequest } from "../types/auth";
+import { filtroDePublico } from "../helper/publico-do-treinamento";
 import {
   actionManagerScope,
   actionReadScope,
@@ -31,6 +34,18 @@ import {
   userInScope,
 } from "../helper/unit-scope";
 import { responderFalha } from "../helper/falha";
+
+/**
+ * Módulo de plano no Início: o papel lê E a empresa contratou. Se a leitura
+ * do contrato falhar, o cartão não aparece e o Início não cai. [F0] [F1B]
+ */
+async function contratadoNoInicio(organizationId: string, moduleId: string): Promise<boolean> {
+  try {
+    return await moduloContratado(organizationId, moduleId);
+  } catch {
+    return false;
+  }
+}
 
 function fail(res: Response, err: unknown) {
   responderFalha(res, err);
@@ -473,6 +488,44 @@ class HomeController {
         }
       }
 
+      /*
+        Checklists de desligamento da empresa ainda abertos, só de quem
+        continua desligado. Vencido é item não feito com prazo antes de hoje,
+        no dia de São Paulo, como na tela do checklist. [F1B]
+      */
+      if (pode("ferramenta_desligamento") && (await contratadoNoInicio(orgId, "ferramenta_desligamento"))) {
+        const hoje = hojeEmSaoPaulo(agora);
+        const abertos = await prisma.checklistRun.findMany({
+          where: {
+            organizationId: orgId,
+            type: "DISMISSAL",
+            concludedAt: null,
+            canceledAt: null,
+            profile: { dismissedAt: { not: null } },
+          },
+          select: { items: { where: { done: false, dueDate: { lt: hoje } }, select: { id: true }, take: 1 } },
+        });
+        const comVencido = abertos.filter((r) => r.items.length > 0).length;
+        if (comVencido > 0) {
+          mesa.push({
+            id: "desligamento_vencidos",
+            label: "Checklists de desligamento com prazo vencido",
+            count: comVencido,
+            link: "/desligamento",
+            tone: "warning",
+          });
+        }
+        if (abertos.length > 0) {
+          mesa.push({
+            id: "desligamento_abertos",
+            label: "Checklists de desligamento em aberto",
+            count: abertos.length,
+            link: "/desligamento",
+            tone: "info",
+          });
+        }
+      }
+
       // ---------- a empresa está em dia? ----------
       let conformidade: Card[] | null = null;
       if (pode("documentos_pgr")) {
@@ -668,7 +721,8 @@ class HomeController {
       if (pode("treinamentos")) {
         const certificados = await prisma.trainingEnrollment.findMany({
           where: {
-            training: { organizationId: orgId },
+            /* Quem não vê o curso da gestão não recebe o certificado dele. [F4-1] */
+            training: { organizationId: orgId, ...filtroDePublico(actor.permission) },
             status: "COMPLETED",
             expiresAt: { lte: limite },
             /* Quem cuida conta só as filiais que gere (e o próprio). [C4-17] */

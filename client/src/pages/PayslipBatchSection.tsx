@@ -11,6 +11,7 @@ import { Button } from "@/components/Button";
 import { PAYSLIP_KIND_LABEL, PAYSLIP_KIND_VALUES } from "@/lib/labels";
 import "@/components/form.css";
 import "./payslip-batch.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 const MONTHS = [
   "Janeiro",
@@ -186,55 +187,63 @@ export function PayslipBatchSection({
       </p>
       <form className="form-grid" onSubmit={conferir}>
         {porFilial && (
-          <label className="form-field">
-            Filial
-            <select
-              value={filial}
-              onChange={(e) => {
-                setFilial(e.target.value);
-                limpar();
-              }}
-              disabled={ocupado !== null || filiais.length === 1}
-              required={filialObrigatoria}
-            >
-              {filiais.length !== 1 && (
-                <option value="">
-                  {filialObrigatoria
-                    ? "Escolha a filial da folha"
-                    : "Pelo código da empresa em cada página"}
-                </option>
-              )}
-              {filiais.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-            <span className="form-hint">
-              {filialObrigatoria
-                ? "Falta o código da folha em alguma filial: escolha a filial, e a matrícula é procurada só nas fichas dela. Com o código preenchido em todas, o portal acha a filial sozinho."
-                : "O portal lê o código da empresa impresso em cada página (0682, 0683) e procura a matrícula só nas fichas da filial com esse código. Escolher uma filial confere que todas as páginas são dela."}
-            </span>
-          </label>
+          <ComAjuda chave="holerite.lote_filial">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Filial</RotuloDoCampo>
+                <select {...aj.campo}
+                  value={filial}
+                  onChange={(e) => {
+                    setFilial(e.target.value);
+                    limpar();
+                  }}
+                  disabled={ocupado !== null || filiais.length === 1}
+                  required={filialObrigatoria}
+                >
+                  {filiais.length !== 1 && (
+                    <option value="">
+                      {filialObrigatoria
+                        ? "Escolha a filial da folha"
+                        : "Pelo código da empresa em cada página"}
+                    </option>
+                  )}
+                  {filiais.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+                {filialObrigatoria && (
+                  <span className="form-hint">
+                    Falta o código da folha em alguma filial: escolha a filial, e a matrícula é procurada só nas fichas dela. Com o código preenchido em todas, o portal acha a filial sozinho.
+                  </span>
+                )}
+              </label>
+            )}
+          </ComAjuda>
         )}
         <div className="form-grid cols-2">
-          <label className="form-field">
-            Mês
-            <select
-              value={month}
-              onChange={(e) => {
-                setMonth(e.target.value);
-                limpar();
-              }}
-              disabled={ocupado !== null}
-            >
-              {MONTHS.map((label, i) => (
-                <option key={label} value={String(i + 1)}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ComAjuda chave="holerite.competencia">
+            {(aj) => (
+              <label className="form-field">
+                <RotuloDoCampo ajuda={aj}>Mês</RotuloDoCampo>
+                <select {...aj.campo}
+                  value={month}
+                  onChange={(e) => {
+                    setMonth(e.target.value);
+                    limpar();
+                  }}
+                  disabled={ocupado !== null}
+                >
+                  {MONTHS.map((label, i) => (
+                    <option key={label} value={String(i + 1)}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </ComAjuda>
           <label className="form-field">
             Ano
             <input
@@ -251,36 +260,44 @@ export function PayslipBatchSection({
             />
           </label>
         </div>
-        <label className="form-field">
-          Tipo
-          <select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value);
-              limpar();
-            }}
-            disabled={ocupado !== null}
-          >
-            {PAYSLIP_KIND_VALUES.map((k) => (
-              <option key={k} value={k}>
-                {PAYSLIP_KIND_LABEL[k]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="form-field">
-          Arquivo da folha (PDF)
-          <input
-            type="file"
-            accept="application/pdf"
-            disabled={ocupado !== null}
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              limpar();
-            }}
-            required
-          />
-        </label>
+        <ComAjuda chave="holerite.tipo">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Tipo</RotuloDoCampo>
+              <select {...aj.campo}
+                value={kind}
+                onChange={(e) => {
+                  setKind(e.target.value);
+                  limpar();
+                }}
+                disabled={ocupado !== null}
+              >
+                {PAYSLIP_KIND_VALUES.map((k) => (
+                  <option key={k} value={k}>
+                    {PAYSLIP_KIND_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </ComAjuda>
+        <ComAjuda chave="holerite.lote_arquivo">
+          {(aj) => (
+            <label className="form-field">
+              <RotuloDoCampo ajuda={aj}>Arquivo da folha (PDF)</RotuloDoCampo>
+              <input {...aj.campo}
+                type="file"
+                accept="application/pdf"
+                disabled={ocupado !== null}
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null);
+                  limpar();
+                }}
+                required
+              />
+            </label>
+          )}
+        </ComAjuda>
         {erro && (
           <p className="form-error" role="alert">
             {erro}

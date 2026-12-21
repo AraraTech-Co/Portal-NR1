@@ -30,6 +30,7 @@ import "@/components/data-table.css";
 import "@/components/form.css";
 import "./occurrence-detail.css";
 import { LoadingState } from "@/components/LoadingState";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 
 /** O dia daqui a `days` dias, em Brasília, como AAAA-MM-DD. */
 function isoInDays(days: number): string {
@@ -241,33 +242,45 @@ export function OccurrenceDetailPage() {
               A fiscalização procura a análise escrita: o que gerou o problema e
               o que muda nas medidas de prevenção.
             </p>
-            <label className="form-field">
-              Situações geradoras (atividade, ambiente, organização do trabalho)
-              <textarea
-                value={generatingSituation}
-                onChange={(e) => setGeneratingSituation(e.target.value)}
-                disabled={saving}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Dados organizacionais / epidemiológicos / relatos
-              <textarea
-                value={organizationalData}
-                onChange={(e) => setOrganizationalData(e.target.value)}
-                disabled={saving}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Revisão e aprimoramento das medidas existentes
-              <textarea
-                value={preventionReview}
-                onChange={(e) => setPreventionReview(e.target.value)}
-                disabled={saving}
-                required
-              />
-            </label>
+            <ComAjuda chave="ocorrencia.situacoes_geradoras">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Situações geradoras (atividade, ambiente, organização do trabalho)</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={generatingSituation}
+                    onChange={(e) => setGeneratingSituation(e.target.value)}
+                    disabled={saving}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="ocorrencia.dados_organizacionais">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Dados organizacionais / epidemiológicos / relatos</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={organizationalData}
+                    onChange={(e) => setOrganizationalData(e.target.value)}
+                    disabled={saving}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="ocorrencia.revisao_medidas">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Revisão e aprimoramento das medidas existentes</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={preventionReview}
+                    onChange={(e) => setPreventionReview(e.target.value)}
+                    disabled={saving}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
             {formError && <p className="form-error">{formError}</p>}
             <div className="form-actions">
               <Button type="submit" disabled={saving}>
@@ -395,87 +408,108 @@ export function OccurrenceDetailPage() {
               }
             }}
           >
-            <label className="form-field">
-              O que será feito
-              <input
-                value={tituloDaAcao}
-                onChange={(e) => setTituloDaAcao(e.target.value)}
-                placeholder="Ex.: Instalar proteção com intertravamento"
-                disabled={salvandoAcao}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Responsável
-              <PeoplePicker
-                value={responsavel}
-                onChange={(quem) => setResponsavel(quem)}
-                disabled={salvandoAcao}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Prazo
-              <input
-                type="date"
-                value={prazo}
-                min={isoInDays(0)}
-                onChange={(e) => setPrazo(e.target.value)}
-                disabled={salvandoAcao}
-                required
-              />
-              <span className="form-hint">
-                {avaliado
-                  ? `${RISK_LEVEL_LABEL[avaliado.nivel] ?? avaliado.nivel}${
-                      avaliado.validada ? "" : ", aguardando validação"
-                    } → ${
-                      ACTION_PRIORITY_LABEL[sugestaoDoNivel(avaliado.nivel).prioridade] ??
-                      sugestaoDoNivel(avaliado.nivel).prioridade
-                    } → até ${sugestaoDoNivel(avaliado.nivel).dias} dias.`
-                  : row.risk
-                    ? "Risco ainda sem avaliação: o prazo é livre — só não pode ser uma data que já passou."
-                    : "Ocorrência sem risco do inventário: o prazo é livre — só não pode ser uma data que já passou."}
-              </span>
-            </label>
-            <label className="form-field">
-              Prioridade
-              <select
-                value={prioridade}
-                onChange={(e) => setPrioridade(e.target.value)}
-                disabled={salvandoAcao}
-              >
-                {Object.entries(ACTION_PRIORITY_LABEL).map(([valor, rotulo]) => (
-                  <option key={valor} value={valor}>
-                    {rotulo}
-                  </option>
-                ))}
-              </select>
-              {avaliado && (
-                <span className="form-hint">Sugerida pelo nível do risco; mude se precisar.</span>
+            <ComAjuda chave="acao.o_que_sera_feito">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>O que será feito</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={tituloDaAcao}
+                    onChange={(e) => setTituloDaAcao(e.target.value)}
+                    placeholder="Ex.: Instalar proteção com intertravamento"
+                    disabled={salvandoAcao}
+                    required
+                  />
+                </label>
               )}
-            </label>
+            </ComAjuda>
+            <ComAjuda chave="acao.responsavel">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Responsável</RotuloDoCampo>
+                  <PeoplePicker campo={aj.campo}
+                    value={responsavel}
+                    onChange={(quem) => setResponsavel(quem)}
+                    disabled={salvandoAcao}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="ocorrencia.acao_prazo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Prazo</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="date"
+                    value={prazo}
+                    min={isoInDays(0)}
+                    onChange={(e) => setPrazo(e.target.value)}
+                    disabled={salvandoAcao}
+                    required
+                  />
+                  <span className="form-hint">
+                    {avaliado
+                      ? `${RISK_LEVEL_LABEL[avaliado.nivel] ?? avaliado.nivel}${
+                          avaliado.validada ? "" : ", aguardando validação"
+                        } → ${
+                          ACTION_PRIORITY_LABEL[sugestaoDoNivel(avaliado.nivel).prioridade] ??
+                          sugestaoDoNivel(avaliado.nivel).prioridade
+                        } → até ${sugestaoDoNivel(avaliado.nivel).dias} dias.`
+                      : row.risk
+                        ? "Risco ainda sem avaliação: o prazo é livre — só não pode ser uma data que já passou."
+                        : "Ocorrência sem risco do inventário: o prazo é livre — só não pode ser uma data que já passou."}
+                  </span>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="acao.prioridade">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Prioridade</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={prioridade}
+                    onChange={(e) => setPrioridade(e.target.value)}
+                    disabled={salvandoAcao}
+                  >
+                    {Object.entries(ACTION_PRIORITY_LABEL).map(([valor, rotulo]) => (
+                      <option key={valor} value={valor}>
+                        {rotulo}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
             {passouDoLimite && (
-              <label className="form-field">
-                Por que este prazo passa de {limiteDias} dias
-                <input
-                  value={justificativa}
-                  onChange={(e) => setJustificativa(e.target.value)}
-                  placeholder="Ex.: depende da parada de máquina de janeiro"
-                  disabled={salvandoAcao}
-                  required
-                />
-              </label>
+              <ComAjuda chave="acao.justificativa_prazo">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Por que este prazo passa de {limiteDias} dias</RotuloDoCampo>
+                    <input {...aj.campo}
+                      value={justificativa}
+                      onChange={(e) => setJustificativa(e.target.value)}
+                      placeholder="Ex.: depende da parada de máquina de janeiro"
+                      disabled={salvandoAcao}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
             )}
-            <label className="form-field">
-              {CRITERIO_LABEL}
-              <input
-                value={criterioDaAcao}
-                onChange={(e) => setCriterioDaAcao(e.target.value)}
-                disabled={salvandoAcao}
-                required
-              />
-              <span className="form-hint">{CRITERIO_HINT}</span>
-            </label>
+            <ComAjuda chave="acao.criterio">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>{CRITERIO_LABEL}</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={criterioDaAcao}
+                    onChange={(e) => setCriterioDaAcao(e.target.value)}
+                    disabled={salvandoAcao}
+                    required
+                  />
+                  <span className="form-hint">{CRITERIO_HINT}</span>
+                </label>
+              )}
+            </ComAjuda>
             {erroDaAcao && (
               <p className="form-error" role="alert">
                 {erroDaAcao}

@@ -27,6 +27,7 @@ import { useModuleAccess } from "@/lib/module-access";
 import { Link } from "react-router-dom";
 import "@/components/data-table.css";
 import "@/components/form.css";
+import { ComAjuda, RotuloDoCampo } from "@/components/Ajuda";
 const DRILL_LABEL: Record<DrillStatus, string> = {
   NO_SCHEDULE: "Sem periodicidade",
   NEVER_DONE: "Nunca feito",
@@ -317,24 +318,28 @@ export function EmergenciesPage() {
             abandono do local.
           </p>
           <form className="form-grid" onSubmit={onCreate}>
-            <label className="form-field">
-              Estabelecimento
-              <select
-                value={establishmentId}
-                onChange={(e) => setEstablishmentId(e.target.value)}
-                disabled={saving}
-                required
-              >
-                {/* Sem escolha feita por ninguém: o procedimento é de uma
-                    unidade só, e errar a unidade é errar o documento. [CB-18] */}
-                <option value="">Escolha a unidade…</option>
-                {establishments.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ComAjuda chave="emergencia.estabelecimento">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Estabelecimento</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={establishmentId}
+                    onChange={(e) => setEstablishmentId(e.target.value)}
+                    disabled={saving}
+                    required
+                  >
+                    {/* Sem escolha feita por ninguém: o procedimento é de uma
+                        unidade só, e errar a unidade é errar o documento. [CB-18] */}
+                    <option value="">Escolha a unidade…</option>
+                    {establishments.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </ComAjuda>
             <label className="form-field">
               Cenário
               <input
@@ -345,28 +350,39 @@ export function EmergenciesPage() {
                 required
               />
             </label>
-            <label className="form-field">
-              Meios de primeiros socorros / encaminhamento
-              <textarea
-                value={firstAidMeans}
-                onChange={(e) => setFirstAidMeans(e.target.value)}
-                disabled={saving}
-                required
-              />
-            </label>
+            <ComAjuda chave="emergencia.primeiros_socorros">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Meios de primeiros socorros / encaminhamento</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={firstAidMeans}
+                    onChange={(e) => setFirstAidMeans(e.target.value)}
+                    disabled={saving}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
             <div className="form-field">
-              <span>Responsáveis</span>
-              <PeoplePicker
-                mode="multiple"
-                value={responsibleIds}
-                disabled={saving}
-                required
-                onChange={(ids) => setResponsibleIds(ids)}
-              />
+              <ComAjuda chave="emergencia.responsaveis">
+                {(aj) => (
+                  <>
+                    <span>
+                      <RotuloDoCampo ajuda={aj}>Responsáveis</RotuloDoCampo>
+                    </span>
+                    <PeoplePicker
+                      campo={aj.campo}
+                      mode="multiple"
+                      value={responsibleIds}
+                      disabled={saving}
+                      required
+                      onChange={(ids) => setResponsibleIds(ids)}
+                    />
+                  </>
+                )}
+              </ComAjuda>
               <p className="form-hint">
-                As pessoas da empresa ficam ligadas ao cadastro: se uma delas
-                sair, o plano avisa. Quem é de fora (brigada terceirizada,
-                bombeiros) vai no campo abaixo.
+                Quem é de fora (brigada terceirizada, bombeiros) vai no campo abaixo.
               </p>
               <input
                 value={responsiblesExtra}
@@ -375,23 +391,31 @@ export function EmergenciesPage() {
                 disabled={saving}
               />
             </div>
-            <label className="form-field">
-              Plano de evacuação / abandono
-              <textarea
-                value={evacuationPlan}
-                onChange={(e) => setEvacuationPlan(e.target.value)}
-                disabled={saving}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Medidas para emergências de grande porte (opcional)
-              <textarea
-                value={largeScaleMeasures}
-                onChange={(e) => setLargeScaleMeasures(e.target.value)}
-                disabled={saving}
-              />
-            </label>
+            <ComAjuda chave="emergencia.abandono">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Plano de evacuação / abandono</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={evacuationPlan}
+                    onChange={(e) => setEvacuationPlan(e.target.value)}
+                    disabled={saving}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="emergencia.grande_porte">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Medidas para emergências de grande porte (opcional)</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={largeScaleMeasures}
+                    onChange={(e) => setLargeScaleMeasures(e.target.value)}
+                    disabled={saving}
+                  />
+                </label>
+              )}
+            </ComAjuda>
             {formError && <p className="form-error">{formError}</p>}
             <div className="form-actions">
               <Button type="submit" disabled={saving}>
@@ -594,7 +618,8 @@ export function EmergenciesPage() {
                                     <AnexarPapel
                                       canWrite={canWrite}
                                       label="Ata do simulado assinada"
-                                      hint="Opcional: o registro no portal já é a prova. Até 20 MB."
+                                      hint="Até 20 MB."
+                                      ajuda="emergencia.ata"
                                       anexos={d.evidences ?? []}
                                       onSend={async (input) => {
                                         await addDrillEvidence(aberto.id, d.id, input);
@@ -641,71 +666,91 @@ export function EmergenciesPage() {
             <p className="form-hint">
               <strong>Achado:</strong> {acaoDoAchado.findings}
             </p>
-            <label className="form-field">
-              O que será feito
-              <input
-                value={oQueSeraFeito}
-                onChange={(e) => setOQueSeraFeito(e.target.value)}
-                maxLength={160}
-                placeholder="Ex.: trocar a fechadura da porta lateral"
-                disabled={abrindoAcao}
-                required
-              />
-              <span className="form-hint">
-                Vem com o texto do achado: escreva a providência. É o nome da
-                ação no plano.
-              </span>
-            </label>
-            <label className="form-field">
-              Prioridade
-              <select
-                value={prioridadeDaAcao}
-                onChange={(e) => setPrioridadeDaAcao(e.target.value)}
-                disabled={abrindoAcao}
-                required
-              >
-                <option value="">Escolha</option>
-                {Object.entries(ACTION_PRIORITY_LABEL).map(([valor, rotulo]) => (
-                  <option key={valor} value={valor}>
-                    {rotulo}
-                  </option>
-                ))}
-              </select>
-              <span className="form-hint">
-                Sem risco do inventário ligado, não há nível que sugira a
-                prioridade: escolha pelo achado.
-              </span>
-            </label>
-            <label className="form-field">
-              Responsável
-              <PeoplePicker
-                value={responsavel}
-                onChange={(id) => setResponsavel(id)}
-                disabled={abrindoAcao}
-                required
-              />
-            </label>
-            <label className="form-field">
-              Prazo
-              <input
-                type="date"
-                value={prazoDaAcao}
-                onChange={(e) => setPrazoDaAcao(e.target.value)}
-                disabled={abrindoAcao}
-                required
-              />
-            </label>
-            <label className="form-field">
-              {CRITERIO_LABEL}
-              <input
-                value={criterioDaAcao}
-                onChange={(e) => setCriterioDaAcao(e.target.value)}
-                placeholder="Ex.: a porta lateral abre no próximo simulado"
-                disabled={abrindoAcao}
-                required
-              />
-              <span className="form-hint">{CRITERIO_HINT}</span>
-            </label>
+            <ComAjuda chave="acao.o_que_sera_feito">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>O que será feito</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={oQueSeraFeito}
+                    onChange={(e) => setOQueSeraFeito(e.target.value)}
+                    maxLength={160}
+                    placeholder="Ex.: trocar a fechadura da porta lateral"
+                    disabled={abrindoAcao}
+                    required
+                  />
+                  <span className="form-hint">
+                    Vem com o texto do achado: escreva a providência. É o nome da
+                    ação no plano.
+                  </span>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="acao.prioridade">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Prioridade</RotuloDoCampo>
+                  <select {...aj.campo}
+                    value={prioridadeDaAcao}
+                    onChange={(e) => setPrioridadeDaAcao(e.target.value)}
+                    disabled={abrindoAcao}
+                    required
+                  >
+                    <option value="">Escolha</option>
+                    {Object.entries(ACTION_PRIORITY_LABEL).map(([valor, rotulo]) => (
+                      <option key={valor} value={valor}>
+                        {rotulo}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="form-hint">
+                    Sem risco do inventário ligado, não há nível que sugira a
+                    prioridade: escolha pelo achado.
+                  </span>
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="acao.responsavel">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Responsável</RotuloDoCampo>
+                  <PeoplePicker campo={aj.campo}
+                    value={responsavel}
+                    onChange={(id) => setResponsavel(id)}
+                    disabled={abrindoAcao}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="emergencia.acao_prazo">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Prazo</RotuloDoCampo>
+                  <input {...aj.campo}
+                    type="date"
+                    value={prazoDaAcao}
+                    onChange={(e) => setPrazoDaAcao(e.target.value)}
+                    disabled={abrindoAcao}
+                    required
+                  />
+                </label>
+              )}
+            </ComAjuda>
+            <ComAjuda chave="acao.criterio">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>{CRITERIO_LABEL}</RotuloDoCampo>
+                  <input {...aj.campo}
+                    value={criterioDaAcao}
+                    onChange={(e) => setCriterioDaAcao(e.target.value)}
+                    placeholder="Ex.: a porta lateral abre no próximo simulado"
+                    disabled={abrindoAcao}
+                    required
+                  />
+                  <span className="form-hint">{CRITERIO_HINT}</span>
+                </label>
+              )}
+            </ComAjuda>
             {erroDaAcao && (
               <p className="form-error" role="alert">
                 {erroDaAcao}
@@ -739,16 +784,20 @@ export function EmergenciesPage() {
           </p>
           <form className="form-grid" onSubmit={onDrill}>
             <div className="form-grid cols-2">
-              <label className="form-field">
-                Quando foi feito
-                <input
-                  type="datetime-local"
-                  value={performedAt}
-                  onChange={(e) => setPerformedAt(e.target.value)}
-                  disabled={drillSaving}
-                  required
-                />
-              </label>
+              <ComAjuda chave="emergencia.simulado_data">
+                {(aj) => (
+                  <label className="form-field">
+                    <RotuloDoCampo ajuda={aj}>Quando foi feito</RotuloDoCampo>
+                    <input {...aj.campo}
+                      type="datetime-local"
+                      value={performedAt}
+                      onChange={(e) => setPerformedAt(e.target.value)}
+                      disabled={drillSaving}
+                      required
+                    />
+                  </label>
+                )}
+              </ComAjuda>
               <label className="form-field">
                 Participantes (opcional)
                 <input
@@ -760,14 +809,18 @@ export function EmergenciesPage() {
                 />
               </label>
             </div>
-            <label className="form-field">
-              Achados / melhorias (opcional)
-              <textarea
-                value={findings}
-                onChange={(e) => setFindings(e.target.value)}
-                disabled={drillSaving}
-              />
-            </label>
+            <ComAjuda chave="emergencia.achados">
+              {(aj) => (
+                <label className="form-field">
+                  <RotuloDoCampo ajuda={aj}>Achados / melhorias (opcional)</RotuloDoCampo>
+                  <textarea {...aj.campo}
+                    value={findings}
+                    onChange={(e) => setFindings(e.target.value)}
+                    disabled={drillSaving}
+                  />
+                </label>
+              )}
+            </ComAjuda>
             {drillError && <p className="form-error">{drillError}</p>}
             <div className="form-actions">
               <Button type="submit" disabled={drillSaving}>

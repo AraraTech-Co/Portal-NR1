@@ -1,4 +1,6 @@
 .data-table-wrap {
+  /* Segura o texto só de leitor de tela dentro da rolagem da tabela. */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
