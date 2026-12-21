@@ -106,8 +106,8 @@ export async function jornadaDa(organizationId: string, db: Db = prisma): Promis
 
 /**
  * Os membros da escala com os dias de começo e de desligamento atuais. O
- * começo é o mais tarde entre a admissão da ficha e a entrada na escala.
- * [E4] [5x2-3] [5x2-4C]
+ * começo é o mais tarde entre a admissão da ficha e a entrada na escala; a
+ * saída é o primeiro dia fora dela. [E4] [5x2-3] [5x2-4C]
  */
 export async function membrosDa(tx: Db, scheduleId: string, organizationId: string) {
   const membros = await tx.scheduleMember.findMany({
@@ -117,6 +117,7 @@ export async function membrosDa(tx: Db, scheduleId: string, organizationId: stri
       profileId: true,
       cycleOffset: true,
       startsOn: true,
+      leavesOn: true,
       profile: {
         select: {
           userId: true,
@@ -138,6 +139,7 @@ export async function membrosDa(tx: Db, scheduleId: string, organizationId: stri
     defasagem: m.cycleOffset,
     admitidoEm: maisTarde(m.profile.admittedAt ? diaDoDesligamento(m.profile.admittedAt) : null, m.startsOn),
     desligadoEm: m.profile.dismissedAt ? diaDoDesligamento(m.profile.dismissedAt) : null,
+    saiEm: m.leavesOn,
   }));
 }
 

@@ -25,6 +25,7 @@ export const QUEM_ABRE: Record<string, string[]> = {
   "patch /escalas/:id/celulas": MONTAM,
   "post /escalas/:id/pessoas": MONTAM,
   "delete /escalas/:id/pessoas/:pessoa": MONTAM,
+  "put /escalas/:id/pessoas/:pessoa/saida": MONTAM,
   "delete /escalas/:id": MONTAM,
   "get /escalas/:id/conferencia": MONTAM,
   "post /escalas/:id/enviar": MONTAM,
