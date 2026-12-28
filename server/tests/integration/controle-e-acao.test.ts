@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * Medida de controle e ação do plano. A ação tem dono e prazo, como a NR-1
@@ -11,7 +12,7 @@ import { createApp } from "../../src/app";
  */
 const SENHA = "teste1234";
 const SUFIXO = Date.now().toString(36);
-const PRAZO = "2026-12-20";
+const PRAZO = prazoDaqui();
 
 async function entrar(app: Express, login: string) {
   const res = await request(app).post("/api/auth").send({ login, password: SENHA });

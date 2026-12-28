@@ -7,6 +7,7 @@ import {
   assertSize,
   MAX_EVIDENCE_BYTES,
 } from "../../src/helper/uploads";
+import { prazoDaqui } from "../helpers/prazo";
 
 const RISK_ID = "00000000-0000-4000-8000-000000000015";
 
@@ -19,7 +20,7 @@ async function login(app: Express, loginId: string) {
 }
 
 /** Ação exige dono e prazo (NR-1 1.5.5.2). [S2-M] */
-const PRAZO = "2026-12-31";
+const PRAZO = prazoDaqui();
 
 describe("uploads helpers", () => {
   it("allows only safe mime types", () => {

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * Quem valida a ação vê a prova antes de decidir. [S3-L]
@@ -50,7 +51,7 @@ beforeAll(async () => {
       title: "Instalar corrimão na escada",
       priority: "HIGH",
       assignee_id: sst.user.id,
-      due_date: "2026-12-31",
+      due_date: prazoDaqui(),
     });
   expect(action.status).toBe(201);
   actionId = action.body.action.id;

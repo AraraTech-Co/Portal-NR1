@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * O painel de início responde, pelo papel de quem abre: o que é meu [S1-F],
@@ -109,7 +110,7 @@ describe("o que está na minha mesa [S5-A]", () => {
         title: `Trocar o piso ${SUFIXO}`,
         assignee_id: supervisor.user.id,
         // Prazo no passado é recusado na abertura. [CB-21]
-        due_date: "2027-01-10",
+        due_date: prazoDaqui(),
         priority: "HIGH",
       });
     expect(criada.status).toBe(201);
