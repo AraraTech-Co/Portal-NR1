@@ -294,3 +294,80 @@ describe("13º salário com a competência 13/AAAA", () => {
     expect(extractThirteenthYears("ref 13/20260")).toEqual([]);
   });
 });
+
+/**
+ * A planilha da folha corta nome comprido no fim, e o cadastro fica cortado.
+ * Pessoa FICTÍCIA, com nome comprido como os que a planilha corta.
+ */
+const NOME_LONGO = HOLERITE.replace("MARIA SOUZA LIMA", "MARIA APARECIDA SOUZA LIMA DE OLIVEIRA");
+
+describe("nome do cadastro cortado no fim pela planilha", () => {
+  const comNome = (name: string) => esperado({ name });
+
+  it("a última palavra cortada passa, com aviso", () => {
+    const check = checkPayslip(NOME_LONGO, comNome("MARIA APARECIDA SOUZA LIMA DE OLIVEI"));
+    expect(check.blockers).toEqual([]);
+    expect(check.ok).toBe(true);
+    expect(check.warnings).toEqual([
+      "O nome do cadastro está cortado no fim (MARIA APARECIDA SOUZA LIMA DE OLIVEI); o documento traz MARIA APARECIDA SOUZA LIMA DE OLIVEIRA.",
+    ]);
+  });
+
+  it("vale com acento e caixa diferentes", () => {
+    expect(checkPayslip(NOME_LONGO, comNome("Maria Aparecida Souza Lima de Olivé")).ok).toBe(true);
+  });
+
+  it("cortado em duas letras também passa", () => {
+    expect(checkPayslip(NOME_LONGO, comNome("MARIA APARECIDA SOUZA LIMA DE OL")).ok).toBe(true);
+  });
+
+  it("espaço duplo ou ponto no cadastro não atrapalham", () => {
+    expect(checkPayslip(NOME_LONGO, comNome("MARIA  APARECIDA SOUZA LIMA DE OLIVEI.")).ok).toBe(true);
+  });
+
+  it("cadastro com as primeiras palavras inteiras não leva aviso de corte", () => {
+    const check = checkPayslip(NOME_LONGO, comNome("MARIA APARECIDA SOUZA"));
+    expect(check.ok).toBe(true);
+    expect(check.warnings).toEqual([]);
+  });
+
+  it("nome inteiro não leva aviso", () => {
+    const check = checkPayslip(NOME_LONGO, comNome("MARIA APARECIDA SOUZA LIMA DE OLIVEIRA"));
+    expect(check.ok).toBe(true);
+    expect(check.warnings).toEqual([]);
+  });
+
+  it("última palavra que não é o começo da do documento continua travando", () => {
+    const check = checkPayslip(NOME_LONGO, comNome("MARIA APARECIDA SOUZA LIMA DE OLIVA"));
+    expect(check.ok).toBe(false);
+    expect(podeJustificar(check)).toBe(false);
+    expect(check.fatalBlockers.join(" ")).toContain("nome do documento");
+  });
+
+  it("palavra do meio diferente trava, mesmo com o fim cortado", () => {
+    const check = checkPayslip(NOME_LONGO, comNome("MARIA APARECIDA SANTOS LIMA DE OLIVEI"));
+    expect(check.ok).toBe(false);
+    expect(podeJustificar(check)).toBe(false);
+  });
+
+  it("cortado é o começo do nome do documento, não um pedaço do meio", () => {
+    /* Todas as palavras existem no documento, mas a ordem não é a do começo. */
+    expect(checkPayslip(NOME_LONGO, comNome("SOUZA LIMA DE OLIVEI")).ok).toBe(false);
+    expect(checkPayslip(NOME_LONGO, comNome("MARIA SOUZA LIMA DE OLIVEI")).ok).toBe(false);
+  });
+
+  it("só a última palavra pode estar cortada", () => {
+    expect(checkPayslip(NOME_LONGO, comNome("MARIA APAREC SOUZA LIMA DE OLIVEI")).ok).toBe(false);
+  });
+
+  it("outra pessoa com o mesmo começo de nome não passa pelo corte", () => {
+    /* O documento é de MARIA APARECIDA SOUZA LIMA DE OLIVEIRA; o cadastro tem outro sobrenome no fim. */
+    expect(checkPayslip(NOME_LONGO, comNome("MARIA APARECIDA SOUZA LIMA DE OLIVEIRAS")).ok).toBe(false);
+  });
+
+  it("cadastro mais curto, sem corte, segue a regra de antes e sem aviso", () => {
+    const check = checkPayslip(NOME_LONGO, comNome("MARIA OLIVEIRA"));
+    expect(check.ok).toBe(true);
+    expect(check.warnings).toEqual([]);
+  });
+});

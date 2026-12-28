@@ -81,6 +81,22 @@ function nameTokens(value: string): string[] {
     .filter((token) => token.length >= 2 && !NAME_NOISE.has(token) && !/^\d+$/.test(token));
 }
 
+/** O nome só com letras e números, separados por um espaço. */
+function nomeCorrido(value: string): string {
+  return fold(value).replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/**
+ * A planilha da folha corta nome comprido no fim ("... DE OLIVEI"), e o
+ * cadastro fica assim. Passa só quando falta uma palavra e o cadastro inteiro
+ * é o começo do nome do documento: o mesmo nome, cortado. Ser o começo já
+ * garante que a palavra que falta é a última, a cortada. Qualquer outra
+ * diferença continua travando.
+ */
+function nomeCortadoNoFim(cadastro: string, documento: string, faltam: string[]): boolean {
+  return faltam.length === 1 && nomeCorrido(documento).startsWith(nomeCorrido(cadastro));
+}
+
 /**
  * "000074" e "74" são a mesma matrícula: zero à esquerda é enfeite da folha.
  * Matrícula alfanumérica ("COL-001") é comparada como texto, sem diferenciar
@@ -289,7 +305,11 @@ export function checkPayslip(text: string, expected: PayslipExpectation): Paysli
     const expectedTokens = nameTokens(expected.name);
     const documentTokens = new Set(nameTokens(entry.name));
     const missing = expectedTokens.filter((token) => !documentTokens.has(token));
-    if (expectedTokens.length === 0 || missing.length > 0) {
+    if (nomeCortadoNoFim(expected.name, entry.name, missing)) {
+      warnings.push(
+        `O nome do cadastro está cortado no fim (${expected.name}); o documento traz ${entry.name}.`,
+      );
+    } else if (expectedTokens.length === 0 || missing.length > 0) {
       recusaSemExcecao(
         `O nome do documento é ${entry.name} e o do cadastro é ${expected.name}.`,
       );
