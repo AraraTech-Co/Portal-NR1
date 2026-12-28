@@ -3,6 +3,9 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { diaNoAviso, prazoDaqui } from "../helpers/prazo";
+
+const PRAZO = prazoDaqui();
 
 /**
  * O portal avisa quem precisa saber: a ação chegou para você [S3-A], o aviso
@@ -47,7 +50,7 @@ describe("a ação avisa quem vai executar [S3-A]", () => {
         effectiveness_criteria: "Critério do teste",
         title: titulo,
         assignee_id: supervisor.user.id,
-        due_date: "2026-12-20",
+        due_date: PRAZO,
         priority: "HIGH",
       });
     expect(criada.status).toBe(201);
@@ -58,7 +61,7 @@ describe("a ação avisa quem vai executar [S3-A]", () => {
       (n) => n.title === titulo,
     );
     expect(aviso?.link).toBe("/acoes");
-    expect(aviso?.body).toMatch(/20\/12\/2026/);
+    expect(aviso?.body).toContain(diaNoAviso(PRAZO));
     expect(aviso?.readAt).toBeNull();
 
     // quem abriu a ação não se avisa

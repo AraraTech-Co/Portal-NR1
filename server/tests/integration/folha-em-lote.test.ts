@@ -433,3 +433,31 @@ describe("o 13º salário com a competência 13/2026", () => {
     expect(res.body.payslip.kind).toBe("THIRTEENTH");
   });
 });
+
+/**
+ * Nome cortado no fim pela planilha da folha: o cadastro fica "... DE OLIVEI"
+ * e a página traz o nome inteiro. Confere, com aviso; outro nome não.
+ */
+describe("o nome do cadastro cortado no fim", () => {
+  it("confere com aviso, e um nome diferente no fim continua de fora", async () => {
+    await criarPessoa("PATRICIA HELENA MOURA SANTOS DE OLIVEI", "5001", Role.COLABORADOR);
+    await criarPessoa("ROBERTO CARLOS MENDES DA SILVA FERREI", "5002", Role.COLABORADOR);
+    const pdf = await pdfDePaginas([
+      paginaDaFolha("005001", "PATRICIA HELENA MOURA SANTOS DE OLIVEIRA", "NOVEMBRO/2026"),
+      paginaDaFolha("005002", "ROBERTO CARLOS MENDES DA SILVA FONSECA", "NOVEMBRO/2026"),
+    ]);
+    const res = await request(app)
+      .post("/api/payslips/lote/previa")
+      .set(as(empresa.rhToken))
+      .send(corpo(pdf, { reference_month: 11 }));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const partes = res.body.parts as (Parte & { avisos: string[] })[];
+    const por = (matricula: string) => partes.find((p) => p.registration === matricula)!;
+    expect(por("005001").situacao).toBe("CONFERE");
+    expect(por("005001").avisos).toEqual([
+      "O nome do cadastro está cortado no fim (PATRICIA HELENA MOURA SANTOS DE OLIVEI); o documento traz PATRICIA HELENA MOURA SANTOS DE OLIVEIRA.",
+    ]);
+    expect(por("005002").situacao).toBe("NAO_CONFERE");
+    expect(por("005002").motivos.join(" ")).toContain("O nome do documento é");
+  });
+});

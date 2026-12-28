@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * Emergência e participação param de guardar sem mostrar.
@@ -255,7 +256,7 @@ describe("o achado do simulado vira ação do plano [B3-4-B]", () => {
         title: `Trocar a fechadura da porta lateral ${SUFIXO}`,
         description: `Achado do simulado de emergência: Porta lateral estava travada ${SUFIXO}`,
         assignee_id: pessoa.userId,
-        due_date: "2027-01-20",
+        due_date: prazoDaqui(),
         priority: "HIGH",
       });
     expect(res.status, JSON.stringify(res.body)).toBe(201);

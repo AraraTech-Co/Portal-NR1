@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * O que a empresa mostra ao fiscal tem de corresponder ao que ela tem.
@@ -266,7 +267,7 @@ describe("quem validou a ação aparece [B2-4-D]", () => {
         effectiveness_criteria: "Critério do teste",
         title: `Instalar proteção ${SUFIXO}`,
         assignee_id: supervisor.user.id,
-        due_date: "2027-06-30",
+        due_date: prazoDaqui(),
       });
     expect(criada.status).toBe(201);
     const acaoId = criada.body.action.id as string;

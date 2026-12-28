@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * O responsável prova o que fez e conclui a própria ação; quem executou não
@@ -12,7 +13,7 @@ import prisma from "../../src/model/prisma";
  */
 const SENHA = "teste1234";
 const SUFIXO = Date.now().toString(36);
-const PRAZO = "2026-12-20";
+const PRAZO = prazoDaqui();
 /** Unidade e risco do seed: quem manda no plano manda na unidade que gere. [C2-13] */
 const ORG_ID = "aaaaaaaa-0001-4000-8000-000000000001";
 const EST_ID = "aaaaaaaa-0001-4000-8000-000000000011";

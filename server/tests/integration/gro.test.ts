@@ -3,6 +3,7 @@ import request from "supertest";
 import { createApp } from "../../src/app";
 import type { Express } from "express";
 import { resolveLevel } from "../../src/helper/risk-methodology";
+import { prazoDaqui } from "../helpers/prazo";
 
 const ACT_ID = "00000000-0000-4000-8000-000000000013";
 const RISK_ID = "00000000-0000-4000-8000-000000000015";
@@ -139,7 +140,7 @@ describe("GRO API", () => {
         priority: "HIGH",
         // Ação exige dono e prazo (NR-1 1.5.5.2). [S2-M]
         assignee_id: ownerId,
-        due_date: "2026-12-31",
+        due_date: prazoDaqui(),
       });
     expect(action.status).toBe(201);
   });
