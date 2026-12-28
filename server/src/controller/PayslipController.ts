@@ -483,6 +483,7 @@ async function lerLote(
       referenceYear,
       admittedAt: dono.admittedAt ?? null,
       payrollCode: dono.establishment?.payrollCode ?? null,
+      kind,
     });
     return {
       ...base,
@@ -893,6 +894,7 @@ class PayslipController {
         referenceYear: reference_year,
         admittedAt: ficha.admittedAt ?? null,
         payrollCode: ficha.establishment?.payrollCode ?? null,
+        kind: tipo,
       });
       /*
         A conferência pegou um erro real e não pode cair. Mas holerite correto
