@@ -3,6 +3,7 @@ import {
   checkPayslip,
   extractCompetences,
   extractEmployeeEntries,
+  extractThirteenthYears,
   podeJustificar,
   type PayslipExpectation,
 } from "../../src/helper/payslip-check";
@@ -210,5 +211,86 @@ Assinatura do empregado`;
     expect(check.ok).toBe(true);
     expect(check.fatalBlockers).toEqual([]);
     expect(podeJustificar(check), "sem recusa não há o que justificar").toBe(false);
+  });
+});
+
+/**
+ * 13º salário: a folha (IOB) imprime a competência como "13/2026", sem mês.
+ * Pessoa e valores FICTÍCIOS, como no resto do arquivo.
+ */
+const DECIMO_TERCEIRO = HOLERITE.replace("SETEMBRO/2026", "13/2026")
+  .replace("Data do Crédito: 18/09/2026", "Data do Crédito: 18/12/2026")
+  .replace("ADIANTAMENTO DE SALÁRIO\t1520", "13º SALÁRIO\t01270");
+
+describe("13º salário com a competência 13/AAAA", () => {
+  const do13 = (over: Partial<PayslipExpectation> = {}) =>
+    esperado({ kind: "THIRTEENTH", referenceMonth: 12, referenceYear: 2026, ...over });
+
+  it("o texto de exemplo não traz competência de mês, só o 13/2026", () => {
+    expect(extractCompetences(DECIMO_TERCEIRO)).toEqual([]);
+    expect(extractThirteenthYears(DECIMO_TERCEIRO)).toEqual([2026]);
+  });
+
+  it("confere com o tipo 13º e o ano certo", () => {
+    const check = checkPayslip(DECIMO_TERCEIRO, do13());
+    expect(check.blockers).toEqual([]);
+    expect(check.ok).toBe(true);
+  });
+
+  it("o mês é o que o RH escolheu: o documento não diz mês", () => {
+    expect(checkPayslip(DECIMO_TERCEIRO, do13({ referenceMonth: 11 })).ok).toBe(true);
+  });
+
+  it("ano diferente do que o RH está publicando: recusa sem exceção", () => {
+    const check = checkPayslip(DECIMO_TERCEIRO, do13({ referenceYear: 2025 }));
+    expect(check.ok).toBe(false);
+    expect(podeJustificar(check)).toBe(false);
+    expect(check.fatalBlockers).toEqual([
+      "O documento é do 13º salário de 2026 e você está publicando o de 2025.",
+    ]);
+  });
+
+  it("com outro tipo, o 13/2026 não vale como competência (a regra de sempre)", () => {
+    for (const kind of ["MONTHLY", "ADVANCE", undefined]) {
+      const check = checkPayslip(DECIMO_TERCEIRO, do13({ kind }));
+      expect(check.ok, String(kind)).toBe(false);
+      expect(check.blockers, String(kind)).toEqual([
+        "Não encontrei a competência (mês/ano) no documento.",
+      ]);
+    }
+  });
+
+  it("13º com competência de mês impressa segue a conferência do mês", () => {
+    const comMes = DECIMO_TERCEIRO.replace("13/2026", "DEZEMBRO/2026");
+    expect(checkPayslip(comMes, do13()).ok).toBe(true);
+    const outroMes = checkPayslip(comMes, do13({ referenceMonth: 11 }));
+    expect(outroMes.ok).toBe(false);
+    expect(outroMes.fatalBlockers.join(" ")).toContain("dezembro/2026");
+  });
+
+  it("dia 13 de uma data completa não conta como 13º", () => {
+    const soData = DECIMO_TERCEIRO.replace("13/2026", "Emitido em 13/12/2026");
+    expect(extractThirteenthYears(soData)).toEqual([]);
+    expect(checkPayslip(soData, do13()).blockers).toEqual([
+      "Não encontrei a competência (mês/ano) no documento.",
+    ]);
+  });
+
+  it("documento com o mês impresso vale pelo mês, mesmo trazendo 13/2026", () => {
+    const comOsDois = DECIMO_TERCEIRO.replace("13/2026", "13/2026\nDEZEMBRO/2026");
+    expect(checkPayslip(comOsDois, do13()).ok).toBe(true);
+    const outroMes = checkPayslip(comOsDois, do13({ referenceMonth: 11 }));
+    expect(outroMes.ok).toBe(false);
+    expect(outroMes.fatalBlockers.join(" ")).toContain("dezembro/2026");
+  });
+
+  it("ano fora da faixa não conta como 13º", () => {
+    expect(extractThirteenthYears("13/1999 13/2101")).toEqual([]);
+    expect(extractThirteenthYears("13/2000 13/2100")).toEqual([2000, 2100]);
+  });
+
+  it("113/2026 ou 13/20260 não são o 13º", () => {
+    expect(extractThirteenthYears("Fl. 113/2026")).toEqual([]);
+    expect(extractThirteenthYears("ref 13/20260")).toEqual([]);
   });
 });

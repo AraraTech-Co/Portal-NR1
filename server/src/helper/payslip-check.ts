@@ -28,6 +28,11 @@ export type PayslipExpectation = {
    * código no cadastro, ou sem o código legível no documento, não se confere.
    */
   payrollCode?: string | null;
+  /**
+   * O tipo que o RH escolheu. Só o 13º muda a leitura: a folha imprime a
+   * competência dele como "13/2026", sem mês.
+   */
+  kind?: string;
 };
 
 export type PayslipCheck = {
@@ -201,6 +206,20 @@ export function extractCompetences(text: string): { month: number; year: number 
   return out;
 }
 
+/**
+ * Anos do 13º salário impressos como competência: a folha (IOB) escreve
+ * "13/2026" no lugar do mês. Data dd/mm/aaaa nunca casa: "13/12/2026" tem o
+ * mês depois do 13, e nenhum mês é 13.
+ */
+export function extractThirteenthYears(text: string): number[] {
+  const anos = new Set<number>();
+  for (const match of text.matchAll(/(?<!\d)13\s*\/\s*(\d{4})(?!\d)/g)) {
+    const ano = Number(match[1]);
+    if (ano >= 2000 && ano <= 2100) anos.add(ano);
+  }
+  return [...anos];
+}
+
 /** Datas dd/mm/aaaa do documento, para conferir a admissão. */
 export function extractDates(text: string): string[] {
   return [...text.matchAll(/(\d{2})\/(\d{2})\/(\d{4})/g)].map(
@@ -294,7 +313,20 @@ export function checkPayslip(text: string, expected: PayslipExpectation): Paysli
     (competence) =>
       competence.month === expected.referenceMonth && competence.year === expected.referenceYear,
   );
-  if (competences.length === 0) {
+  /*
+    No 13º a folha imprime "13/2026": o documento diz o ano, e o mês é o que o
+    RH escolheu. Só vale com o tipo 13º; nos outros tipos segue a regra de
+    sempre.
+  */
+  const anosDo13 =
+    expected.kind === "THIRTEENTH" && competences.length === 0 ? extractThirteenthYears(text) : [];
+  if (anosDo13.length > 0) {
+    if (!anosDo13.includes(expected.referenceYear)) {
+      recusaSemExcecao(
+        `O documento é do 13º salário de ${anosDo13[0]} e você está publicando o de ${expected.referenceYear}.`,
+      );
+    }
+  } else if (competences.length === 0) {
     // Não se achou a competência: pode ser o layout. [CB-28]
     recusa("Não encontrei a competência (mês/ano) no documento.");
   } else if (!matchesCompetence) {
