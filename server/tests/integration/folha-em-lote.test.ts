@@ -10,7 +10,7 @@ import prisma from "../../src/model/prisma";
 import { resolveStoragePath, uploadsRoot } from "../../src/helper/uploads";
 import { extractPdfPages } from "../../src/helper/pdf-text";
 import { extractEmployeeEntries } from "../../src/helper/payslip-check";
-import { pdfDePaginas, paginaDaFolha } from "../helpers/pdf";
+import { pdfBase64, pdfDePaginas, paginaDaFolha } from "../helpers/pdf";
 
 /**
  * A folha do mês num arquivo só. [B4-F]
@@ -347,5 +347,89 @@ describe("a folha de uma loja inteira [B4-F]", () => {
         where: { organizationId: empresa.orgId, referenceMonth: 11, referenceYear: 2026 },
       }),
     ).toBe(30);
+  });
+});
+
+/**
+ * 13º salário: a folha imprime a competência como "13/2026", sem mês. Com o
+ * tipo 13º, o documento diz o ano e o mês é o que o RH escolheu.
+ */
+describe("o 13º salário com a competência 13/2026", () => {
+  const DO_13 = { reference_month: 12, kind: "THIRTEENTH", file_name: "folha-13.pdf" };
+  const decimo: Record<string, string> = {};
+
+  beforeAll(async () => {
+    for (const [nome, matricula] of [
+      ["Lucas Teixeira", "4001"],
+      ["Renata Alves", "4002"],
+    ] as const) {
+      decimo[nome] = (await criarPessoa(nome, matricula, Role.COLABORADOR)).id;
+    }
+  });
+
+  const folhaDo13 = () =>
+    pdfDePaginas([
+      paginaDaFolha("004001", "LUCAS TEIXEIRA", "13/2026"),
+      paginaDaFolha("004002", "RENATA ALVES", "13/2026"),
+    ]);
+
+  it("com outro tipo, as páginas ficam de fora pela competência", async () => {
+    const res = await request(app)
+      .post("/api/payslips/lote/previa")
+      .set(as(empresa.rhToken))
+      .send(corpo(await folhaDo13(), { ...DO_13, kind: "MONTHLY" }));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const partes = res.body.parts as Parte[];
+    expect(partes.map((p) => p.situacao)).toEqual(["NAO_CONFERE", "NAO_CONFERE"]);
+    expect(partes[0].motivos).toEqual(["Não encontrei a competência (mês/ano) no documento."]);
+  });
+
+  it("ano diferente do escolhido: de fora, com o ano do documento", async () => {
+    const res = await request(app)
+      .post("/api/payslips/lote/previa")
+      .set(as(empresa.rhToken))
+      .send(corpo(await folhaDo13(), { ...DO_13, reference_year: 2025 }));
+    expect(res.status).toBe(200);
+    const partes = res.body.parts as Parte[];
+    expect(partes.map((p) => p.situacao)).toEqual(["NAO_CONFERE", "NAO_CONFERE"]);
+    expect(partes[0].motivos).toEqual([
+      "O documento é do 13º salário de 2026 e você está publicando o de 2025.",
+    ]);
+  });
+
+  it("com o tipo 13º, as duas conferem e são publicadas como 13º", async () => {
+    const res = await request(app)
+      .post("/api/payslips/lote")
+      .set(as(empresa.rhToken))
+      .send(corpo(await folhaDo13(), DO_13));
+    expect(res.status, JSON.stringify(res.body).slice(0, 400)).toBe(201);
+    expect(res.body.publicados).toBe(2);
+    expect(res.body.resumo.de_fora).toBe(0);
+    const gravados = await prisma.payslip.findMany({
+      where: { organizationId: empresa.orgId, userId: { in: Object.values(decimo) } },
+      select: { kind: true, referenceMonth: true, referenceYear: true },
+    });
+    expect(gravados).toHaveLength(2);
+    for (const g of gravados) {
+      expect(g).toEqual({ kind: "THIRTEENTH", referenceMonth: 12, referenceYear: 2026 });
+    }
+  });
+
+  it("o envio individual do 13º também confere", async () => {
+    const pessoa13 = await criarPessoa("Sonia Mendes", "4003", Role.COLABORADOR);
+    const envio = (kind: string) => ({
+      user_id: pessoa13.id,
+      reference_month: 12,
+      reference_year: 2026,
+      kind,
+      file_name: "13-salario.pdf",
+      mime_type: "application/pdf",
+      content_base64: pdfBase64(paginaDaFolha("004003", "SONIA MENDES", "13/2026")),
+    });
+    const mensal = await request(app).post("/api/payslips").set(as(empresa.rhToken)).send(envio("MONTHLY"));
+    expect(mensal.status, JSON.stringify(mensal.body)).toBe(422);
+    const res = await request(app).post("/api/payslips").set(as(empresa.rhToken)).send(envio("THIRTEENTH"));
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.payslip.kind).toBe("THIRTEENTH");
   });
 });
