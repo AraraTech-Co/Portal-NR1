@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * Cada unidade com o que é dela.
@@ -208,7 +209,7 @@ describe("o plano de ação separa unidades [S6-D] [CB-24]", () => {
         title: `Instalar proteção ${SUFIXO}`,
         risk_id: a.riskId,
         assignee_id: supervisor.user.id,
-        due_date: "2027-03-01",
+        due_date: prazoDaqui(),
       });
     expect(criada.status).toBe(201);
 
@@ -234,7 +235,7 @@ describe("o plano de ação separa unidades [S6-D] [CB-24]", () => {
         title: `Só desta unidade ${SUFIXO}`,
         risk_id: a.riskId,
         assignee_id: supervisor.user.id,
-        due_date: "2027-03-01",
+        due_date: prazoDaqui(),
       });
     // Ação sem risco: pertence à organização, não a uma unidade.
     await request(app)
@@ -244,7 +245,7 @@ describe("o plano de ação separa unidades [S6-D] [CB-24]", () => {
         effectiveness_criteria: "Critério do teste",
         title: `Sem risco ${SUFIXO}`,
         assignee_id: supervisor.user.id,
-        due_date: "2027-03-01",
+        due_date: prazoDaqui(),
       });
 
     const documento = await request(app)

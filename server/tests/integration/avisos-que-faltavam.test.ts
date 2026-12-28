@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * Sete fatos aconteciam em silêncio: a pessoa precisava entrar na tela certa
@@ -54,7 +55,7 @@ describe("a ação avisa em cada passo [S3-A] [CB-19]", () => {
         effectiveness_criteria: "Critério do teste",
         title: `Trocar proteção ${SUFIXO}`,
         assignee_id: supervisor.user.id,
-        due_date: "2027-05-01",
+        due_date: prazoDaqui(),
       });
     expect(criada.status).toBe(201);
     const acaoId = criada.body.action.id as string;

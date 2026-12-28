@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * O que aconteceu com a ação entra na trilha, e o aviso some de quem já agiu.
@@ -22,7 +23,7 @@ const EST_ID = "aaaaaaaa-0001-4000-8000-000000000011";
 const vinculos: string[] = [];
 const SENHA = "teste1234";
 const SUFIXO = Date.now().toString(36);
-const PRAZO = "2027-02-20";
+const PRAZO = prazoDaqui();
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",

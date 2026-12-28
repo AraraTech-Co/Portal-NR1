@@ -3,6 +3,7 @@ import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
 import prisma from "../../src/model/prisma";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * A ocorrência leva ao que mudou depois.
@@ -18,7 +19,7 @@ import prisma from "../../src/model/prisma";
 const ORG_ID = "aaaaaaaa-0001-4000-8000-000000000001";
 const SENHA = "teste1234";
 const SUFIXO = Date.now().toString(36);
-const PRAZO = "2027-03-20";
+const PRAZO = prazoDaqui();
 
 const as = (token: string) => ({ Authorization: `Bearer ${token}` });
 

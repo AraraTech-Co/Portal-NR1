@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import type { Express } from "express";
 import { createApp } from "../../src/app";
+import { prazoDaqui } from "../helpers/prazo";
 
 /**
  * Quem valida a ação do plano.
@@ -17,7 +18,7 @@ import { createApp } from "../../src/app";
  */
 const SENHA = "teste1234";
 const SUFIXO = Date.now().toString(36);
-const PRAZO = "2026-12-20";
+const PRAZO = prazoDaqui();
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
